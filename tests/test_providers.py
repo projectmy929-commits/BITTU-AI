@@ -1,0 +1,138 @@
+
+"""
+BITTU AI - Provider Test Suite
+Tests all supported AI provider interfaces.
+No real API calls are performed.
+"""
+
+import unittest
+import inspect
+import importlib
+from unittest.mock import MagicMock, patch
+
+from brain.providers import (
+    PROVIDER_CLASSES,
+    SUPPORTED_PROVIDERS,
+    create_provider,
+    get_provider_names,
+)
+
+
+class TestBITTUProviders(unittest.TestCase):
+
+    EXPECTED_PROVIDERS = [
+        "gemini",
+        "openai",
+        "claude",
+        "deepseek",
+        "grok",
+        "groq",
+        "openrouter",
+    ]
+
+    def test_provider_registry_exists(self):
+        self.assertIsInstance(PROVIDER_CLASSES, dict)
+        self.assertGreater(len(PROVIDER_CLASSES), 0)
+
+    def test_all_expected_providers_registered(self):
+        for name in self.EXPECTED_PROVIDERS:
+            with self.subTest(provider=name):
+                self.assertIn(name, PROVIDER_CLASSES)
+
+    def test_supported_providers_list(self):
+        self.assertIsInstance(SUPPORTED_PROVIDERS, list)
+
+        for name in self.EXPECTED_PROVIDERS:
+            self.assertIn(name, SUPPORTED_PROVIDERS)
+
+    def test_get_provider_names(self):
+        names = get_provider_names()
+
+        self.assertIsInstance(names, list)
+
+        for name in self.EXPECTED_PROVIDERS:
+            self.assertIn(name, names)
+
+    def test_provider_classes_are_valid(self):
+        for name, provider_class in PROVIDER_CLASSES.items():
+            with self.subTest(provider=name):
+                self.assertTrue(inspect.isclass(provider_class))
+
+    def test_provider_generate_method_exists(self):
+        for name, provider_class in PROVIDER_CLASSES.items():
+            with self.subTest(provider=name):
+                self.assertTrue(
+                    callable(
+                        getattr(provider_class, "generate", None)
+                    ),
+                    f"{name} has no generate method."
+                )
+
+    def test_provider_status_method_exists(self):
+        for name, provider_class in PROVIDER_CLASSES.items():
+            with self.subTest(provider=name):
+                self.assertTrue(
+                    callable(
+                        getattr(provider_class, "get_status", None)
+                    ),
+                    f"{name} has no get_status method."
+                )
+
+    def test_provider_module_imports(self):
+        for name in self.EXPECTED_PROVIDERS:
+            with self.subTest(provider=name):
+                module = importlib.import_module(
+                    f"brain.providers.{name}"
+                )
+                self.assertIsNotNone(module)
+
+    def test_create_provider_rejects_unknown_provider(self):
+        with self.assertRaises(ValueError):
+            create_provider("unknown_provider")
+
+    def test_create_provider_rejects_empty_name(self):
+        with self.assertRaises((ValueError, AttributeError)):
+            create_provider("")
+
+    def test_create_provider_case_insensitive(self):
+        """Provider names should be normalized."""
+
+        for name in self.EXPECTED_PROVIDERS:
+            with self.subTest(provider=name):
+                provider = create_provider(name.upper())
+                self.assertIsNotNone(provider)
+
+    def test_provider_status_returns_dictionary(self):
+        for name, provider_class in PROVIDER_CLASSES.items():
+            with self.subTest(provider=name):
+                provider = provider_class()
+                status = provider.get_status()
+
+                self.assertIsInstance(status, dict)
+
+    def test_provider_status_has_availability(self):
+        for name, provider_class in PROVIDER_CLASSES.items():
+            with self.subTest(provider=name):
+                provider = provider_class()
+                status = provider.get_status()
+
+                self.assertIn("available", status)
+
+    def test_provider_does_not_require_real_api_call_for_status(self):
+        for name, provider_class in PROVIDER_CLASSES.items():
+            with self.subTest(provider=name):
+                provider = provider_class()
+
+                status = provider.get_status()
+
+                self.assertIsNotNone(status)
+
+    def test_provider_registry_returns_copy(self):
+        names = get_provider_names()
+        names.append("fake_provider")
+
+        self.assertNotIn("fake_provider", get_provider_names())
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
