@@ -19,5 +19,7 @@
             </intent-filter>
 
         </activity>
-    </application>
+    <service
+    android:name=".FloatingBubbleService"
+    android:exported="false" />
 <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
