@@ -2,7 +2,10 @@
 package com.bittu.ai
 
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
@@ -16,9 +19,16 @@ import android.widget.Toast
 
 class FloatingBubbleService : Service() {
 
+    companion object {
+        const val ACTION_TALK_START = "com.bittu.ai.TALK_START"
+        const val ACTION_TALK_END = "com.bittu.ai.TALK_END"
+    }
+
     private lateinit var windowManager: WindowManager
     private lateinit var ghost: GhostView
     private lateinit var params: WindowManager.LayoutParams
+
+    private var receiverRegistered = false
 
     private val handler = Handler(Looper.getMainLooper())
     private var initialX = 0
@@ -26,6 +36,15 @@ class FloatingBubbleService : Service() {
     private var touchX = 0f
     private var touchY = 0f
     private var moved = false
+
+    private val talkReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                ACTION_TALK_START -> ghost.setTalking(true)
+                ACTION_TALK_END -> ghost.setTalking(false)
+            }
+        }
+    }
 
     private val blinkTask = object : Runnable {
         override fun run() {
@@ -49,6 +68,23 @@ class FloatingBubbleService : Service() {
 
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         ghost = GhostView(this)
+
+        val filter = IntentFilter().apply {
+            addAction(ACTION_TALK_START)
+            addAction(ACTION_TALK_END)
+        }
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(
+                talkReceiver,
+                filter,
+                Context.RECEIVER_NOT_EXPORTED
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(talkReceiver, filter)
+        }
+        receiverRegistered = true
 
         val windowType =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -120,6 +156,11 @@ class FloatingBubbleService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(blinkTask)
+
+        if (receiverRegistered) {
+            unregisterReceiver(talkReceiver)
+            receiverRegistered = false
+        }
 
         if (::ghost.isInitialized) {
             ghost.setTalking(false)
