@@ -1,3 +1,4 @@
+
 package com.bittu.ai
 
 import android.Manifest
@@ -5,6 +6,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
@@ -18,16 +20,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private lateinit var status: TextView
     private lateinit var tts: TextToSpeech
+    private lateinit var phoneCommandRouter: PhoneCommandRouter
+
     private var speechRecognizer: SpeechRecognizer? = null
+    private var pendingTorchCommand: String? = null
 
     companion object {
         private const val MIC_REQUEST = 101
+        private const val CAMERA_REQUEST = 102
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         tts = TextToSpeech(this, this)
+
+        phoneCommandRouter = PhoneCommandRouter(this) { message ->
+            speak(message)
+        }
 
         status = TextView(this).apply {
             text = "Namaste! Bittu AI ready hai."
@@ -69,14 +79,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startGhostAssistant() {
-        if (android.provider.Settings.canDrawOverlays(this)) {
+        if (Settings.canDrawOverlays(this)) {
             startService(
                 Intent(this, FloatingBubbleService::class.java)
             )
-            Toast.makeText(this, "BITTU Ghost ON", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                "BITTU Ghost ON",
+                Toast.LENGTH_SHORT
+            ).show()
         } else {
             val intent = Intent(
-                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 android.net.Uri.parse("package:$packageName")
             )
             startActivity(intent)
@@ -92,17 +106,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         speechRecognizer?.destroy()
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
 
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        val intent = Intent(
+            RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+        ).apply {
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,
+                "hi-IN"
+            )
         }
 
         speechRecognizer?.setRecognitionListener(
             object : android.speech.RecognitionListener {
+
                 override fun onReadyForSpeech(params: Bundle?) {
                     status.text = "Bittu sun raha hai..."
                 }
@@ -111,9 +131,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val words = results?.getStringArrayList(
                         SpeechRecognizer.RESULTS_RECOGNITION
                     )
-                    val message = words?.firstOrNull() ?: "Awaaz samajh nahi aayi."
+
+                    val message = words?.firstOrNull()
+                        ?: "Awaaz samajh nahi aayi."
+
                     status.text = "Aap: $message"
-                    speak("Aapne kaha: $message")
+                    handleVoiceCommand(message)
                 }
 
                 override fun onError(error: Int) {
@@ -132,8 +155,49 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         speechRecognizer?.startListening(intent)
     }
 
+    private fun handleVoiceCommand(message: String) {
+        val command = message.lowercase(Locale.ROOT)
+
+        val isTorchCommand =
+            command.contains("torch on") ||
+            command.contains("torch off") ||
+            command.contains("torch chalu") ||
+            command.contains("torch band") ||
+            command.contains("टॉर्च चालू") ||
+            command.contains("टॉर्च बंद") ||
+            command.contains("flashlight on") ||
+            command.contains("flashlight off")
+
+        if (isTorchCommand &&
+            checkSelfPermission(Manifest.permission.CAMERA)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingTorchCommand = message
+
+            requestPermissions(
+                arrayOf(Manifest.permission.CAMERA),
+                CAMERA_REQUEST
+            )
+            return
+        }
+
+        val handled = phoneCommandRouter.handleCommand(message)
+
+        if (handled) {
+            status.text = "BITTU: Command process ho gayi."
+        } else {
+            status.text = "BITTU: Ye command abhi supported nahi hai."
+            speak("Ye command abhi supported nahi hai.")
+        }
+    }
+
     private fun speak(message: String) {
-        tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "bittu_reply")
+        tts.speak(
+            message,
+            TextToSpeech.QUEUE_FLUSH,
+            null,
+            "bittu_reply"
+        )
     }
 
     override fun onInit(statusCode: Int) {
@@ -147,17 +211,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        super.onRequestPermissionsResult(
+            requestCode,
+            permissions,
+            grantResults
+        )
 
-        if (requestCode == MIC_REQUEST &&
-            grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-            startListening()
-        } else {
-            Toast.makeText(
-                this,
-                "Microphone permission zaroori hai.",
-                Toast.LENGTH_SHORT
-            ).show()
+        when (requestCode) {
+            MIC_REQUEST -> {
+                if (grantResults.firstOrNull() ==
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    startListening()
+                } else {
+                    Toast.makeText(
+                        this,
+                        "Microphone permission zaroori hai.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+
+            CAMERA_REQUEST -> {
+                val command = pendingTorchCommand
+                pendingTorchCommand = null
+
+                if (grantResults.firstOrNull() ==
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    if (command != null) {
+                        handleVoiceCommand(command)
+                    }
+                } else {
+                    speak("Torch ke liye camera permission zaroori hai.")
+                }
+            }
         }
     }
 
