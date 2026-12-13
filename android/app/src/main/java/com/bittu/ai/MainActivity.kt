@@ -1,4 +1,3 @@
-
 package com.bittu.ai
 
 import android.Manifest
@@ -23,7 +22,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     companion object {
         private const val MIC_REQUEST = 101
-        private const val SPEECH_REQUEST = 102
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,14 +50,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
+        val ghostButton = Button(this).apply {
+            text = "Ghost Assistant ON"
+            setOnClickListener {
+                startGhostAssistant()
+            }
+        }
+
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(25, 50, 25, 25)
             addView(status)
             addView(listenButton)
+            addView(ghostButton)
         }
 
         setContentView(layout)
+    }
+
+    private fun startGhostAssistant() {
+        if (android.provider.Settings.canDrawOverlays(this)) {
+            startService(
+                Intent(this, FloatingBubbleService::class.java)
+            )
+            Toast.makeText(this, "BITTU Ghost ON", Toast.LENGTH_SHORT).show()
+        } else {
+            val intent = Intent(
+                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                android.net.Uri.parse("package:$packageName")
+            )
+            startActivity(intent)
+        }
     }
 
     private fun startListening() {
@@ -132,7 +153,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
             startListening()
         } else {
-            Toast.makeText(this, "Microphone permission zaroori hai.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                "Microphone permission zaroori hai.",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
