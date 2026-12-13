@@ -1,113 +1,234 @@
+
 package com.bittu.ai
 
-import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.Color
-import android.view.View
-import android.animation.ValueAnimator
-import android.view.animation.AccelerateDecelerateInterpolator
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import java.util.Locale
 
-class GhostView(context: Context) : View(context) {
+class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var blink = false
-    private var talking = false
-    private var mouthScale = 1f
+    private lateinit var status: TextView
+    private lateinit var tts: TextToSpeech
+    private var speechRecognizer: SpeechRecognizer? = null
 
-    private val blinkAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 180
-        addUpdateListener {
-            blink = it.animatedValue as Float > 0.5f
-            invalidate()
-        }
+    companion object {
+        private const val MIC_REQUEST = 101
     }
 
-    private val talkAnimator = ValueAnimator.ofFloat(0.5f, 1.5f).apply {
-        duration = 260
-        repeatMode = ValueAnimator.REVERSE
-        repeatCount = ValueAnimator.INFINITE
-        interpolator = AccelerateDecelerateInterpolator()
-        addUpdateListener {
-            mouthScale = it.animatedValue as Float
-            invalidate()
-        }
-    }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
 
-    fun setTalking(value: Boolean) {
-        talking = value
-        if (value) talkAnimator.start() else talkAnimator.cancel()
-        invalidate()
-    }
+        tts = TextToSpeech(this, this)
 
-    fun blinkOnce() {
-        if (!blinkAnimator.isRunning) blinkAnimator.start()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-
-        val w = width.toFloat()
-        val h = height.toFloat()
-
-        // Ghost body
-        paint.color = Color.WHITE
-        paint.style = Paint.Style.FILL
-
-        val body = Path().apply {
-            moveTo(w * 0.5f, h * 0.08f)
-            cubicTo(w * 0.15f, h * 0.08f, w * 0.08f, h * 0.38f, w * 0.12f, h * 0.68f)
-            lineTo(w * 0.12f, h * 0.86f)
-            lineTo(w * 0.30f, h * 0.76f)
-            lineTo(w * 0.42f, h * 0.88f)
-            lineTo(w * 0.55f, h * 0.76f)
-            lineTo(w * 0.72f, h * 0.88f)
-            lineTo(w * 0.88f, h * 0.72f)
-            cubicTo(w * 0.95f, h * 0.35f, w * 0.82f, h * 0.08f, w * 0.5f, h * 0.08f)
-            close()
-        }
-        canvas.drawPath(body, paint)
-
-        // Eyes
-        paint.color = Color.rgb(20, 20, 30)
-        val eyeY = h * 0.43f
-        val eyeRadius = w * 0.055f
-
-        if (blink) {
-            paint.strokeWidth = 5f
-            paint.style = Paint.Style.STROKE
-            canvas.drawLine(w * 0.32f, eyeY, w * 0.43f, eyeY, paint)
-            canvas.drawLine(w * 0.57f, eyeY, w * 0.68f, eyeY, paint)
-            paint.style = Paint.Style.FILL
-        } else {
-            canvas.drawCircle(w * 0.37f, eyeY, eyeRadius, paint)
-            canvas.drawCircle(w * 0.63f, eyeY, eyeRadius, paint)
+        status = TextView(this).apply {
+            text = "Namaste! Bittu AI ready hai."
+            textSize = 22f
+            setPadding(25, 40, 25, 40)
         }
 
-        // Mouth
-        paint.color = Color.rgb(30, 30, 40)
-        if (talking) {
-            canvas.drawOval(
-                w * 0.44f, h * 0.54f,
-                w * 0.56f, h * (0.54f + 0.10f * mouthScale),
-                paint
+        val listenButton = Button(this).apply {
+            text = "Bittu se baat karo"
+            setOnClickListener {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                    == PackageManager.PERMISSION_GRANTED) {
+                    startListening()
+                } else {
+                    requestPermissions(
+                        arrayOf(Manifest.permission.RECORD_AUDIO),
+                        MIC_REQUEST
+                    )
+                }
+            }
+        }
+
+        val ghostButton = Button(this).apply {
+            text = "Ghost Assistant ON"
+            setOnClickListener {
+                startGhostAssistant()
+            }
+        }
+
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(25, 50, 25, 25)
+            addView(status)
+            addView(listenButton)
+            addView(ghostButton)
+        }
+
+        setContentView(layout)
+    }
+
+    private fun startGhostAssistant() {
+        if (android.provider.Settings.canDrawOverlays(this)) {
+            startService(
+                Intent(this, FloatingBubbleService::class.java)
             )
+            Toast.makeText(
+                this,
+                "BITTU Ghost ON",
+                Toast.LENGTH_SHORT
+            ).show()
         } else {
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 4f
-            canvas.drawArc(
-                w * 0.43f, h * 0.51f,
-                w * 0.57f, h * 0.64f,
-                15f, 150f, false, paint
+            val intent = Intent(
+                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                android.net.Uri.parse("package:$packageName")
             )
-            paint.style = Paint.Style.FILL
+            startActivity(intent)
         }
     }
 
-    override fun onDetachedFromWindow() {
-        blinkAnimator.cancel()
-        talkAnimator.cancel()
-        super.onDetachedFromWindow()
+    private fun sendGhostSignal(action: String) {
+        val intent = Intent(action).setPackage(packageName)
+        sendBroadcast(intent)
+    }
+
+    private fun startListening() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            status.text = "Speech recognition available nahi hai."
+            return
+        }
+
+        speechRecognizer?.destroy()
+        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
+
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+        }
+
+        speechRecognizer?.setRecognitionListener(
+            object : android.speech.RecognitionListener {
+
+                override fun onReadyForSpeech(params: Bundle?) {
+                    status.text = "Bittu sun raha hai..."
+                }
+
+                override fun onResults(results: Bundle?) {
+                    val words = results?.getStringArrayList(
+                        SpeechRecognizer.RESULTS_RECOGNITION
+                    )
+                    val message =
+                        words?.firstOrNull() ?: "Awaaz samajh nahi aayi."
+
+                    status.text = "Aap: $message"
+                    speak("Aapne kaha: $message")
+                }
+
+                override fun onError(error: Int) {
+                    status.text = "Voice error: $error"
+                }
+
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            }
+        )
+
+        speechRecognizer?.startListening(intent)
+    }
+
+    private fun speak(message: String) {
+        tts.speak(
+            message,
+            TextToSpeech.QUEUE_FLUSH,
+            null,
+            "bittu_reply"
+        )
+    }
+
+    override fun onInit(statusCode: Int) {
+        if (statusCode == TextToSpeech.SUCCESS) {
+            tts.language = Locale("hi", "IN")
+
+            tts.setOnUtteranceProgressListener(
+                object : UtteranceProgressListener() {
+
+                    override fun onStart(utteranceId: String?) {
+                        runOnUiThread {
+                            sendGhostSignal(
+                                FloatingBubbleService.ACTION_TALK_START
+                            )
+                        }
+                    }
+
+                    override fun onDone(utteranceId: String?) {
+                        runOnUiThread {
+                            sendGhostSignal(
+                                FloatingBubbleService.ACTION_TALK_END
+                            )
+                        }
+                    }
+
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        runOnUiThread {
+                            sendGhostSignal(
+                                FloatingBubbleService.ACTION_TALK_END
+                            )
+                        }
+                    }
+
+                    override fun onStop(
+                        utteranceId: String?,
+                        interrupted: Boolean
+                    ) {
+                        runOnUiThread {
+                            sendGhostSignal(
+                                FloatingBubbleService.ACTION_TALK_END
+                            )
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(
+            requestCode,
+            permissions,
+            grantResults
+        )
+
+        if (requestCode == MIC_REQUEST &&
+            grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            startListening()
+        } else {
+            Toast.makeText(
+                this,
+                "Microphone permission zaroori hai.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    override fun onDestroy() {
+        speechRecognizer?.destroy()
+        tts.stop()
+        tts.shutdown()
+        super.onDestroy()
     }
 }
