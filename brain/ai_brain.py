@@ -1,7 +1,7 @@
 
 """
 BITTU AI - Central AI Brain
-Connects OfflineBrain, Memory and AIRouter.
+Connects Memory, OfflineBrain and AIRouter.
 """
 
 from typing import Optional, Dict, Any
@@ -12,7 +12,6 @@ from brain.ai_router import AIRouter
 
 
 class AIBrain:
-    """Main intelligence controller for BITTU AI."""
 
     def __init__(
         self,
@@ -35,6 +34,9 @@ class AIBrain:
             raise ValueError("Invalid AI mode.")
 
     def set_mode(self, mode: str) -> bool:
+        if not isinstance(mode, str):
+            raise ValueError("Mode must be a string.")
+
         mode = mode.lower().strip()
 
         if mode not in ("offline", "online", "hybrid"):
@@ -47,6 +49,7 @@ class AIBrain:
         return self.ai_mode
 
     def _build_prompt(self, message: str) -> str:
+        # History is read before the current message is saved.
         history = self.memory.get_history(limit=10)
         facts = self.memory.get_facts()
         summary = self.memory.get_summary()
@@ -60,10 +63,12 @@ class AIBrain:
 
         if facts:
             fact_lines = [
-                f"- {fact['category']}: "
-                f"{fact['fact_key']} = {fact['fact_value']}"
+                f"- {fact.get('category', '')}: "
+                f"{fact.get('fact_key', fact.get('key', ''))} = "
+                f"{fact.get('fact_value', fact.get('value', ''))}"
                 for fact in facts[-30:]
             ]
+
             context.append(
                 "Remembered facts:\n" + "\n".join(fact_lines)
             )
@@ -73,6 +78,7 @@ class AIBrain:
                 f"{item['role']}: {item['content']}"
                 for item in history
             ]
+
             context.append(
                 "Recent conversation:\n" + "\n".join(history_lines)
             )
@@ -82,9 +88,9 @@ class AIBrain:
         return (
             "You are BITTU, a helpful personal AI assistant.\n"
             "Understand Hindi, Hinglish, English and Awadhi.\n"
-            "Reply naturally in the language used by the user.\n"
-            "Be clear, accurate and respectful.\n"
-            "Do not invent facts or claim actions you did not perform.\n\n"
+            "Reply naturally in the user's language.\n"
+            "Be accurate, clear and respectful.\n"
+            "Never claim an action was completed unless it was.\n\n"
             f"{context_text}\n\n"
             f"User: {message}\n"
             "BITTU:"
@@ -95,13 +101,14 @@ class AIBrain:
         message: str,
         provider: Optional[str] = None,
     ) -> str:
+
         if not isinstance(message, str) or not message.strip():
             raise ValueError("Message cannot be empty.")
 
         message = message.strip()
 
-        # Save user message first.
-        self.memory.save("user", message)
+        # Build context before saving the current message.
+        prompt = self._build_prompt(message)
 
         # Offline-only mode.
         if self.ai_mode == "offline":
@@ -112,6 +119,7 @@ class AIBrain:
                     "यह सवाल अभी मेरे offline knowledge में उपलब्ध नहीं है।"
                 )
 
+            self.memory.save("user", message)
             self.memory.save("assistant", answer)
 
             self.last_result = {
@@ -123,11 +131,12 @@ class AIBrain:
 
             return answer
 
-        # Try offline quick response in hybrid mode.
+        # Hybrid mode checks simple commands first.
         if self.ai_mode == "hybrid":
             offline_answer = self.offline.respond(message)
 
             if offline_answer is not None:
+                self.memory.save("user", message)
                 self.memory.save("assistant", offline_answer)
 
                 self.last_result = {
@@ -139,41 +148,42 @@ class AIBrain:
 
                 return offline_answer
 
-        # Online mode or hybrid fallback.
-        prompt = self._build_prompt(message)
-
+        # Online AI or hybrid fallback.
         result = self.router.generate_with_fallback(
             prompt,
             preferred_provider=provider,
         )
 
-        if result["success"]:
-            answer = result["answer"]
+        if result.get("success"):
+            answer = result.get("answer", "").strip()
 
-            self.memory.save("assistant", answer)
+            if answer:
+                self.memory.save("user", message)
+                self.memory.save("assistant", answer)
 
-            self.last_result = {
-                "success": True,
-                "mode": "online",
-                "provider": result["provider"],
-                "answer": answer,
-                "errors": result.get("errors", {}),
-            }
+                self.last_result = {
+                    "success": True,
+                    "mode": "online",
+                    "provider": result.get("provider"),
+                    "answer": answer,
+                    "errors": result.get("errors", {}),
+                }
 
-            return answer
+                return answer
 
-        # Online services unavailable.
+        # All online providers failed.
         if self.ai_mode == "hybrid":
             answer = (
                 "अभी online AI service उपलब्ध नहीं है। "
-                "कृपया इंटरनेट या API configuration जाँचें।"
+                "Internet या API configuration जाँचें।"
             )
         else:
             answer = (
                 "Online AI से जवाब नहीं मिल पाया। "
-                "कृपया API key और internet connection जाँचें।"
+                "API key और internet connection जाँचें।"
             )
 
+        self.memory.save("user", message)
         self.memory.save("assistant", answer)
 
         self.last_result = {
