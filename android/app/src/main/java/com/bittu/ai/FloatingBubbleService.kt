@@ -1,18 +1,18 @@
+
 package com.bittu.ai
 
 import android.app.Service
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Toast
-import android.os.Handler
-import android.os.Looper
-import kotlin.math.abs
 
 class FloatingBubbleService : Service() {
 
@@ -21,6 +21,11 @@ class FloatingBubbleService : Service() {
     private lateinit var params: WindowManager.LayoutParams
 
     private val handler = Handler(Looper.getMainLooper())
+    private var initialX = 0
+    private var initialY = 0
+    private var touchX = 0f
+    private var touchY = 0f
+    private var moved = false
 
     private val blinkTask = object : Runnable {
         override fun run() {
@@ -45,12 +50,13 @@ class FloatingBubbleService : Service() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         ghost = GhostView(this)
 
-        val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
-        }
+        val windowType =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            } else {
+                @Suppress("DEPRECATION")
+                WindowManager.LayoutParams.TYPE_PHONE
+            }
 
         params = WindowManager.LayoutParams(
             100,
@@ -67,15 +73,37 @@ class FloatingBubbleService : Service() {
         ghost.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
+                    initialX = params.x
+                    initialY = params.y
+                    touchX = event.rawX
+                    touchY = event.rawY
+                    moved = false
+                    true
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - touchX
+                    val dy = event.rawY - touchY
+
+                    if (kotlin.math.abs(dx) > 8 ||
+                        kotlin.math.abs(dy) > 8) {
+                        moved = true
+                    }
+
+                    if (moved) {
+                        params.x = initialX + dx.toInt()
+                        params.y = initialY + dy.toInt()
+                        windowManager.updateViewLayout(ghost, params)
+                    }
                     true
                 }
 
                 MotionEvent.ACTION_UP -> {
-                    openBittu()
+                    if (!moved) openBittu()
                     true
                 }
 
-                else -> false
+                else -> true
             }
         }
 
@@ -92,10 +120,14 @@ class FloatingBubbleService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(blinkTask)
+
         if (::ghost.isInitialized) {
             ghost.setTalking(false)
-            windowManager.removeView(ghost)
+            if (ghost.parent != null) {
+                windowManager.removeView(ghost)
+            }
         }
+
         super.onDestroy()
     }
 
