@@ -1,4 +1,3 @@
-
 """
 BITTU AI - API Server
 Main communication layer between the app and AI brain.
@@ -6,44 +5,36 @@ Main communication layer between the app and AI brain.
 
 import os
 import logging
+import secrets
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Header
+from fastapi import FastAPI, HTTPException, Header, Request
 from pydantic import BaseModel, Field
 
-from brain.ai_router import AIRouter
 from brain.ai_brain import AIBrain
+from backend.security import SecurityManager
+from backend.session_manager import SessionManager
 
-# Logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("BITTU_API")
 
-# Application
 app = FastAPI(
     title="BITTU AI API",
     description="Hybrid AI Assistant API",
-    version="1.0.0",
+    version="1.1.0",
 )
 
-# API configuration
 API_SECRET = os.getenv("BITTU_API_SECRET", "")
 
-# AI components
-router = AIRouter()
+security = SecurityManager()
 ai_brain = AIBrain()
+session_manager = SessionManager()
 
 
 class ChatRequest(BaseModel):
-    message: str = Field(
-        ...,
-        min_length=1,
-        max_length=10000
-    )
-    session_id: Optional[str] = Field(
-        default="default",
-        max_length=100
-    )
-    provider: Optional[str] = None
+    message: str = Field(..., min_length=1, max_length=10000)
+    session_id: Optional[str] = Field(default="default", max_length=100)
+    provider: Optional[str] = Field(default=None, max_length=50)
 
 
 class ChatResponse(BaseModel):
@@ -54,13 +45,25 @@ class ChatResponse(BaseModel):
 
 
 def verify_api_key(api_key: Optional[str]) -> None:
-    """Verify API key when server authentication is enabled."""
+    """Verify API key if authentication is configured."""
 
-    if API_SECRET and api_key != API_SECRET:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid API key."
-        )
+    if API_SECRET:
+        try:
+            security.validate_api_key(api_key)
+        except PermissionError:
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid or missing API key."
+            )
+
+
+def get_client_id(request: Request) -> str:
+    """Use the direct client address for rate limiting."""
+
+    if request.client:
+        return request.client.host
+
+    return "unknown"
 
 
 @app.get("/")
@@ -68,7 +71,7 @@ async def home():
     return {
         "name": "BITTU AI",
         "status": "running",
-        "version": "1.0.0"
+        "version": "1.1.0",
     }
 
 
@@ -76,72 +79,119 @@ async def home():
 async def health():
     return {
         "status": "healthy",
-        "service": "BITTU AI API"
+        "service": "BITTU AI API",
     }
 
 
 @app.get("/providers")
-async def providers(x_api_key: Optional[str] = Header(default=None)):
+async def providers(
+    x_api_key: Optional[str] = Header(default=None),
+):
     verify_api_key(x_api_key)
 
     return {
-        "providers": router.get_provider_status()
+        "providers": ai_brain.router.get_provider_status()
     }
 
 
 @app.post("/chat", response_model=ChatResponse)
 async def chat(
     request: ChatRequest,
-    x_api_key: Optional[str] = Header(default=None)
+    http_request: Request,
+    x_api_key: Optional[str] = Header(default=None),
 ):
     verify_api_key(x_api_key)
+
+    client_id = get_client_id(http_request)
+
+    if security.is_rate_limited(client_id):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many requests. Please try again later.",
+        )
 
     message = request.message.strip()
     session_id = (request.session_id or "default").strip()
 
-    if not message:
+    if not security.validate_input(message):
         raise HTTPException(
             status_code=400,
-            detail="Message cannot be empty."
+            detail="Invalid message.",
+        )
+
+    if not security.validate_session_id(session_id):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid session ID.",
         )
 
     try:
-        # Use the central AI brain.
-        result = ai_brain.ask(message)
+        # Create or retrieve session.
+        session = session_manager.get_session(session_id)
 
-        if isinstance(result, dict):
-            answer = result.get("answer", "")
-            provider = result.get("provider", "hybrid")
-        else:
-            answer = str(result)
-            provider = "hybrid"
+        if session is None:
+            session = session_manager.create_session(session_id)
 
-        if not answer:
-            raise RuntimeError("AI returned an empty answer.")
-
-        return ChatResponse(
-            success=True,
-            answer=answer,
-            provider=provider,
-            session_id=session_id
+        # Send selected provider to the AI brain.
+        answer = ai_brain.ask(
+            message,
+            provider=request.provider,
         )
 
-    except Exception as exc:
+        if not isinstance(answer, str) or not answer.strip():
+            raise RuntimeError("AI returned an empty answer.")
+
+        # Save session conversation.
+        session_manager.add_message(
+            session_id,
+            "user",
+            message,
+        )
+        session_manager.add_message(
+            session_id,
+            "assistant",
+            answer,
+        )
+
+        last_result = ai_brain.last_result
+
+        provider_name = (
+            last_result.get("provider")
+            or "offline"
+        )
+
+        return ChatResponse(
+            success=bool(last_result.get("success", True)),
+            answer=answer,
+            provider=provider_name,
+            session_id=session_id,
+        )
+
+    except HTTPException:
+        raise
+
+    except Exception:
         logger.exception("Chat request failed")
 
         raise HTTPException(
             status_code=500,
-            detail="BITTU AI could not process the request."
-        ) from exc
+            detail="BITTU AI could not process the request.",
+        )
 
 
 @app.get("/status")
-async def status():
+async def status(
+    x_api_key: Optional[str] = Header(default=None),
+):
+    verify_api_key(x_api_key)
+
     return {
         "application": "BITTU AI",
         "status": "online",
-        "ai_mode": "hybrid",
-        "version": "1.0.0"
+        "version": "1.1.0",
+        "ai": ai_brain.get_status(),
+        "security": security.get_security_status(),
+        "sessions": session_manager.get_status(),
     }
 
 
@@ -152,5 +202,5 @@ if __name__ == "__main__":
         "backend.api_server:app",
         host="127.0.0.1",
         port=8000,
-        reload=False
+        reload=False,
     )
