@@ -148,6 +148,23 @@ class FloatingBubbleService : Service() {
     }
 
     private fun openBittu() {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            try {
+                val voiceIntent = Intent(this, VoiceAssistantService::class.java).apply {
+                    action = VoiceAssistantService.ACTION_START
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(voiceIntent)
+                } else {
+                    startService(voiceIntent)
+                }
+                Toast.makeText(this, "BITTU listening. Stop notification se band karein.", Toast.LENGTH_SHORT).show()
+                return
+            } catch (_: Exception) {
+                Toast.makeText(this, "Voice session start nahi hua. BITTU app khol raha hoon.", Toast.LENGTH_SHORT).show()
+            }
+        }
         val intent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             putExtra(MainActivity.EXTRA_START_LISTENING, true)
