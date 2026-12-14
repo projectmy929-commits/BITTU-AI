@@ -2,6 +2,7 @@ package com.bittu.ai
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.LocationManager
@@ -80,7 +81,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             },
             onLocation = { requestLocationPermission() },
-            onNotifications = { requestOptionalNotificationPermission() }
+            onNotifications = { requestOptionalNotificationPermission() },
+            onDiagnostics = { showDiagnostics() }
         )
         setContentView(dashboard.create())
 
@@ -100,6 +102,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+    }
+
+    private fun showDiagnostics() {
+        val report = BittuDiagnostics.buildReport(this)
+        status.text = "BITTU self-check complete."
+        AlertDialog.Builder(this)
+            .setTitle("BITTU SELF CHECK")
+            .setMessage(report)
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     private fun appendChat(line: String) {

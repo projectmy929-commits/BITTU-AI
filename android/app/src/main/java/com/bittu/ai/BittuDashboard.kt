@@ -25,7 +25,8 @@ class BittuDashboard(
     private val onWakeWord: () -> Unit,
     private val onProfile: () -> Unit,
     private val onLocation: () -> Unit,
-    private val onNotifications: () -> Unit
+    private val onNotifications: () -> Unit,
+    private val onDiagnostics: () -> Unit
 ) {
     private val blue = Color.rgb(58, 94, 255)
     private val cyan = Color.rgb(69, 231, 245)
@@ -145,7 +146,8 @@ class BittuDashboard(
             "⌁  Hey Bittu" to onWakeWord,
             "♙  Switch profile" to onProfile,
             "⌖  Location / Maps" to onLocation,
-            "♧  Notifications" to onNotifications
+            "♧  Notifications" to onNotifications,
+            "🧪  BITTU Self Check" to onDiagnostics
         )
         actions.forEach { (name, action) ->
             pageBody.addView(actionCard(name, action), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply {
