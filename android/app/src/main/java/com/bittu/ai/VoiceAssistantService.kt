@@ -130,14 +130,20 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 override fun onEndOfSpeech() {}
                 override fun onError(error: Int) {
                     broadcastTalking(false)
-                    if (!stopping) handler.postDelayed({ startRecognition() }, 900)
+                    // Do not restart Google's recognizer every 900 ms: that creates
+                    // repeated start-listening tones when speech times out.
+                    if (!stopping) {
+                        if (singleCommandMode) returnToWakeWord() else stopAssistant()
+                    }
                 }
                 override fun onResults(results: Bundle?) {
                     broadcastTalking(false)
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull().orEmpty().trim()
                     if (text.isNotBlank()) processCommand(text)
-                    else handler.postDelayed({ startRecognition() }, 500)
+                    else if (!stopping) {
+                        if (singleCommandMode) returnToWakeWord() else stopAssistant()
+                    }
                 }
                 override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -149,7 +155,9 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             }
             recognizer?.startListening(speechIntent)
         } catch (_: Exception) {
-            handler.postDelayed({ if (!stopping) startRecognition() }, 1500)
+            if (!stopping) {
+                if (singleCommandMode) returnToWakeWord() else stopAssistant()
+            }
         }
     }
 
@@ -183,8 +191,8 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             try {
                 connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 20000
-                    readTimeout = 60000
+                    connectTimeout = 60000
+                    readTimeout = 90000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 }
