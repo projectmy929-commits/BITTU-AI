@@ -46,7 +46,7 @@ jobs:
           mkdir -p android/app/src/main/assets/bittu_kws
           # These are phone tokens from the model vocabulary, so model preparation
           # is deterministic and does not need a text-to-token runtime dependency.
-          printf '%s\\n' \
+          printf '%s\n' \
             "HH EY1 B IH1 T UW0 :2.0 #0.25 @HEY_BITTU" \
             "B IH1 T UW0 S UW0 N OW0 :2.0 #0.25 @BITTU_SUNO" \
             > android/app/src/main/assets/bittu_kws/keywords.txt
