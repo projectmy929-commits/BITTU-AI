@@ -45,6 +45,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val API_URL = "https://bittu-ai.onrender.com/chat"
         private const val SESSION_ID = "bittu-android-session"
         const val EXTRA_START_LISTENING = "com.bittu.ai.EXTRA_START_LISTENING"
+        const val EXTRA_PENDING_TORCH_COMMAND = "com.bittu.ai.EXTRA_PENDING_TORCH_COMMAND"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -131,6 +132,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         if (intent.getBooleanExtra(EXTRA_START_LISTENING, false)) {
             status.post { requestMicrophoneAndListen() }
+        }
+
+        intent.getStringExtra(EXTRA_PENDING_TORCH_COMMAND)?.let { command ->
+            status.post {
+                pendingTorchCommand = command
+                if (checkSelfPermission(Manifest.permission.CAMERA) ==
+                    PackageManager.PERMISSION_GRANTED) {
+                    pendingTorchCommand = null
+                    handleVoiceCommand(command)
+                } else {
+                    requestPermissions(arrayOf(Manifest.permission.CAMERA), CAMERA_REQUEST)
+                }
+            }
         }
     }
 
