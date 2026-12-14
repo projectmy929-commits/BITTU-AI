@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="#080B18" />
+    <item android:drawable="@color/bittu_background" />
     <item
         android:drawable="@drawable/ic_bittu_logo"
         android:gravity="center"
