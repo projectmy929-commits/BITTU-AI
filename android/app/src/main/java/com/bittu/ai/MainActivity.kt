@@ -49,7 +49,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = "Bittu se baat karo"
             setOnClickListener {
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                    == PackageManager.PERMISSION_GRANTED) {
+                    == PackageManager.PERMISSION_GRANTED
+                ) {
                     startListening()
                 } else {
                     requestPermissions(
@@ -156,17 +157,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun handleVoiceCommand(message: String) {
-        val command = message.lowercase(Locale.ROOT)
+        val command = message.lowercase(Locale.ROOT).trim()
 
-        val isTorchCommand =
-            command.contains("torch on") ||
-            command.contains("torch off") ||
-            command.contains("torch chalu") ||
-            command.contains("torch band") ||
-            command.contains("टॉर्च चालू") ||
-            command.contains("टॉर्च बंद") ||
-            command.contains("flashlight on") ||
-            command.contains("flashlight off")
+        val isTorchCommand = listOf(
+            "torch on",
+            "torch off",
+            "torch chalu",
+            "torch band",
+            "टॉर्च चालू",
+            "टॉर्च ऑन",
+            "टॉर्च जला",
+            "टॉर्च बंद",
+            "टॉर्च ऑफ",
+            "लाइट जला",
+            "लाइट चालू",
+            "लाइट ऑन",
+            "बत्ती जला",
+            "बत्ती चालू",
+            "लाइट बंद",
+            "बत्ती बंद",
+            "flashlight on",
+            "flashlight off",
+            "flash on",
+            "flash off"
+        ).any { command.contains(it) }
 
         if (isTorchCommand &&
             checkSelfPermission(Manifest.permission.CAMERA)
