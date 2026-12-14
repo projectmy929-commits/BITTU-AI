@@ -156,6 +156,12 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             handler.postDelayed({ stopAssistant() }, 1200)
             return
         }
+        if (isTorchCommand(message) &&
+            checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            showCameraPermissionNotification(message)
+            stopAssistant()
+            return
+        }
         if (router.handleCommand(message)) {
             handler.postDelayed({ if (!stopping) startRecognition() }, 1800)
             return
@@ -188,6 +194,37 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 connection?.disconnect()
             }
         }
+    }
+
+    private fun isTorchCommand(message: String): Boolean {
+        val command = message.lowercase(Locale.ROOT)
+        return listOf(
+            "torch on", "torch off", "torch chalu", "torch band",
+            "टॉर्च चालू", "टॉर्च ऑन", "टॉर्च जला", "टॉर्च बंद", "टॉर्च ऑफ",
+            "लाइट जला", "लाइट चालू", "लाइट ऑन", "बत्ती जला", "बत्ती चालू",
+            "लाइट बंद", "बत्ती बंद", "flashlight on", "flashlight off",
+            "flash on", "flash off"
+        ).any { command.contains(it) }
+    }
+
+    private fun showCameraPermissionNotification(command: String) {
+        val openApp = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_PENDING_TORCH_COMMAND, command)
+        }
+        val pending = PendingIntent.getActivity(
+            this, 4104, openApp,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_bittu_logo)
+            .setContentTitle("BITTU needs camera permission")
+            .setContentText("Tap here to grant permission and retry the Torch command.")
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .build()
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
+            .notify(4104, notification)
     }
 
     private fun speak(text: String) {
