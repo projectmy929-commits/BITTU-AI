@@ -25,7 +25,7 @@
         android:icon="@drawable/ic_bittu_logo"
         android:roundIcon="@drawable/ic_bittu_logo"
         android:label="BITTU AI"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:theme="@style/BittuSplashTheme"
         android:usesCleartextTraffic="false">
 
         <activity
