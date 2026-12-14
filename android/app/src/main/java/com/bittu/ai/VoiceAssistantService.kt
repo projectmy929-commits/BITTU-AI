@@ -29,6 +29,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     companion object {
         const val ACTION_START = "com.bittu.ai.VOICE_START"
         const val ACTION_STOP = "com.bittu.ai.VOICE_STOP"
+        const val EXTRA_RETURN_TO_WAKE_WORD = "com.bittu.ai.EXTRA_RETURN_TO_WAKE_WORD"
         private const val CHANNEL_ID = "bittu_voice_session"
         private const val NOTIFICATION_ID = 4102
         private const val API_URL = "https://bittu-ai.onrender.com/chat"
@@ -41,6 +42,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var ready = false
     private var stopping = false
+    private var singleCommandMode = false
     private lateinit var router: PhoneCommandRouter
 
     override fun onCreate() {
@@ -61,6 +63,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             stopAssistant()
             return START_NOT_STICKY
         }
+        singleCommandMode = intent?.getBooleanExtra(EXTRA_RETURN_TO_WAKE_WORD, false) ?: false
         stopping = false
         if (ready) startRecognition()
         return START_NOT_STICKY
@@ -157,7 +160,9 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             return
         }
         if (router.handleCommand(message)) {
-            handler.postDelayed({ if (!stopping) startRecognition() }, 1800)
+            if (!singleCommandMode) {
+                handler.postDelayed({ if (!stopping) startRecognition() }, 1800)
+            }
             return
         }
         executor.execute {
@@ -206,12 +211,18 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 override fun onDone(utteranceId: String?) {
                     handler.post {
                         broadcastTalking(false)
-                        if (!stopping) startRecognition()
+                        if (!stopping) {
+                            if (singleCommandMode) returnToWakeWord() else startRecognition()
+                        }
                     }
                 }
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
-                    handler.post { if (!stopping) startRecognition() }
+                    handler.post {
+                        if (!stopping) {
+                            if (singleCommandMode) returnToWakeWord() else startRecognition()
+                        }
+                    }
                 }
             })
             if (!stopping) startRecognition()
@@ -223,6 +234,32 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             if (talking) FloatingBubbleService.ACTION_TALK_START
             else FloatingBubbleService.ACTION_TALK_END
         ).setPackage(packageName))
+    }
+
+    private fun returnToWakeWord() {
+        if (stopping) return
+        stopping = true
+        handler.removeCallbacksAndMessages(null)
+        try { recognizer?.stopListening() } catch (_: Exception) {}
+        recognizer?.destroy()
+        recognizer = null
+        tts?.stop()
+        broadcastTalking(false)
+
+        val wakeIntent = Intent(this, WakeWordService::class.java).apply {
+            action = WakeWordService.ACTION_START
+        }
+        try {
+            // Start the replacement microphone foreground service only after releasing
+            // SpeechRecognizer, while this service is still foreground.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(wakeIntent)
+            else startService(wakeIntent)
+        } catch (_: Exception) {
+            // The voice session still stops cleanly if Android blocks the restart.
+        }
+        @Suppress("DEPRECATION")
+        stopForeground(true)
+        stopSelf()
     }
 
     private fun stopAssistant() {

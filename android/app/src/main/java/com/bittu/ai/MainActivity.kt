@@ -35,6 +35,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var pendingTorchCommand: String? = null
+    private var pendingWakeWordStart = false
     private val networkExecutor = Executors.newSingleThreadExecutor()
 
     companion object {
@@ -98,6 +99,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { startGhostAssistant() }
         }
 
+        val wakeWordButton = Button(this).apply {
+            text = "Hey Bittu / Bittu suno — Offline ON"
+            setOnClickListener { startWakeWordAssistant() }
+        }
+
         val chatScroll = ScrollView(this).apply {
             addView(conversation)
         }
@@ -117,6 +123,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addView(sendButton)
             addView(listenButton)
             addView(ghostButton)
+            addView(wakeWordButton)
             addView(Button(this@MainActivity).apply {
                 text = "Location / Maps permission"
                 setOnClickListener { requestLocationPermission() }
@@ -144,6 +151,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             startListening()
         } else {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MIC_REQUEST)
+        }
+    }
+
+    private fun startWakeWordAssistant() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            pendingWakeWordStart = true
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_REQUEST)
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingWakeWordStart = true
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MIC_REQUEST)
+            return
+        }
+        startWakeWordService()
+    }
+
+    private fun startWakeWordService() {
+        pendingWakeWordStart = false
+        try {
+            val intent = Intent(this, WakeWordService::class.java).apply {
+                action = WakeWordService.ACTION_START
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+            else startService(intent)
+            status.text = "BITTU offline wake-word active hai."
+        } catch (_: Exception) {
+            status.text = "Wake-word start nahi hua. BITTU dobara kholkar try karein."
+            Toast.makeText(this, "Wake-word service start nahi hui.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -364,12 +401,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else "Location permission nahi di gayi.")
             }
             NOTIFICATION_REQUEST -> {
-                status.text = "Notification permission choice saved."
+                if (pendingWakeWordStart) {
+                    if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                        startWakeWordAssistant()
+                    } else {
+                        pendingWakeWordStart = false
+                        speak("Wake-word chalane ke liye notification permission zaroori hai.")
+                    }
+                } else {
+                    status.text = "Notification permission choice saved."
+                }
             }
             MIC_REQUEST -> {
                 if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-                    startListening()
+                    if (pendingWakeWordStart) startWakeWordService() else startListening()
                 } else {
+                    pendingWakeWordStart = false
                     Toast.makeText(this, "Microphone permission zaroori hai.",
                         Toast.LENGTH_SHORT).show()
                 }
