@@ -45,7 +45,7 @@ class BittuDashboard(
         }
         page.addView(header(), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
         page.addView(statusView.apply {
-            text = "●  BITTU ONLINE  ·  READY"
+            text = "●  BITTU READY  ·  HYBRID MODE"
             textSize = 11f
             setTextColor(cyan)
             setPadding(dp(4), dp(12), 0, dp(8))
