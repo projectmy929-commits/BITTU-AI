@@ -50,6 +50,10 @@ jobs:
           # Add BITTU's Hindi-origin names to the English phoneme lexicon.
           printf '\nHEY HH EY1\nBITTU B IH1 T UW0\nSUNO S UW1 N OW0\n' >> "${MODEL_DIR}/en.phone"
           mkdir -p android/app/src/main/assets/bittu_kws
+          echo "Custom lexicon entries:"
+          grep -inE '^(HEY|BITTU|SUNO) ' "${MODEL_DIR}/en.phone" | tail -n 10 || true
+          echo "Available phoneme tokens:"
+          grep -E '^(HH|EY1|EY|B|IH1|IH|T|UW0|UW|S|N|OW0|OW) ' "${MODEL_DIR}/tokens.txt" || true
           printf '%s\n' "HEY BITTU :2.0 #0.25 @HEY_BITTU" "BITTU SUNO :2.0 #0.25 @BITTU_SUNO" > /tmp/bittu-keywords-raw.txt
           sherpa-onnx-cli text2token             --tokens "${MODEL_DIR}/tokens.txt"             --tokens-type phone+ppinyin             --lexicon "${MODEL_DIR}/en.phone"             /tmp/bittu-keywords-raw.txt             android/app/src/main/assets/bittu_kws/keywords.txt
           cp "${MODEL_DIR}/encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx" android/app/src/main/assets/bittu_kws/
