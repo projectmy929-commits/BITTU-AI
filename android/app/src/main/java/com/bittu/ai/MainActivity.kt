@@ -11,6 +11,7 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -46,6 +47,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         tts = TextToSpeech(this, this)
         phoneCommandRouter = PhoneCommandRouter(this) { speak(it) }
+
+        val logoView = ImageView(this).apply {
+            setImageResource(R.drawable.ic_bittu_logo)
+            contentDescription = "BITTU AI logo"
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
 
         status = TextView(this).apply {
             text = "BITTU AI ready hai."
@@ -93,6 +100,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(18, 24, 18, 18)
+            addView(logoView, LinearLayout.LayoutParams(72, 72).apply {
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                bottomMargin = 8
+            })
             addView(status)
             addView(chatScroll, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
