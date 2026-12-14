@@ -3,10 +3,10 @@ package com.bittu.ai
 
 import android.content.Context
 import android.content.Intent
+import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.provider.Settings
-import android.speech.tts.TextToSpeech
 import java.util.Locale
 
 class PhoneCommandRouter(
@@ -20,105 +20,207 @@ class PhoneCommandRouter(
     private val cameraManager =
         context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
 
-    private var torchOn = false
-
     fun handleCommand(rawCommand: String): Boolean {
-        val command = rawCommand.lowercase(Locale.ROOT).trim()
+        val command = rawCommand
+            .lowercase(Locale.ROOT)
+            .replace(Regex("[,.!?।]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
 
         return when {
-            command.contains("torch on") ||
-            command.contains("torch chalu") ||
-            command.contains("टॉर्च चालू") ||
-            command.contains("flashlight on") -> {
-                setTorch(true)
-            }
 
-            command.contains("torch off") ||
-            command.contains("torch band") ||
-            command.contains("टॉर्च बंद") ||
-            command.contains("flashlight off") -> {
-                setTorch(false)
-            }
+            // TORCH ON
+            containsAny(
+                command,
+                "torch on",
+                "torch chalu",
+                "torch चालू",
+                "टॉर्च चालू",
+                "टॉर्च ऑन",
+                "टॉर्च जला",
+                "लाइट जला",
+                "बत्ती जला",
+                "flashlight on",
+                "flash on"
+            ) -> setTorch(true)
 
-            command.contains("youtube") ||
-            command.contains("यूट्यूब") -> {
-                openApp("com.google.android.youtube", "YouTube")
-            }
+            // TORCH OFF
+            containsAny(
+                command,
+                "torch off",
+                "torch band",
+                "टॉर्च बंद",
+                "टॉर्च ऑफ",
+                "लाइट बंद",
+                "बत्ती बंद",
+                "flashlight off",
+                "flash off"
+            ) -> setTorch(false)
 
-            command.contains("whatsapp") ||
-            command.contains("व्हाट्सएप") -> {
-                openApp("com.whatsapp", "WhatsApp")
-            }
+            // OPEN YOUTUBE
+            containsAny(
+                command,
+                "youtube",
+                "you tube",
+                "यूट्यूब"
+            ) -> openApp(
+                "com.google.android.youtube",
+                "YouTube"
+            )
 
-            command.contains("chrome") -> {
-                openApp("com.android.chrome", "Chrome")
-            }
+            // OPEN WHATSAPP
+            containsAny(
+                command,
+                "whatsapp",
+                "व्हाट्सएप",
+                "व्हाट्स ऐप"
+            ) -> openApp(
+                "com.whatsapp",
+                "WhatsApp"
+            )
 
-            command.contains("volume up") ||
-            command.contains("आवाज बढ़ाओ") -> {
-                changeVolume(AudioManager.ADJUST_RAISE)
-            }
+            // OPEN CHROME
+            containsAny(
+                command,
+                "chrome",
+                "क्रोम"
+            ) -> openApp(
+                "com.android.chrome",
+                "Chrome"
+            )
 
-            command.contains("volume down") ||
-            command.contains("आवाज कम") -> {
-                changeVolume(AudioManager.ADJUST_LOWER)
-            }
+            // VOLUME UP
+            containsAny(
+                command,
+                "volume up",
+                "आवाज बढ़ाओ",
+                "आवाज़ बढ़ाओ",
+                "वॉल्यूम बढ़ाओ"
+            ) -> changeVolume(AudioManager.ADJUST_RAISE)
 
-            command.contains("wifi settings") ||
-            command.contains("वाईफाई सेटिंग") -> {
-                openSettings(Settings.ACTION_WIFI_SETTINGS, "Wi-Fi")
-            }
+            // VOLUME DOWN
+            containsAny(
+                command,
+                "volume down",
+                "आवाज कम",
+                "आवाज़ कम",
+                "वॉल्यूम कम"
+            ) -> changeVolume(AudioManager.ADJUST_LOWER)
 
-            command.contains("bluetooth settings") ||
-            command.contains("ब्लूटूथ सेटिंग") -> {
-                openSettings(Settings.ACTION_BLUETOOTH_SETTINGS, "Bluetooth")
-            }
+            // WIFI SETTINGS
+            containsAny(
+                command,
+                "wifi settings",
+                "वाईफाई सेटिंग",
+                "वाई फाई सेटिंग"
+            ) -> openSettings(
+                Settings.ACTION_WIFI_SETTINGS,
+                "Wi-Fi"
+            )
 
-            command.contains("mobile network") ||
-            command.contains("मोबाइल नेटवर्क") -> {
-                openSettings(
-                    Settings.ACTION_WIRELESS_SETTINGS,
-                    "Mobile network"
-                )
-            }
+            // BLUETOOTH SETTINGS
+            containsAny(
+                command,
+                "bluetooth settings",
+                "ब्लूटूथ सेटिंग"
+            ) -> openSettings(
+                Settings.ACTION_BLUETOOTH_SETTINGS,
+                "Bluetooth"
+            )
 
-            command.contains("display settings") ||
-            command.contains("डिस्प्ले सेटिंग") -> {
-                openSettings(Settings.ACTION_DISPLAY_SETTINGS, "Display")
-            }
+            // MOBILE NETWORK SETTINGS
+            containsAny(
+                command,
+                "mobile network",
+                "मोबाइल नेटवर्क"
+            ) -> openSettings(
+                Settings.ACTION_WIRELESS_SETTINGS,
+                "Mobile network"
+            )
 
-            command.contains("phone settings") ||
-            command.contains("सेटिंग खोलो") -> {
-                openSettings(Settings.ACTION_SETTINGS, "Phone settings")
-            }
+            // DISPLAY SETTINGS
+            containsAny(
+                command,
+                "display settings",
+                "डिस्प्ले सेटिंग"
+            ) -> openSettings(
+                Settings.ACTION_DISPLAY_SETTINGS,
+                "Display"
+            )
+
+            // PHONE SETTINGS
+            containsAny(
+                command,
+                "phone settings",
+                "सेटिंग खोलो",
+                "फोन सेटिंग"
+            ) -> openSettings(
+                Settings.ACTION_SETTINGS,
+                "Phone settings"
+            )
 
             else -> false
         }
     }
 
+    private fun containsAny(
+        command: String,
+        vararg phrases: String
+    ): Boolean {
+        return phrases.any { command.contains(it) }
+    }
+
     private fun setTorch(enabled: Boolean): Boolean {
         return try {
-            val cameraId = cameraManager.cameraIdList.firstOrNull {
-                cameraManager.getCameraCharacteristics(it)
-                    .get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            val cameraIds = cameraManager.cameraIdList
+
+            val cameraId = cameraIds.firstOrNull { id ->
+                val characteristics =
+                    cameraManager.getCameraCharacteristics(id)
+
+                characteristics.get(
+                    CameraCharacteristics.FLASH_INFO_AVAILABLE
+                ) == true &&
+                characteristics.get(
+                    CameraCharacteristics.LENS_FACING
+                ) == CameraCharacteristics.LENS_FACING_BACK
+            } ?: cameraIds.firstOrNull { id ->
+                cameraManager.getCameraCharacteristics(id).get(
+                    CameraCharacteristics.FLASH_INFO_AVAILABLE
+                ) == true
             }
 
             if (cameraId == null) {
-                speak("Torch available nahi hai.")
+                speak("Is phone mein flash available nahi hai.")
                 return true
             }
 
             cameraManager.setTorchMode(cameraId, enabled)
-            torchOn = enabled
-            speak(if (enabled) "Torch on kar diya." else "Torch off kar diya.")
+
+            speak(
+                if (enabled) {
+                    "Torch chalu kar diya."
+                } else {
+                    "Torch band kar diya."
+                }
+            )
+
             true
+
+        } catch (e: SecurityException) {
+            speak("Torch ke liye camera permission chahiye.")
+            true
+
         } catch (e: Exception) {
-            speak("Torch control nahi ho paya.")
+            speak("Torch control nahi ho paya. Dobara try karo.")
             true
         }
     }
 
-    private fun openApp(packageName: String, appName: String): Boolean {
+    private fun openApp(
+        packageName: String,
+        appName: String
+    ): Boolean {
         return try {
             val launchIntent =
                 context.packageManager.getLaunchIntentForPackage(packageName)
@@ -130,8 +232,10 @@ class PhoneCommandRouter(
 
             launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(launchIntent)
+
             speak("$appName khol raha hoon.")
             true
+
         } catch (e: Exception) {
             speak("$appName nahi khul paya.")
             true
@@ -145,22 +249,29 @@ class PhoneCommandRouter(
                 direction,
                 AudioManager.FLAG_SHOW_UI
             )
+
             speak("Volume change kar diya.")
             true
+
         } catch (e: Exception) {
             speak("Volume change nahi hua.")
             true
         }
     }
 
-    private fun openSettings(action: String, name: String): Boolean {
+    private fun openSettings(
+        action: String,
+        name: String
+    ): Boolean {
         return try {
             val intent = Intent(action).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
+
             context.startActivity(intent)
             speak("$name settings khol raha hoon.")
             true
+
         } catch (e: Exception) {
             speak("$name settings nahi khul payi.")
             true
