@@ -234,7 +234,8 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         recognizer = null
         tts?.stop()
         broadcastTalking(false)
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        @Suppress("DEPRECATION")
+        stopForeground(true)
         stopSelf()
     }
 
