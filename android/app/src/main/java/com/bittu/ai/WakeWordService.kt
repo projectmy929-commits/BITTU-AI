@@ -83,27 +83,25 @@ class WakeWordService : Service() {
         )
         names.forEach { copyAssetIfNeeded("bittu_kws/$it", File(modelDir, it)) }
 
-        val transducer = OnlineTransducerModelConfig.builder()
-            .setEncoder(File(modelDir, names[0]).absolutePath)
-            .setDecoder(File(modelDir, names[1]).absolutePath)
-            .setJoiner(File(modelDir, names[2]).absolutePath)
-            .build()
+        val modelConfig = OnlineModelConfig(
+            transducer = OnlineTransducerModelConfig(
+                encoder = File(modelDir, names[0]).absolutePath,
+                decoder = File(modelDir, names[1]).absolutePath,
+                joiner = File(modelDir, names[2]).absolutePath
+            ),
+            tokens = File(modelDir, "tokens.txt").absolutePath,
+            numThreads = 1,
+            debug = false,
+            modelType = "zipformer2",
+            modelingUnit = "phone+ppinyin"
+        )
 
-        val modelConfig = OnlineModelConfig.builder()
-            .setTransducer(transducer)
-            .setTokens(File(modelDir, "tokens.txt").absolutePath)
-            .setLexicon(File(modelDir, "en.phone").absolutePath)
-            .setModelingUnit("phone+ppinyin")
-            .setNumThreads(1)
-            .setDebug(false)
-            .build()
+        val config = KeywordSpotterConfig(
+            modelConfig = modelConfig,
+            keywordsFile = File(modelDir, "keywords.txt").absolutePath
+        )
 
-        val config = KeywordSpotterConfig.builder()
-            .setOnlineModelConfig(modelConfig)
-            .setKeywordsFile(File(modelDir, "keywords.txt").absolutePath)
-            .build()
-
-        spotter = KeywordSpotter(config)
+        spotter = KeywordSpotter(config = config)
         stream = spotter!!.createStream()
 
         val minBuffer = AudioRecord.getMinBufferSize(
