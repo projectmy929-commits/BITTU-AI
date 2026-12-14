@@ -93,7 +93,7 @@ class WakeWordService : Service() {
             .setTransducer(transducer)
             .setTokens(File(modelDir, "tokens.txt").absolutePath)
             .setLexicon(File(modelDir, "en.phone").absolutePath)
-            .setModelingUnit("phone")
+            .setModelingUnit("phone+ppinyin")
             .setNumThreads(1)
             .setDebug(false)
             .build()
@@ -204,8 +204,12 @@ class WakeWordService : Service() {
             this, 4104, stopIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID)
-        else @Suppress("DEPRECATION") Notification.Builder(this)
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
         return builder
             .setSmallIcon(R.drawable.ic_bittu_logo)
             .setContentTitle("BITTU wake-word active")
