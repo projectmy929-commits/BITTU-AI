@@ -31,6 +31,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var pendingTorchCommand: String? = null
+    private var pendingGhostStart = false
     private val networkExecutor = Executors.newSingleThreadExecutor()
 
     companion object {
@@ -124,9 +125,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startGhostAssistant() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingGhostStart = true
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MIC_REQUEST)
+            return
+        }
         if (Settings.canDrawOverlays(this)) {
-            startService(Intent(this, FloatingBubbleService::class.java))
-            Toast.makeText(this, "BITTU Ghost ON", Toast.LENGTH_SHORT).show()
+            val serviceIntent = Intent(this, FloatingBubbleService::class.java)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent)
+            } else {
+                startService(serviceIntent)
+            }
+            Toast.makeText(this, "BITTU Ghost ON — bubble tap karke boliye", Toast.LENGTH_LONG).show()
         } else {
             startActivity(Intent(
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -281,8 +292,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         when (requestCode) {
             MIC_REQUEST -> {
                 if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-                    startListening()
+                    if (pendingGhostStart) {
+                        pendingGhostStart = false
+                        startGhostAssistant()
+                    } else {
+                        startListening()
+                    }
                 } else {
+                    pendingGhostStart = false
                     Toast.makeText(this, "Microphone permission zaroori hai.",
                         Toast.LENGTH_SHORT).show()
                 }
