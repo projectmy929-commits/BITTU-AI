@@ -4,6 +4,9 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
@@ -37,6 +40,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     companion object {
         private const val MIC_REQUEST = 101
         private const val CAMERA_REQUEST = 102
+        private const val LOCATION_REQUEST = 103
+        private const val NOTIFICATION_REQUEST = 104
         private const val API_URL = "https://bittu-ai.onrender.com/chat"
         private const val SESSION_ID = "bittu-android-session"
         const val EXTRA_START_LISTENING = "com.bittu.ai.EXTRA_START_LISTENING"
@@ -112,9 +117,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addView(sendButton)
             addView(listenButton)
             addView(ghostButton)
+            addView(Button(this@MainActivity).apply {
+                text = "Location / Maps permission"
+                setOnClickListener { requestLocationPermission() }
+            })
         }
 
         setContentView(layout)
+
+        requestOptionalNotificationPermission()
 
         if (intent.getBooleanExtra(EXTRA_START_LISTENING, false)) {
             status.post { requestMicrophoneAndListen() }
@@ -191,9 +202,64 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         speechRecognizer?.startListening(intent)
     }
 
+    private fun requestLocationPermission() {
+        requestPermissions(arrayOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ), LOCATION_REQUEST)
+    }
+
+    private fun requestOptionalNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_REQUEST)
+        }
+    }
+
+    private fun handleLocationCommand(message: String): Boolean {
+        val command = message.lowercase(Locale.ROOT)
+        val current = listOf("meri location", "my location", "where am i", "मेरी लोकेशन", "मैं कहाँ").any { command.contains(it) }
+        val maps = listOf("maps kholo", "map kholo", "google maps", "मैप खोलो", "नक्शा खोलो").any { command.contains(it) }
+        if (!current && !maps) return false
+
+        if (current &&
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestLocationPermission()
+            speak("Location permission dein, phir command dobara boliye.")
+            return true
+        }
+
+        try {
+            var query = "near me"
+            if (current) {
+                val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+                val location = manager.getProviders(true).asSequence().mapNotNull { provider ->
+                    try { manager.getLastKnownLocation(provider) } catch (_: SecurityException) { null }
+                }.maxByOrNull { it.time }
+                if (location != null) {
+                    query = "${location.latitude},${location.longitude}"
+                    speak("Aapki recent location Maps mein khol raha hoon.")
+                } else {
+                    speak("Location abhi nahi mili. Nearby Maps search khol raha hoon.")
+                }
+            } else {
+                speak("Google Maps khol raha hoon.")
+            }
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(query)}"))
+            intent.setPackage("com.google.android.apps.maps")
+            if (intent.resolveActivity(packageManager) == null) intent.setPackage(null)
+            startActivity(intent)
+        } catch (_: Exception) {
+            speak("Maps nahi khul paya.")
+        }
+        return true
+    }
+
     private fun handleVoiceCommand(message: String) {
         appendChat("Aap: $message")
         status.text = "BITTU soch raha hai..."
+        if (handleLocationCommand(message)) return
 
         val command = message.lowercase(Locale.ROOT).trim()
         val isTorchCommand = listOf(
@@ -290,6 +356,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
 
         when (requestCode) {
+            LOCATION_REQUEST -> {
+                speak(if (grantResults.any { it == PackageManager.PERMISSION_GRANTED })
+                    "Location permission mil gayi. Ab dobara poochhiye."
+                else "Location permission nahi di gayi.")
+            }
+            NOTIFICATION_REQUEST -> {
+                status.text = "Notification permission choice saved."
+            }
             MIC_REQUEST -> {
                 if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
                     startListening()
