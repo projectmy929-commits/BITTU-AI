@@ -1,4 +1,3 @@
-
 """
 BITTU AI - Session Manager
 Manages user chat sessions and conversation history.
@@ -8,7 +7,6 @@ import time
 import uuid
 import threading
 
-from datetime import datetime, timezone
 from typing import Dict, List, Optional, Any
 
 
@@ -29,14 +27,22 @@ class SessionManager:
     def create_session(
         self,
         user_id: Optional[str] = None,
+        session_id: Optional[str] = None,
     ) -> str:
-        """Create a new chat session."""
-        session_id = str(uuid.uuid4())
+        """Create a session, optionally using a caller-provided stable ID."""
+        resolved_id = str(session_id or uuid.uuid4()).strip()
+        if not resolved_id:
+            raise ValueError("Session ID cannot be empty.")
+
         now = time.time()
 
         with self.lock:
-            self.sessions[session_id] = {
-                "session_id": session_id,
+            existing = self.sessions.get(resolved_id)
+            if existing is not None and not self._is_expired(existing):
+                return resolved_id
+
+            self.sessions[resolved_id] = {
+                "session_id": resolved_id,
                 "user_id": user_id,
                 "messages": [],
                 "created_at": now,
@@ -44,7 +50,7 @@ class SessionManager:
                 "metadata": {},
             }
 
-        return session_id
+        return resolved_id
 
     def get_session(self, session_id: str) -> Optional[Dict[str, Any]]:
         """Get a session safely."""
