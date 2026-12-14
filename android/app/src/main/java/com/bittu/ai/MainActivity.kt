@@ -58,6 +58,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         phoneCommandRouter = PhoneCommandRouter(this) { speak(it) }
         bittuCore = BittuV2Core(this)
 
+        status = TextView(this)
+        conversation = TextView(this).apply {
+            text = "BITTU: Namaste! Mujhse kuch bhi poochhiye.\\n"
+            textSize = 16f
+            setPadding(12, 12, 12, 12)
+        }
+
         val dashboard = BittuDashboard(
             activity = this,
             statusView = status,
