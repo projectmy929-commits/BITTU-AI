@@ -62,7 +62,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             return START_NOT_STICKY
         }
         stopping = false
-        startRecognition()
+        if (ready) startRecognition()
         return START_NOT_STICKY
     }
 
@@ -214,7 +214,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                     handler.post { if (!stopping) startRecognition() }
                 }
             })
-            startRecognition()
+            if (!stopping) startRecognition()
         }
     }
 
