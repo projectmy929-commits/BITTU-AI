@@ -32,6 +32,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var messageInput: EditText
     private lateinit var tts: TextToSpeech
     private lateinit var phoneCommandRouter: PhoneCommandRouter
+    private lateinit var bittuCore: BittuV2Core
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var pendingTorchCommand: String? = null
@@ -55,6 +56,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         tts = TextToSpeech(this, this)
         phoneCommandRouter = PhoneCommandRouter(this) { speak(it) }
+        bittuCore = BittuV2Core(this)
 
         val logoView = ImageView(this).apply {
             setImageResource(R.drawable.ic_bittu_logo)
@@ -126,6 +128,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addView(listenButton)
             addView(ghostButton)
             addView(wakeWordButton)
+            addView(Button(this@MainActivity).apply {
+                text = "Switch private profile"
+                setOnClickListener {
+                    bittuCore.showProfilePicker(this@MainActivity) { selected ->
+                        appendChat("BITTU: $selected active. Memory alag rahegi.")
+                        speak("$selected active kar diya.")
+                    }
+                }
+            })
             addView(Button(this@MainActivity).apply {
                 text = "Location / Maps permission"
                 setOnClickListener { requestLocationPermission() }
@@ -323,10 +334,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val command = message.lowercase(Locale.ROOT).trim()
         val isTorchCommand = listOf(
             "torch on", "torch off", "torch chalu", "torch band",
-            "टॉर्च चालू", "टॉर्च ऑन", "टॉर्च जला", "टॉर्च बंद",
-            "टॉर्च ऑफ", "लाइट जला", "लाइट चालू", "लाइट ऑन",
-            "बत्ती जला", "बत्ती चालू", "लाइट बंद", "बत्ती बंद",
-            "flashlight on", "flashlight off", "flash on", "flash off"
+            "टॉर्च चालू", "टॉर्च ऑन", "टॉर्च जला", "टॉर्च जला दो", "टॉर्च ऑन कर दो", "टॉर्च बंद",
+            "टॉर्च ऑफ", "लाइट जला", "लाइट जला दो", "पूरी लाइट जला दो", "सारी लाइट जला दो",
+            "लाइट चालू", "लाइट ऑन", "बत्ती जला", "बत्ती जला दो", "बत्ती चालू", "लाइट बंद", "बत्ती बंद",
+            "flashlight on", "flashlight chalu", "flashlight off", "flash on", "flash off"
         ).any { command.contains(it) }
 
         if (isTorchCommand &&
@@ -334,6 +345,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             PackageManager.PERMISSION_GRANTED) {
             pendingTorchCommand = message
             requestPermissions(arrayOf(Manifest.permission.CAMERA), CAMERA_REQUEST)
+            return
+        }
+
+        val offlineReply = bittuCore.handleOffline(message)
+        if (offlineReply != null) {
+            appendChat("BITTU: $offlineReply")
+            status.text = "BITTU offline ready hai."
+            speak(offlineReply)
             return
         }
 
@@ -358,7 +377,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                 val payload = JSONObject().apply {
                     put("message", message)
-                    put("session_id", SESSION_ID)
+                    put("session_id", bittuCore.sessionId)
+                    put("memory_context", bittuCore.memoryContext())
                 }.toString()
 
                 connection.outputStream.use {
@@ -384,7 +404,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    val error = "AI server se connection nahi ho paya. Internet check karke dobara try karein."
+                    val error = bittuCore.offlineFallback()
                     appendChat("BITTU: $error")
                     status.text = "Connection error"
                     speak(error)

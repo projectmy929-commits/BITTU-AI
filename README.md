@@ -49,3 +49,19 @@ Development in progress.
 License
 
 License details will be added later.
+
+## BITTU AI V2 foundation
+
+- Two selectable local profiles (Owner and Second User), with separate on-device memory.
+- Offline Hindi/Hinglish helper for greetings, help, time, and explicit memory commands.
+- Online AI requests receive the active profile session and that profile's saved memory context.
+- Expanded natural Hindi flashlight phrases, subject to Android camera permission and device support.
+- Memory stays in app-private local storage in this starter implementation; cloud sync is not enabled yet.
+
+### Privacy and platform limits
+
+- Profile selection separates app data but is not a login or secure voice identity check. Anyone with access to the unlocked app may switch profiles.
+- Wake-word listening depends on Android foreground-service, microphone, battery, and notification rules.
+- Speech-to-text may use the Android speech service and may require network access depending on the device settings.
+- Offline responses are a small local intent engine, not a fully offline large language model.
+- Online AI availability depends on the existing backend service and its provider configuration.
