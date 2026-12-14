@@ -30,5 +30,5 @@ kotlin {
 }
 
 dependencies {
-    implementation("com.github.k2-fsa:sherpa-onnx:v1.13.8")
+    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.8")
 }
