@@ -5,7 +5,6 @@ Main communication layer between the app and AI brain.
 
 import os
 import logging
-import secrets
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Header, Request
@@ -126,13 +125,10 @@ async def chat(
         )
 
     try:
-        # Create or retrieve session.
-        session = session_manager.get_session(session_id)
+        # Keep the caller's stable session ID as the actual storage key.
+        if session_manager.get_session(session_id) is None:
+            session_manager.create_session(session_id=session_id)
 
-        if session is None:
-            session = session_manager.create_session(session_id)
-
-        # Send selected provider to the AI brain.
         answer = ai_brain.ask(
             message,
             provider=request.provider,
@@ -141,24 +137,22 @@ async def chat(
         if not isinstance(answer, str) or not answer.strip():
             raise RuntimeError("AI returned an empty answer.")
 
-        # Save session conversation.
-        session_manager.add_message(
+        user_saved = session_manager.add_message(
             session_id,
             "user",
             message,
         )
-        session_manager.add_message(
+        assistant_saved = session_manager.add_message(
             session_id,
             "assistant",
             answer,
         )
 
-        last_result = ai_brain.last_result
+        if not user_saved or not assistant_saved:
+            raise RuntimeError("Conversation history could not be saved.")
 
-        provider_name = (
-            last_result.get("provider")
-            or "offline"
-        )
+        last_result = ai_brain.last_result
+        provider_name = last_result.get("provider") or "offline"
 
         return ChatResponse(
             success=bool(last_result.get("success", True)),
@@ -172,7 +166,6 @@ async def chat(
 
     except Exception:
         logger.exception("Chat request failed")
-
         raise HTTPException(
             status_code=500,
             detail="BITTU AI could not process the request.",
