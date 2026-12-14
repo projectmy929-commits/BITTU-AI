@@ -150,6 +150,7 @@ class FloatingBubbleService : Service() {
     private fun openBittu() {
         val intent = Intent(this, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(MainActivity.EXTRA_START_LISTENING, true)
         }
         startActivity(intent)
     }
