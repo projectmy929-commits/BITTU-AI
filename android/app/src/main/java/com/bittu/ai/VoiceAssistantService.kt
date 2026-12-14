@@ -19,7 +19,6 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -73,12 +72,22 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             this, 4103, stopIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        val notification: Notification = builder
             .setSmallIcon(R.drawable.ic_bittu_logo)
             .setContentTitle("BITTU voice session active")
             .setContentText("Microphone active. Tap Stop to end listening.")
             .setOngoing(true)
-            .addAction(android.R.drawable.ic_media_pause, "Stop listening", stopPending)
+            .addAction(Notification.Action.Builder(
+                android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_pause),
+                "Stop listening",
+                stopPending
+            ).build())
             .build()
 
         if (Build.VERSION.SDK_INT >= 29) {
