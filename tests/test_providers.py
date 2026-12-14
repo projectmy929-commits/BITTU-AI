@@ -133,6 +133,46 @@ class TestBITTUProviders(unittest.TestCase):
 
         self.assertNotIn("fake_provider", get_provider_names())
 
+    def test_gemini_retries_temporary_503_then_succeeds(self):
+        from brain.providers.gemini import GeminiProvider
+
+        provider = GeminiProvider(api_key="test-key")
+        provider.available = True
+        provider.client = MagicMock()
+        provider.client.models.generate_content.side_effect = [
+            RuntimeError("503 Service Unavailable"),
+            MagicMock(text="  Gemini answer  "),
+        ]
+
+        with patch("brain.providers.gemini.time.sleep") as sleep:
+            answer = provider.generate("hello")
+
+        self.assertEqual(answer, "Gemini answer")
+        self.assertEqual(
+            provider.client.models.generate_content.call_count, 2
+        )
+        sleep.assert_called_once_with(1)
+        self.assertIsNone(provider.last_error)
+
+    def test_gemini_does_not_retry_non_transient_error(self):
+        from brain.providers.gemini import GeminiProvider
+
+        provider = GeminiProvider(api_key="test-key")
+        provider.available = True
+        provider.client = MagicMock()
+        provider.client.models.generate_content.side_effect = (
+            RuntimeError("400 invalid argument")
+        )
+
+        with patch("brain.providers.gemini.time.sleep") as sleep:
+            with self.assertRaisesRegex(RuntimeError, "400 invalid argument"):
+                provider.generate("hello")
+
+        self.assertEqual(
+            provider.client.models.generate_content.call_count, 1
+        )
+        sleep.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
