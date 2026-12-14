@@ -48,7 +48,7 @@ jobs:
           curl -fL --retry 3             "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/${MODEL_DIR}.tar.bz2"             -o /tmp/bittu-kws.tar.bz2
           tar -xjf /tmp/bittu-kws.tar.bz2
           mkdir -p android/app/src/main/assets/bittu_kws
-          printf '%s\n' "HEY BITTU @HEY_BITTU" "BITTU SUNO @BITTU_SUNO" > /tmp/bittu-keywords-raw.txt
+          printf '%s\n' "HEY BITTU :2.0 #0.25 @HEY_BITTU" "BITTU SUNO :2.0 #0.25 @BITTU_SUNO" > /tmp/bittu-keywords-raw.txt
           sherpa-onnx-cli text2token             --tokens "${MODEL_DIR}/tokens.txt"             --tokens-type phone+ppinyin             --lexicon "${MODEL_DIR}/en.phone"             /tmp/bittu-keywords-raw.txt             android/app/src/main/assets/bittu_kws/keywords.txt
           cp "${MODEL_DIR}/encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx" android/app/src/main/assets/bittu_kws/
           cp "${MODEL_DIR}/decoder-epoch-13-avg-2-chunk-16-left-64.onnx" android/app/src/main/assets/bittu_kws/
