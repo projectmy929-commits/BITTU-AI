@@ -44,10 +44,12 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     private var stopping = false
     private var singleCommandMode = false
     private lateinit var router: PhoneCommandRouter
+    private lateinit var bittuCore: BittuV2Core
 
     override fun onCreate() {
         super.onCreate()
         router = PhoneCommandRouter(this) { speak(it) }
+        bittuCore = BittuV2Core(this)
         tts = TextToSpeech(this, this)
         createNotificationChannel()
         startAsForeground()
@@ -165,6 +167,11 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             stopAssistant()
             return
         }
+        val offlineReply = bittuCore.handleOffline(message)
+        if (offlineReply != null) {
+            speak(offlineReply)
+            return
+        }
         if (router.handleCommand(message)) {
             if (!singleCommandMode) {
                 handler.postDelayed({ if (!stopping) startRecognition() }, 1800)
@@ -183,7 +190,8 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 }
                 val payload = JSONObject().apply {
                     put("message", message)
-                    put("session_id", SESSION_ID)
+                    put("session_id", bittuCore.sessionId)
+                    put("memory_context", bittuCore.memoryContext())
                 }.toString()
                 connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
@@ -194,7 +202,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                     .ifBlank { "Mujhe jawab nahi mila. Dobara poochhiye." }
                 handler.post { speak(answer) }
             } catch (_: Exception) {
-                handler.post { speak("AI server se connection nahi ho paya. Internet check karein.") }
+                handler.post { speak(bittuCore.offlineFallback()) }
             } finally {
                 connection?.disconnect()
             }
