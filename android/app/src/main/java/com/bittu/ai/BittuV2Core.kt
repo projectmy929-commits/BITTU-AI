@@ -46,7 +46,12 @@ class BittuV2Core(context: Context) {
     private fun remember(value: String): String {
         val clean = value.trim().take(240)
         if (clean.isBlank()) return "Kya yaad rakhna hai, woh bhi batao."
-        val items = memories()
+        val oldItems = memories()
+        val items = JSONArray()
+        for (i in 0 until oldItems.length()) {
+            val item = oldItems.optString(i)
+            if (!item.equals(clean, ignoreCase = true)) items.put(item)
+        }
         items.put(clean)
         while (items.length() > 40) items.remove(0)
         prefs.edit().putString(memoryKey(), items.toString()).apply()
@@ -64,10 +69,45 @@ class BittuV2Core(context: Context) {
     private fun containsAny(text: String, phrases: List<String>) =
         phrases.any { text.contains(it) }
 
+    /** Small, deterministic integer calculator. Never evaluates arbitrary user code. */
+    private fun calculateOffline(raw: String): String? {
+        val normalized = raw.lowercase(Locale.ROOT)
+            .replace("गुना", "*").replace("गुणा", "*")
+            .replace("जोड़", "+").replace("जमा", "+")
+            .replace("घटा", "-").replace("भाग", "/")
+            .replace("plus", "+").replace("minus", "-")
+            .replace("times", "*").replace("multiplied by", "*")
+            .replace("divided by", "/")
+            .replace("into", "*").replace("x", "*")
+            .replace("कितना होता है", "").replace("कितना होगा", "")
+            .replace("calculate", "").replace("calculator", "")
+            .replace("गणना करो", "").replace("हिसाब करो", "")
+            .trim()
+        val match = Regex("^(-?\\d+)\\s*([+*/×÷-])\\s*(-?\\d+)$").matchEntire(normalized)
+            ?: return null
+        val left = match.groupValues[1].toLongOrNull() ?: return "Yeh number bahut bada hai."
+        val right = match.groupValues[3].toLongOrNull() ?: return "Yeh number bahut bada hai."
+        val operator = match.groupValues[2]
+        val answer = when (operator) {
+            "+" -> left + right
+            "-", "−" -> left - right
+            "*", "×" -> left * right
+            "/", "÷" -> {
+                if (right == 0L) return "Zero se divide nahi kar sakte."
+                if (left % right == 0L) return "Jawab: " + (left / right)
+                return "Jawab: " + (left.toDouble() / right.toDouble())
+            }
+            else -> return null
+        }
+        return "Jawab: $answer"
+    }
+
     /** Local intent and conversation fallback; no network or paid API is used here. */
     fun handleOffline(raw: String): String? {
         val original = raw.trim()
         if (original.isBlank()) return null
+        calculateOffline(original)?.let { return it }
+
         val q = original.lowercase(Locale.ROOT)
             .replace(Regex("[,.!?।]"), " ")
             .replace(Regex("\\s+"), " ")
@@ -112,10 +152,18 @@ class BittuV2Core(context: Context) {
         }
 
         if (containsAny(q, listOf(
+                "aaj ki date", "aaj kya date", "today's date", "today date",
+                "what is the date", "आज की तारीख", "आज कौन सी तारीख", "आज की डेट"
+            ))) {
+            val date = SimpleDateFormat("EEEE, d MMMM yyyy", Locale("hi", "IN")).format(Date())
+            return "Aaj ki tareekh: $date"
+        }
+
+        if (containsAny(q, listOf(
                 "tum kya kar sakte", "what can you do", "help bittu",
                 "madad karo", "मदद करो", "kya kya kar sakte"
             ))) {
-            return "Main offline saved memory, basic Hindi conversation aur supported phone commands mein madad kar sakta hoon. Internet par connected AI se detailed jawab milte hain. Torch, apps aur settings ke liye Android permission aur phone support zaroori hai."
+            return "Main offline saved memory, basic Hindi conversation, date-time aur simple calculator mein madad kar sakta hoon. Internet par connected AI se detailed jawab milte hain. Torch, apps aur settings ke liye Android permission aur phone support zaroori hai."
         }
 
         if (containsAny(q, listOf("hello", "hi bittu", "hey bittu", "namaste", "नमस्ते", "हेलो", "प्रणाम"))) {
@@ -127,12 +175,12 @@ class BittuV2Core(context: Context) {
         }
 
         if (containsAny(q, listOf("internet nahi", "offline ho", "net nahi chal", "no internet", "इंटरनेट नहीं"))) {
-            return "Haan, abhi main offline mode mein hoon. Local memory aur supported phone commands kaam kar sakte hain; advanced AI jawab ke liye internet chahiye."
+            return "Haan, abhi main offline mode mein hoon. Local memory, date-time, calculator aur supported phone commands kaam kar sakte hain; advanced AI jawab ke liye internet chahiye."
         }
 
         return null
     }
 
     fun offlineFallback(): String =
-        "Abhi internet ya AI server available nahi hai. Main offline basic conversation, saved memory aur supported phone commands mein madad kar sakta hoon."
+        "Abhi internet ya AI server available nahi hai. Main offline basic conversation, saved memory, date-time, simple calculator aur supported phone commands mein madad kar sakta hoon."
 }
