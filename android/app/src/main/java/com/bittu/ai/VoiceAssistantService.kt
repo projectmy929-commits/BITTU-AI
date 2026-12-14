@@ -213,10 +213,10 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         val command = message.lowercase(Locale.ROOT)
         return listOf(
             "torch on", "torch off", "torch chalu", "torch band",
-            "टॉर्च चालू", "टॉर्च ऑन", "टॉर्च जला", "टॉर्च बंद", "टॉर्च ऑफ",
-            "लाइट जला", "लाइट चालू", "लाइट ऑन", "बत्ती जला", "बत्ती चालू",
-            "लाइट बंद", "बत्ती बंद", "flashlight on", "flashlight off",
-            "flash on", "flash off"
+            "टॉर्च चालू", "टॉर्च ऑन", "टॉर्च जला", "टॉर्च जला दो", "टॉर्च ऑन कर दो", "टॉर्च बंद", "टॉर्च ऑफ",
+            "लाइट जला", "लाइट जला दो", "पूरी लाइट जला दो", "सारी लाइट जला दो", "लाइट चालू", "लाइट ऑन",
+            "बत्ती जला", "बत्ती जला दो", "बत्ती चालू", "लाइट बंद", "बत्ती बंद", "flashlight on", "flashlight off",
+            "flashlight chalu", "flash on", "flash off"
         ).any { command.contains(it) }
     }
 
