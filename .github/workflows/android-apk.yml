@@ -1,4 +1,3 @@
-
 name: BITTU AI Android APK
 
 on:
@@ -23,7 +22,7 @@ jobs:
   build:
     name: Build Android Debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     steps:
       - name: Checkout repository
@@ -34,6 +33,30 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Set up Python for wake-word keyword preparation
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download and prepare offline wake-word model
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --no-cache-dir sherpa-onnx==1.13.8
+          MODEL_DIR="sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
+          curl -fL --retry 3             "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/${MODEL_DIR}.tar.bz2"             -o /tmp/bittu-kws.tar.bz2
+          tar -xjf /tmp/bittu-kws.tar.bz2
+          mkdir -p android/app/src/main/assets/bittu_kws
+          printf '%s\n' "HEY BITTU @HEY_BITTU" "BITTU SUNO @BITTU_SUNO" > /tmp/bittu-keywords-raw.txt
+          sherpa-onnx-cli text2token             --tokens "${MODEL_DIR}/tokens.txt"             --tokens-type phone+ppinyin             --lexicon "${MODEL_DIR}/en.phone"             /tmp/bittu-keywords-raw.txt             android/app/src/main/assets/bittu_kws/keywords.txt
+          cp "${MODEL_DIR}/encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx" android/app/src/main/assets/bittu_kws/
+          cp "${MODEL_DIR}/decoder-epoch-13-avg-2-chunk-16-left-64.onnx" android/app/src/main/assets/bittu_kws/
+          cp "${MODEL_DIR}/joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx" android/app/src/main/assets/bittu_kws/
+          cp "${MODEL_DIR}/tokens.txt" android/app/src/main/assets/bittu_kws/
+          cp "${MODEL_DIR}/en.phone" android/app/src/main/assets/bittu_kws/
+          echo "Prepared model assets:"
+          du -h android/app/src/main/assets/bittu_kws/*
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
