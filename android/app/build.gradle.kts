@@ -1,4 +1,3 @@
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -28,4 +27,8 @@ kotlin {
             org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
         )
     }
+}
+
+dependencies {
+    implementation("com.github.k2-fsa:sherpa-onnx:v1.13.8")
 }
