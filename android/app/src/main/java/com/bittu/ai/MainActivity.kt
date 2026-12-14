@@ -121,11 +121,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 text = "Location / Maps permission"
                 setOnClickListener { requestLocationPermission() }
             })
+            addView(Button(this@MainActivity).apply {
+                text = "Notifications permission"
+                setOnClickListener { requestOptionalNotificationPermission() }
+            })
         }
 
         setContentView(layout)
-
-        requestOptionalNotificationPermission()
 
         if (intent.getBooleanExtra(EXTRA_START_LISTENING, false)) {
             status.post { requestMicrophoneAndListen() }
