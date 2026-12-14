@@ -11,18 +11,18 @@ import android.view.View
 class GhostView(context: Context) : View(context) {
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFF5F8FF.toInt()
+        color = 0xFF9B5CFF.toInt()
         style = Paint.Style.FILL
     }
 
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF26354A.toInt()
+        color = 0xFF45E7F5.toInt()
         style = Paint.Style.STROKE
         strokeWidth = 2.5f
     }
 
     private val facePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF172337.toInt()
+        color = 0xFF10172B.toInt()
         style = Paint.Style.FILL
     }
 
