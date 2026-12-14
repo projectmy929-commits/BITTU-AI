@@ -32,6 +32,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var messageInput: EditText
     private lateinit var tts: TextToSpeech
     private lateinit var phoneCommandRouter: PhoneCommandRouter
+    private lateinit var bittuCore: BittuV2Core
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var pendingTorchCommand: String? = null
@@ -55,6 +56,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         tts = TextToSpeech(this, this)
         phoneCommandRouter = PhoneCommandRouter(this) { speak(it) }
+        bittuCore = BittuV2Core(this)
 
         val logoView = ImageView(this).apply {
             setImageResource(R.drawable.ic_bittu_logo)
@@ -126,6 +128,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addView(listenButton)
             addView(ghostButton)
             addView(wakeWordButton)
+            addView(Button(this@MainActivity).apply {
+                text = "Switch private profile"
+                setOnClickListener {
+                    bittuCore.showProfilePicker(this@MainActivity) { selected ->
+                        appendChat("BITTU: $selected active. Memory alag rahegi.")
+                        speak("$selected active kar diya.")
+                    }
+                }
+            })
             addView(Button(this@MainActivity).apply {
                 text = "Location / Maps permission"
                 setOnClickListener { requestLocationPermission() }
@@ -337,6 +348,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
+        val offlineReply = bittuCore.handleOffline(message)
+        if (offlineReply != null) {
+            appendChat("BITTU: $offlineReply")
+            status.text = "BITTU offline ready hai."
+            speak(offlineReply)
+            return
+        }
+
         if (phoneCommandRouter.handleCommand(message)) {
             status.text = "Phone command process ho gayi."
         } else {
@@ -358,7 +377,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                 val payload = JSONObject().apply {
                     put("message", message)
-                    put("session_id", SESSION_ID)
+                    put("session_id", bittuCore.sessionId)
+                    put("memory_context", bittuCore.memoryContext())
                 }.toString()
 
                 connection.outputStream.use {
@@ -384,7 +404,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    val error = "AI server se connection nahi ho paya. Internet check karke dobara try karein."
+                    val error = bittuCore.offlineFallback()
                     appendChat("BITTU: $error")
                     status.text = "Connection error"
                     speak(error)
