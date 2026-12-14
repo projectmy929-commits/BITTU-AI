@@ -238,16 +238,28 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
 
     private fun returnToWakeWord() {
         if (stopping) return
+        stopping = true
+        handler.removeCallbacksAndMessages(null)
+        try { recognizer?.stopListening() } catch (_: Exception) {}
+        recognizer?.destroy()
+        recognizer = null
+        tts?.stop()
+        broadcastTalking(false)
+
         val wakeIntent = Intent(this, WakeWordService::class.java).apply {
             action = WakeWordService.ACTION_START
         }
         try {
+            // Start the replacement microphone foreground service only after releasing
+            // SpeechRecognizer, while this service is still foreground.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(wakeIntent)
             else startService(wakeIntent)
         } catch (_: Exception) {
             // The voice session still stops cleanly if Android blocks the restart.
         }
-        stopAssistant()
+        @Suppress("DEPRECATION")
+        stopForeground(true)
+        stopSelf()
     }
 
     private fun stopAssistant() {
