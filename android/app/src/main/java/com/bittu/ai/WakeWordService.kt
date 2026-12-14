@@ -78,7 +78,6 @@ class WakeWordService : Service() {
             "decoder-epoch-13-avg-2-chunk-16-left-64.onnx",
             "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx",
             "tokens.txt",
-            "en.phone",
             "keywords.txt"
         )
         names.forEach { copyAssetIfNeeded("bittu_kws/$it", File(modelDir, it)) }
