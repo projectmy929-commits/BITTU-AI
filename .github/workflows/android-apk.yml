@@ -43,7 +43,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m pip install --no-cache-dir sherpa-onnx==1.13.8 click
+          python -m pip install --no-cache-dir sherpa-onnx==1.13.8 click sentencepiece
           MODEL_DIR="sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
           curl -fL --retry 3             "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/${MODEL_DIR}.tar.bz2"             -o /tmp/bittu-kws.tar.bz2
           tar -xjf /tmp/bittu-kws.tar.bz2
