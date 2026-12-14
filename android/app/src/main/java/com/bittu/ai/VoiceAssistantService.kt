@@ -1,0 +1,243 @@
+package com.bittu.ai
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import androidx.core.app.NotificationCompat
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
+import java.util.concurrent.Executors
+
+class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
+    companion object {
+        const val ACTION_START = "com.bittu.ai.VOICE_START"
+        const val ACTION_STOP = "com.bittu.ai.VOICE_STOP"
+        private const val CHANNEL_ID = "bittu_voice_session"
+        private const val NOTIFICATION_ID = 4102
+        private const val API_URL = "https://bittu-ai.onrender.com/chat"
+        private const val SESSION_ID = "bittu-android-session"
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val executor = Executors.newSingleThreadExecutor()
+    private var recognizer: SpeechRecognizer? = null
+    private var tts: TextToSpeech? = null
+    private var ready = false
+    private var stopping = false
+    private lateinit var router: PhoneCommandRouter
+
+    override fun onCreate() {
+        super.onCreate()
+        router = PhoneCommandRouter(this) { speak(it) }
+        tts = TextToSpeech(this, this)
+        createNotificationChannel()
+        startAsForeground()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopAssistant()
+            return START_NOT_STICKY
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            speak("Microphone permission nahi mili. BITTU app kholkar permission dein.")
+            stopAssistant()
+            return START_NOT_STICKY
+        }
+        stopping = false
+        startRecognition()
+        return START_NOT_STICKY
+    }
+
+    private fun startAsForeground() {
+        val stopIntent = Intent(this, VoiceAssistantService::class.java).setAction(ACTION_STOP)
+        val stopPending = PendingIntent.getService(
+            this, 4103, stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_bittu_logo)
+            .setContentTitle("BITTU voice session active")
+            .setContentText("Microphone active. Tap Stop to end listening.")
+            .setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "Stop listening", stopPending)
+            .build()
+
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(
+                CHANNEL_ID, "BITTU voice session", NotificationManager.IMPORTANCE_LOW
+            ).apply { description = "Visible notification while BITTU is listening" }
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
+                .createNotificationChannel(channel)
+        }
+    }
+
+    private fun startRecognition() {
+        if (stopping) return
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            speak("Is phone par speech recognition available nahi hai.")
+            stopAssistant()
+            return
+        }
+        try {
+            recognizer?.destroy()
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            recognizer?.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) = broadcastTalking(false)
+                override fun onBeginningOfSpeech() = broadcastTalking(true)
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onError(error: Int) {
+                    broadcastTalking(false)
+                    if (!stopping) handler.postDelayed({ startRecognition() }, 900)
+                }
+                override fun onResults(results: Bundle?) {
+                    broadcastTalking(false)
+                    val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull().orEmpty().trim()
+                    if (text.isNotBlank()) processCommand(text)
+                    else handler.postDelayed({ startRecognition() }, 500)
+                }
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+            }
+            recognizer?.startListening(speechIntent)
+        } catch (_: Exception) {
+            handler.postDelayed({ if (!stopping) startRecognition() }, 1500)
+        }
+    }
+
+    private fun processCommand(message: String) {
+        if (message.contains("bittu band", true) ||
+            message.contains("stop listening", true) ||
+            message.contains("सुनना बंद", true)) {
+            speak("Theek hai, listening band kar raha hoon.")
+            handler.postDelayed({ stopAssistant() }, 1200)
+            return
+        }
+        if (router.handleCommand(message)) {
+            handler.postDelayed({ if (!stopping) startRecognition() }, 1800)
+            return
+        }
+        executor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20000
+                    readTimeout = 60000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                val payload = JSONObject().apply {
+                    put("message", message)
+                    put("session_id", SESSION_ID)
+                }.toString()
+                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code !in 200..299) throw IllegalStateException("HTTP $code")
+                val answer = JSONObject(body).optString("answer", "")
+                    .ifBlank { "Mujhe jawab nahi mila. Dobara poochhiye." }
+                handler.post { speak(answer) }
+            } catch (_: Exception) {
+                handler.post { speak("AI server se connection nahi ho paya. Internet check karein.") }
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    private fun speak(text: String) {
+        val engine = tts
+        if (engine == null || !ready || stopping) return
+        broadcastTalking(true)
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "bittu_voice_reply")
+    }
+
+    override fun onInit(statusCode: Int) {
+        if (statusCode == TextToSpeech.SUCCESS) {
+            tts?.language = Locale("hi", "IN")
+            ready = true
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+                override fun onDone(utteranceId: String?) {
+                    handler.post {
+                        broadcastTalking(false)
+                        if (!stopping) startRecognition()
+                    }
+                }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    handler.post { if (!stopping) startRecognition() }
+                }
+            })
+            startRecognition()
+        }
+    }
+
+    private fun broadcastTalking(talking: Boolean) {
+        sendBroadcast(Intent(
+            if (talking) FloatingBubbleService.ACTION_TALK_START
+            else FloatingBubbleService.ACTION_TALK_END
+        ).setPackage(packageName))
+    }
+
+    private fun stopAssistant() {
+        if (stopping) return
+        stopping = true
+        handler.removeCallbacksAndMessages(null)
+        try { recognizer?.stopListening() } catch (_: Exception) {}
+        recognizer?.destroy()
+        recognizer = null
+        tts?.stop()
+        broadcastTalking(false)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        stopping = true
+        handler.removeCallbacksAndMessages(null)
+        recognizer?.destroy()
+        tts?.stop()
+        tts?.shutdown()
+        executor.shutdownNow()
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+}
