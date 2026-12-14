@@ -38,6 +38,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val CAMERA_REQUEST = 102
         private const val API_URL = "https://bittu-ai.onrender.com/chat"
         private const val SESSION_ID = "bittu-android-session"
+        const val EXTRA_START_LISTENING = "com.bittu.ai.EXTRA_START_LISTENING"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -103,6 +104,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         setContentView(layout)
+
+        if (intent.getBooleanExtra(EXTRA_START_LISTENING, false)) {
+            status.post { requestMicrophoneAndListen() }
+        }
     }
 
     private fun appendChat(line: String) {
