@@ -36,6 +36,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var speechRecognizer: SpeechRecognizer? = null
     private var pendingTorchCommand: String? = null
     private var pendingWakeWordStart = false
+    private var pendingGhostStart = false
     private val networkExecutor = Executors.newSingleThreadExecutor()
 
     companion object {
@@ -199,6 +200,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startGhostAssistant() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingGhostStart = true
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MIC_REQUEST)
+            return
+        }
         if (Settings.canDrawOverlays(this)) {
             startService(Intent(this, FloatingBubbleService::class.java))
             Toast.makeText(this, "BITTU Ghost ON", Toast.LENGTH_SHORT).show()
@@ -428,9 +434,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             MIC_REQUEST -> {
                 if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-                    if (pendingWakeWordStart) startWakeWordService() else startListening()
+                    when {
+                        pendingWakeWordStart -> startWakeWordService()
+                        pendingGhostStart -> {
+                            pendingGhostStart = false
+                            startGhostAssistant()
+                        }
+                        else -> startListening()
+                    }
                 } else {
                     pendingWakeWordStart = false
+                    pendingGhostStart = false
                     Toast.makeText(this, "Microphone permission zaroori hai.",
                         Toast.LENGTH_SHORT).show()
                 }
