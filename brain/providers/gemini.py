@@ -1,4 +1,3 @@
-
 """
 BITTU AI - Gemini Provider
 Connects BITTU AI with Google's Gemini API.
@@ -14,13 +13,20 @@ class GeminiProvider:
     def __init__(
         self,
         api_key: Optional[str] = None,
-        model: str = "gemini-2.5-flash"
+        model: Optional[str] = None,
     ):
         self.api_key = (
             api_key
             or os.getenv("GEMINI_API_KEY")
         )
-        self.model = model
+        # Respect Render's GEMINI_MODEL setting. Gemini 2.5 Flash
+        # is no longer available to new API users; use a current model
+        # when no explicit model has been configured.
+        self.model = (
+            model
+            or os.getenv("GEMINI_MODEL")
+            or "gemini-3.8-flash"
+        )
         self.client = None
         self.available = False
         self.last_error = None
