@@ -47,6 +47,8 @@ jobs:
           MODEL_DIR="sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
           curl -fL --retry 3             "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/${MODEL_DIR}.tar.bz2"             -o /tmp/bittu-kws.tar.bz2
           tar -xjf /tmp/bittu-kws.tar.bz2
+          # Add BITTU's Hindi-origin names to the English phoneme lexicon.
+          printf '\\nBITTU B IH1 T UW0\\nSUNO S UW1 N OW0\\n' >> "${MODEL_DIR}/en.phone"
           mkdir -p android/app/src/main/assets/bittu_kws
           printf '%s\n' "HEY BITTU :2.0 #0.25 @HEY_BITTU" "BITTU SUNO :2.0 #0.25 @BITTU_SUNO" > /tmp/bittu-keywords-raw.txt
           sherpa-onnx-cli text2token             --tokens "${MODEL_DIR}/tokens.txt"             --tokens-type phone+ppinyin             --lexicon "${MODEL_DIR}/en.phone"             /tmp/bittu-keywords-raw.txt             android/app/src/main/assets/bittu_kws/keywords.txt
