@@ -34,30 +34,27 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Python for wake-word keyword preparation
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
       - name: Download and prepare offline wake-word model
         shell: bash
         run: |
           set -euo pipefail
-          python -m pip install --no-cache-dir sherpa-onnx==1.13.8 click sentencepiece pypinyin
           MODEL_DIR="sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
-          curl -fL --retry 3             "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/${MODEL_DIR}.tar.bz2"             -o /tmp/bittu-kws.tar.bz2
+          curl -fL --retry 3 \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/${MODEL_DIR}.tar.bz2" \
+            -o /tmp/bittu-kws.tar.bz2
           tar -xjf /tmp/bittu-kws.tar.bz2
-          # Add BITTU's Hindi-origin names to the English phoneme lexicon.
-          printf '\nHEY HH EY1\nBITTU B IH1 T UW0\nSUNO S UW0 N OW0\n' >> "${MODEL_DIR}/en.phone"
           mkdir -p android/app/src/main/assets/bittu_kws
-          printf '%s\n' "HEY BITTU :2.0 #0.25 @HEY_BITTU" "BITTU SUNO :2.0 #0.25 @BITTU_SUNO" > /tmp/bittu-keywords-raw.txt
-          sherpa-onnx-cli text2token             --tokens "${MODEL_DIR}/tokens.txt"             --tokens-type phone+ppinyin             --lexicon "${MODEL_DIR}/en.phone"             /tmp/bittu-keywords-raw.txt             android/app/src/main/assets/bittu_kws/keywords.txt
+          # These are phone tokens from the model vocabulary, so model preparation
+          # is deterministic and does not need a text-to-token runtime dependency.
+          printf '%s\\n' \
+            "HH EY1 B IH1 T UW0 :2.0 #0.25 @HEY_BITTU" \
+            "B IH1 T UW0 S UW0 N OW0 :2.0 #0.25 @BITTU_SUNO" \
+            > android/app/src/main/assets/bittu_kws/keywords.txt
           cp "${MODEL_DIR}/encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx" android/app/src/main/assets/bittu_kws/
           cp "${MODEL_DIR}/decoder-epoch-13-avg-2-chunk-16-left-64.onnx" android/app/src/main/assets/bittu_kws/
           cp "${MODEL_DIR}/joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx" android/app/src/main/assets/bittu_kws/
           cp "${MODEL_DIR}/tokens.txt" android/app/src/main/assets/bittu_kws/
-          cp "${MODEL_DIR}/en.phone" android/app/src/main/assets/bittu_kws/
-          echo "Prepared model assets:"
+          echo "Prepared offline wake-word model:"
           du -h android/app/src/main/assets/bittu_kws/*
 
       - name: Set up Android SDK
