@@ -58,96 +58,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         phoneCommandRouter = PhoneCommandRouter(this) { speak(it) }
         bittuCore = BittuV2Core(this)
 
-        val logoView = ImageView(this).apply {
-            setImageResource(R.drawable.ic_bittu_logo)
-            contentDescription = "BITTU AI logo"
-            scaleType = ImageView.ScaleType.FIT_CENTER
-        }
-
-        status = TextView(this).apply {
-            text = "BITTU AI ready hai."
-            textSize = 18f
-            setPadding(12, 16, 12, 12)
-        }
-
-        conversation = TextView(this).apply {
-            text = "BITTU: Namaste! Mujhse kuch bhi poochhiye ya phone ka command dijiye.\n"
-            textSize = 16f
-            setPadding(12, 12, 12, 12)
-        }
-
-        messageInput = EditText(this).apply {
-            hint = "Yahan likhein..."
-            textSize = 16f
-            setSingleLine(false)
-        }
-
-        val sendButton = Button(this).apply {
-            text = "Send"
-            setOnClickListener {
-                val message = messageInput.text.toString().trim()
-                if (message.isNotEmpty()) {
-                    messageInput.setText("")
-                    handleVoiceCommand(message)
+        val dashboard = BittuDashboard(
+            activity = this,
+            statusView = status,
+            conversationView = conversation,
+            onSend = { message -> handleVoiceCommand(message) },
+            onListen = { requestMicrophoneAndListen() },
+            onGhost = { startGhostAssistant() },
+            onWakeWord = { startWakeWordAssistant() },
+            onProfile = {
+                bittuCore.showProfilePicker(this) { selected ->
+                    appendChat("BITTU: $selected active. Memory alag rahegi.")
+                    speak("$selected active kar diya.")
                 }
-            }
-        }
-
-        val listenButton = Button(this).apply {
-            text = "Bittu se baat karo"
-            setOnClickListener { requestMicrophoneAndListen() }
-        }
-
-        val ghostButton = Button(this).apply {
-            text = "Ghost Assistant ON"
-            setOnClickListener { startGhostAssistant() }
-        }
-
-        val wakeWordButton = Button(this).apply {
-            text = "Hey Bittu / Bittu suno — Offline ON"
-            setOnClickListener { startWakeWordAssistant() }
-        }
-
-        val chatScroll = ScrollView(this).apply {
-            addView(conversation)
-        }
-
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(18, 24, 18, 18)
-            addView(logoView, LinearLayout.LayoutParams(72, 72).apply {
-                gravity = android.view.Gravity.CENTER_HORIZONTAL
-                bottomMargin = 8
-            })
-            addView(status)
-            addView(chatScroll, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-            ))
-            addView(messageInput)
-            addView(sendButton)
-            addView(listenButton)
-            addView(ghostButton)
-            addView(wakeWordButton)
-            addView(Button(this@MainActivity).apply {
-                text = "Switch private profile"
-                setOnClickListener {
-                    bittuCore.showProfilePicker(this@MainActivity) { selected ->
-                        appendChat("BITTU: $selected active. Memory alag rahegi.")
-                        speak("$selected active kar diya.")
-                    }
-                }
-            })
-            addView(Button(this@MainActivity).apply {
-                text = "Location / Maps permission"
-                setOnClickListener { requestLocationPermission() }
-            })
-            addView(Button(this@MainActivity).apply {
-                text = "Notifications permission"
-                setOnClickListener { requestOptionalNotificationPermission() }
-            })
-        }
-
-        setContentView(layout)
+            },
+            onLocation = { requestLocationPermission() },
+            onNotifications = { requestOptionalNotificationPermission() }
+        )
+        setContentView(dashboard.create())
 
         if (intent.getBooleanExtra(EXTRA_START_LISTENING, false)) {
             status.post { requestMicrophoneAndListen() }
