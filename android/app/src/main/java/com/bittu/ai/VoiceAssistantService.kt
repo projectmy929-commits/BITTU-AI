@@ -216,7 +216,13 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             this, 4104, openApp,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification = Notification.Builder(this, CHANNEL_ID)
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        val notification = builder
             .setSmallIcon(R.drawable.ic_bittu_logo)
             .setContentTitle("BITTU needs camera permission")
             .setContentText("Tap here to grant permission and retry the Torch command.")
