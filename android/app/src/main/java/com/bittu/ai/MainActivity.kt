@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.provider.ContactsContract
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
@@ -37,6 +38,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var pendingTorchCommand: String? = null
+    private var pendingContactAction: String = PhoneCommandRouter.ContactAction.CALL.name
     private var pendingWakeWordStart = false
     private var pendingGhostStart = false
     private val networkExecutor = Executors.newSingleThreadExecutor()
@@ -50,17 +52,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val SESSION_ID = "bittu-android-session"
         const val EXTRA_START_LISTENING = "com.bittu.ai.EXTRA_START_LISTENING"
         const val EXTRA_PENDING_TORCH_COMMAND = "com.bittu.ai.EXTRA_PENDING_TORCH_COMMAND"
+        const val EXTRA_CONTACT_ACTION = "com.bittu.ai.EXTRA_CONTACT_ACTION"
+        private const val CONTACT_PICK_REQUEST = 105
+        private const val STATE_PENDING_CONTACT_ACTION = "state_pending_contact_action"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingContactAction = savedInstanceState?.getString(STATE_PENDING_CONTACT_ACTION)
+            ?: PhoneCommandRouter.ContactAction.CALL.name
 
         tts = TextToSpeech(this, this)
-        phoneCommandRouter = PhoneCommandRouter(this) { reply ->
-            appendChat("BITTU: $reply")
-            status.text = "BITTU ready hai."
-            speak(reply)
-        }
+        phoneCommandRouter = PhoneCommandRouter(
+            context = this,
+            speak = { reply ->
+                appendChat("BITTU: $reply")
+                status.text = "BITTU ready hai."
+                speak(reply)
+            },
+            requestContactPicker = { action -> launchContactPicker(action) }
+        )
         bittuCore = BittuV2Core(this)
 
         status = TextView(this)
@@ -89,6 +100,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onDiagnostics = { showDiagnostics() }
         )
         setContentView(dashboard.create())
+        handleContactPickerIntent(intent)
 
         if (intent.getBooleanExtra(EXTRA_START_LISTENING, false)) {
             status.post { requestMicrophoneAndListen() }
@@ -104,6 +116,122 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } else {
                     requestPermissions(arrayOf(Manifest.permission.CAMERA), CAMERA_REQUEST)
                 }
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_PENDING_CONTACT_ACTION, pendingContactAction)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (intent != null) {
+            setIntent(intent)
+            handleContactPickerIntent(intent)
+        }
+    }
+
+    private fun handleContactPickerIntent(source: Intent?) {
+        val actionName = source?.getStringExtra(EXTRA_CONTACT_ACTION) ?: return
+        source.removeExtra(EXTRA_CONTACT_ACTION)
+        val action = PhoneCommandRouter.ContactAction.values()
+            .firstOrNull { it.name == actionName } ?: return
+        status.post { launchContactPicker(action) }
+    }
+
+    private fun launchContactPicker(action: PhoneCommandRouter.ContactAction) {
+        pendingContactAction = action.name
+        try {
+            val picker = Intent(
+                Intent.ACTION_PICK,
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+            )
+            startActivityForResult(picker, CONTACT_PICK_REQUEST)
+            val message = if (action == PhoneCommandRouter.ContactAction.CALL) {
+                "Call ke liye contact select karein. Agli screen par Dialer khulega; call aap confirm karenge."
+            } else {
+                "Message ke liye contact select karein. SMS app mein message likhkar Send aap khud dabayenge."
+            }
+            appendChat("BITTU: $message")
+            speak(message)
+        } catch (_: Exception) {
+            val message = "Android Contacts picker nahi khul paya. Phone app se contact select karke dobara try karein."
+            appendChat("BITTU: $message")
+            speak(message)
+        }
+    }
+
+    private fun handlePickedPhoneContact(data: Intent?) {
+        val contactUri = data?.data
+        if (contactUri == null) {
+            speak("Contact select nahi hua.")
+            return
+        }
+
+        var displayName = "Selected contact"
+        var phoneNumber = ""
+        try {
+            contentResolver.query(
+                contactUri,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+                ),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIndex = cursor.getColumnIndex(
+                        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME
+                    )
+                    val numberIndex = cursor.getColumnIndex(
+                        ContactsContract.CommonDataKinds.Phone.NUMBER
+                    )
+                    if (nameIndex >= 0) displayName = cursor.getString(nameIndex) ?: displayName
+                    if (numberIndex >= 0) phoneNumber = cursor.getString(numberIndex).orEmpty()
+                }
+            }
+        } catch (_: SecurityException) {
+            speak("Android ne selected contact ka number dene ki permission nahi di.")
+            return
+        } catch (_: Exception) {
+            speak("Selected contact ka number read nahi ho paya.")
+            return
+        }
+
+        if (phoneNumber.isBlank()) {
+            speak("Is contact ke liye phone number nahi mila.")
+            return
+        }
+
+        if (pendingContactAction == PhoneCommandRouter.ContactAction.CALL.name) {
+            AlertDialog.Builder(this)
+                .setTitle("Call $displayName?")
+                .setMessage("Number: $phoneNumber\nDialer khulega. Call lagane se pehle number check karein.")
+                .setPositiveButton("Open Dialer") { _, _ ->
+                    try {
+                        startActivity(Intent(
+                            Intent.ACTION_DIAL,
+                            Uri.fromParts("tel", phoneNumber, null)
+                        ))
+                    } catch (_: Exception) {
+                        speak("Phone dialer nahi khul paya.")
+                    }
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        } else {
+            try {
+                startActivity(Intent(
+                    Intent.ACTION_SENDTO,
+                    Uri.fromParts("smsto", phoneNumber, null)
+                ))
+                speak("$displayName ke liye SMS composer khol diya. Message check karke Send aap khud dabayein.")
+            } catch (_: Exception) {
+                speak("SMS composer nahi khul paya.")
             }
         }
     }
@@ -329,6 +457,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
+        // Phone actions must be handled locally before offline/online AI fallback.
+        if (phoneCommandRouter.handleCommand(message)) {
+            status.text = "BITTU ready hai."
+            return
+        }
+
         val offlineReply = bittuCore.handleOffline(message)
         if (offlineReply != null) {
             appendChat("BITTU: $offlineReply")
@@ -337,11 +471,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        if (phoneCommandRouter.handleCommand(message)) {
-            status.text = "BITTU ready hai."
-        } else {
-            askBittuAI(message)
-        }
+        askBittuAI(message)
     }
 
     private fun askBittuAI(message: String) {
@@ -443,6 +573,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } else if (::status.isInitialized) {
             status.text = "Text-to-Speech engine failed to initialize. Check Android TTS settings."
         }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != CONTACT_PICK_REQUEST) return
+        if (resultCode != RESULT_OK) {
+            speak("Contact selection cancel kar di gayi.")
+            return
+        }
+        handlePickedPhoneContact(data)
     }
 
     override fun onRequestPermissionsResult(

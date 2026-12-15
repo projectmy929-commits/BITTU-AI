@@ -1,4 +1,3 @@
-
 package com.bittu.ai
 
 import android.content.Context
@@ -6,13 +5,19 @@ import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.net.Uri
+import android.provider.CallLog
+import android.provider.ContactsContract
 import android.provider.Settings
 import java.util.Locale
 
 class PhoneCommandRouter(
     private val context: Context,
-    private val speak: (String) -> Unit
+    private val speak: (String) -> Unit,
+    private val requestContactPicker: ((ContactAction) -> Unit)? = null
 ) {
+
+    enum class ContactAction { CALL, SMS }
 
     private val audioManager =
         context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -28,6 +33,10 @@ class PhoneCommandRouter(
             .trim()
 
         return when {
+            isCallHistoryRequest(command) -> openCallHistory()
+            isCallRequest(command) -> startContactAction(ContactAction.CALL)
+            isSmsToContactRequest(command) -> startContactAction(ContactAction.SMS)
+            isNewSmsRequest(command) -> openSmsComposer()
 
             // TORCH ON
             containsAny(
@@ -65,36 +74,16 @@ class PhoneCommandRouter(
             ) -> setTorch(false)
 
             // OPEN YOUTUBE
-            containsAny(
-                command,
-                "youtube",
-                "you tube",
-                "यूट्यूब"
-            ) -> openApp(
-                "com.google.android.youtube",
-                "YouTube"
-            )
+            containsAny(command, "youtube", "you tube", "यूट्यूब") ->
+                openApp("com.google.android.youtube", "YouTube")
 
             // OPEN WHATSAPP
-            containsAny(
-                command,
-                "whatsapp",
-                "व्हाट्सएप",
-                "व्हाट्स ऐप"
-            ) -> openApp(
-                "com.whatsapp",
-                "WhatsApp"
-            )
+            containsAny(command, "whatsapp", "व्हाट्सएप", "व्हाट्स ऐप") ->
+                openApp("com.whatsapp", "WhatsApp")
 
             // OPEN CHROME
-            containsAny(
-                command,
-                "chrome",
-                "क्रोम"
-            ) -> openApp(
-                "com.android.chrome",
-                "Chrome"
-            )
+            containsAny(command, "chrome", "क्रोम") ->
+                openApp("com.android.chrome", "Chrome")
 
             // VOLUME UP
             containsAny(
@@ -115,58 +104,115 @@ class PhoneCommandRouter(
             ) -> changeVolume(AudioManager.ADJUST_LOWER)
 
             // WIFI SETTINGS
-            containsAny(
-                command,
-                "wifi settings",
-                "वाईफाई सेटिंग",
-                "वाई फाई सेटिंग"
-            ) -> openSettings(
-                Settings.ACTION_WIFI_SETTINGS,
-                "Wi-Fi"
-            )
+            containsAny(command, "wifi settings", "वाईफाई सेटिंग", "वाई फाई सेटिंग") ->
+                openSettings(Settings.ACTION_WIFI_SETTINGS, "Wi-Fi")
 
             // BLUETOOTH SETTINGS
-            containsAny(
-                command,
-                "bluetooth settings",
-                "ब्लूटूथ सेटिंग"
-            ) -> openSettings(
-                Settings.ACTION_BLUETOOTH_SETTINGS,
-                "Bluetooth"
-            )
+            containsAny(command, "bluetooth settings", "ब्लूटूथ सेटिंग") ->
+                openSettings(Settings.ACTION_BLUETOOTH_SETTINGS, "Bluetooth")
 
             // MOBILE NETWORK SETTINGS
-            containsAny(
-                command,
-                "mobile network",
-                "मोबाइल नेटवर्क"
-            ) -> openSettings(
-                Settings.ACTION_WIRELESS_SETTINGS,
-                "Mobile network"
-            )
+            containsAny(command, "mobile network", "मोबाइल नेटवर्क") ->
+                openSettings(Settings.ACTION_WIRELESS_SETTINGS, "Mobile network")
 
             // DISPLAY SETTINGS
-            containsAny(
-                command,
-                "display settings",
-                "डिस्प्ले सेटिंग"
-            ) -> openSettings(
-                Settings.ACTION_DISPLAY_SETTINGS,
-                "Display"
-            )
+            containsAny(command, "display settings", "डिस्प्ले सेटिंग") ->
+                openSettings(Settings.ACTION_DISPLAY_SETTINGS, "Display")
 
             // PHONE SETTINGS
-            containsAny(
-                command,
-                "phone settings",
-                "सेटिंग खोलो",
-                "फोन सेटिंग"
-            ) -> openSettings(
-                Settings.ACTION_SETTINGS,
-                "Phone settings"
-            )
+            containsAny(command, "phone settings", "सेटिंग खोलो", "फोन सेटिंग") ->
+                openSettings(Settings.ACTION_SETTINGS, "Phone settings")
 
             else -> handleGeneralAppCommand(command)
+        }
+    }
+
+    private fun isCallHistoryRequest(command: String): Boolean = containsAny(
+        command,
+        "call history", "call log", "recent calls", "missed calls",
+        "call हिस्ट्री", "कॉल हिस्ट्री", "कॉल लॉग", "मिस्ड कॉल",
+        "हाल की कॉल", "कॉल इतिहास"
+    )
+
+    private fun isCallRequest(command: String): Boolean = containsAny(
+        command,
+        "ko call karo", "ko call kar do", "ko phone lagao", "ko phone kar do",
+        "ko call lagao", "call karo", "call kar do", "phone lagao",
+        "phone kar do", "call lagao", "dial karo", "कॉल करो", "कॉल कर दो",
+        "फोन लगाओ", "फोन कर दो", "कॉल लगा दो", "कॉल लगाओ", "फोन मिलाओ",
+        "कॉल कर लेना"
+    )
+
+    private fun isSmsToContactRequest(command: String): Boolean = containsAny(
+        command,
+        "ko sms bhejo", "ko message bhejo", "ko text bhejo",
+        "ko sms karo", "ko message kar do", "sms bhejo",
+        "message bhejo", "text bhejo", "एसएमएस भेजो", "मैसेज भेजो",
+        "मैसेज कर दो", "संदेश भेजो"
+    )
+
+    private fun isNewSmsRequest(command: String): Boolean = containsAny(
+        command,
+        "new sms", "new message", "compose sms", "compose message",
+        "sms kholo", "message kholo", "naya message", "naya sms",
+        "मैसेज लिखो", "नया मैसेज", "नया संदेश", "एसएमएस खोलो"
+    )
+
+    private fun startContactAction(action: ContactAction): Boolean {
+        val prompt = if (action == ContactAction.CALL) {
+            "Contacts picker mein jis vyakti ko call karna hai, uska number select karein."
+        } else {
+            "Contacts picker mein jis vyakti ko message bhejna hai, uska number select karein."
+        }
+        speak(prompt)
+
+        return try {
+            if (requestContactPicker != null) {
+                requestContactPicker.invoke(action)
+            } else {
+                val picker = Intent(
+                    Intent.ACTION_PICK,
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(picker)
+            }
+            true
+        } catch (_: Exception) {
+            speak("Contact picker nahi khul paya. BITTU app kholkar dobara try karein.")
+            true
+        }
+    }
+
+    private fun openCallHistory(): Boolean {
+        return try {
+            val intent = Intent(Intent.ACTION_VIEW, CallLog.Calls.CONTENT_URI).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            speak("Call history khol raha hoon.")
+            true
+        } catch (_: Exception) {
+            val phone = installedApps.find("Phone")
+            if (phone != null && installedApps.open(phone)) {
+                speak("Phone app khol raha hoon. Wahan Recents ya Call history dekhein.")
+            } else {
+                speak("Call history nahi khul payi. Phone app mein Recents dekhein.")
+            }
+            true
+        }
+    }
+
+    private fun openSmsComposer(): Boolean {
+        return try {
+            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            speak("Naya message khol diya. Message review karke khud Send dabayein.")
+            true
+        } catch (_: Exception) {
+            speak("SMS app nahi khul payi.")
+            true
         }
     }
 
@@ -224,27 +270,17 @@ class PhoneCommandRouter(
         return true
     }
 
-    private fun containsAny(
-        command: String,
-        vararg phrases: String
-    ): Boolean {
-        return phrases.any { command.contains(it) }
-    }
+    private fun containsAny(command: String, vararg phrases: String): Boolean =
+        phrases.any { command.contains(it) }
 
     private fun setTorch(enabled: Boolean): Boolean {
         return try {
             val cameraIds = cameraManager.cameraIdList
-
             val cameraId = cameraIds.firstOrNull { id ->
-                val characteristics =
-                    cameraManager.getCameraCharacteristics(id)
-
-                characteristics.get(
-                    CameraCharacteristics.FLASH_INFO_AVAILABLE
-                ) == true &&
-                characteristics.get(
-                    CameraCharacteristics.LENS_FACING
-                ) == CameraCharacteristics.LENS_FACING_BACK
+                val characteristics = cameraManager.getCameraCharacteristics(id)
+                characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+                    characteristics.get(CameraCharacteristics.LENS_FACING) ==
+                    CameraCharacteristics.LENS_FACING_BACK
             } ?: cameraIds.firstOrNull { id ->
                 cameraManager.getCameraCharacteristics(id).get(
                     CameraCharacteristics.FLASH_INFO_AVAILABLE
@@ -257,47 +293,29 @@ class PhoneCommandRouter(
             }
 
             cameraManager.setTorchMode(cameraId, enabled)
-
-            speak(
-                if (enabled) {
-                    "Torch chalu kar diya."
-                } else {
-                    "Torch band kar diya."
-                }
-            )
-
+            speak(if (enabled) "Torch chalu kar diya." else "Torch band kar diya.")
             true
-
         } catch (e: SecurityException) {
             speak("Torch ke liye camera permission chahiye.")
             true
-
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             speak("Torch control nahi ho paya. Dobara try karo.")
             true
         }
     }
 
-    private fun openApp(
-        packageName: String,
-        appName: String
-    ): Boolean {
+    private fun openApp(packageName: String, appName: String): Boolean {
         return try {
-            val launchIntent =
-                context.packageManager.getLaunchIntentForPackage(packageName)
-
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
             if (launchIntent == null) {
                 speak("$appName installed nahi hai.")
                 return true
             }
-
             launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(launchIntent)
-
             speak("$appName khol raha hoon.")
             true
-
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             speak("$appName nahi khul paya.")
             true
         }
@@ -310,30 +328,23 @@ class PhoneCommandRouter(
                 direction,
                 AudioManager.FLAG_SHOW_UI
             )
-
             speak("Volume change kar diya.")
             true
-
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             speak("Volume change nahi hua.")
             true
         }
     }
 
-    private fun openSettings(
-        action: String,
-        name: String
-    ): Boolean {
+    private fun openSettings(action: String, name: String): Boolean {
         return try {
             val intent = Intent(action).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-
             context.startActivity(intent)
             speak("$name settings khol raha hoon.")
             true
-
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             speak("$name settings nahi khul payi.")
             true
         }
