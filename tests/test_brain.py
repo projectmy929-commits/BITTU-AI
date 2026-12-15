@@ -197,6 +197,83 @@ class TestBITTUBrain(unittest.TestCase):
         self.assertEqual(answer, "Online response")
         router.generate_with_fallback.assert_called_once()
 
+    def test_current_information_questions_trigger_web_search(self):
+        from brain.ai_brain import AIBrain
+
+        self.assertTrue(AIBrain.needs_web_search("Aaj kaun si nayi movie release hui?"))
+        self.assertTrue(AIBrain.needs_web_search("latest technology news"))
+        self.assertFalse(AIBrain.needs_web_search("hello Bittu"))
+
+    def test_live_search_context_is_sent_to_online_provider(self):
+        from brain.ai_brain import AIBrain
+
+        memory = MagicMock()
+        memory.get_history.return_value = []
+        memory.get_facts.return_value = []
+        memory.get_summary.return_value = ""
+
+        router = MagicMock()
+        router.generate_with_fallback.return_value = {
+            "success": True,
+            "provider": "gemini",
+            "answer": "Search-backed response",
+            "errors": {},
+        }
+
+        web_search = MagicMock()
+        web_search.search.return_value = {
+            "success": True,
+            "provider": "tavily",
+            "answer": "A new film was released today.",
+            "results": [],
+            "result_count": 1,
+        }
+        web_search.format_results.return_value = (
+            "A new film was released today. Source: https://example.test/movie"
+        )
+
+        brain = AIBrain(
+            memory=memory,
+            ai_router=router,
+            web_search=web_search,
+            ai_mode="online",
+        )
+        answer = brain.ask("Aaj kaun si nayi movie release hui?")
+
+        self.assertEqual(answer, "Search-backed response")
+        web_search.search.assert_called_once()
+        prompt = router.generate_with_fallback.call_args.args[0]
+        self.assertIn("Live web search results", prompt)
+        self.assertIn("example.test/movie", prompt)
+        self.assertTrue(brain.last_result["web_search"]["success"])
+
+    def test_missing_web_search_key_does_not_guess_current_facts(self):
+        from brain.ai_brain import AIBrain
+
+        memory = MagicMock()
+        memory.get_history.return_value = []
+        memory.get_facts.return_value = []
+        memory.get_summary.return_value = ""
+
+        router = MagicMock()
+        web_search = MagicMock()
+        web_search.search.return_value = {
+            "success": False,
+            "error": "TAVILY_API_KEY is not configured.",
+        }
+
+        brain = AIBrain(
+            memory=memory,
+            ai_router=router,
+            web_search=web_search,
+            ai_mode="online",
+        )
+        answer = brain.ask("Aaj ki latest movie release batao")
+
+        self.assertIn("TAVILY_API_KEY", answer)
+        router.generate_with_fallback.assert_not_called()
+        self.assertFalse(brain.last_result["success"])
+
     def test_provider_selection_forwarded(self):
         from brain.ai_brain import AIBrain
 
