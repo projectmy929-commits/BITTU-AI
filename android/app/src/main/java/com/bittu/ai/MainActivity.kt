@@ -308,14 +308,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val reply = BittuScreenReaderService.readVisibleText()
         appendChat("BITTU: $reply")
         status.text = "Screen reading complete."
-        speak(reply)
+        speak("Screen ka readable text chat mein dikha diya hai.")
         return true
     }
 
     private fun handleVoiceCommand(message: String) {
         appendChat("Aap: $message")
         status.text = "BITTU soch raha hai..."
-        if (handleScreenReadCommand(message)) return\n        if (handleLocationCommand(message)) return
+        if (handleScreenReadCommand(message)) return
+        if (handleLocationCommand(message)) return
 
         val command = message.lowercase(Locale.ROOT).trim()
         val isTorchCommand = listOf(
