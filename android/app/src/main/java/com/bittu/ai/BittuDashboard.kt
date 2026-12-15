@@ -9,6 +9,7 @@ import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -162,6 +163,9 @@ class BittuDashboard(
         val chatCard = column().apply {
             background = rounded(Color.rgb(13, 18, 31), 22)
             setPadding(dp(14), dp(14), dp(14), dp(14))
+            // The same conversation view is reused when the user revisits the Chat tab.
+            // Detach it from the previous card before adding it to this card.
+            (conversationView.parent as? ViewGroup)?.removeView(conversationView)
             addView(conversationView.apply {
                 setTextColor(Color.WHITE)
                 textSize = 14f
