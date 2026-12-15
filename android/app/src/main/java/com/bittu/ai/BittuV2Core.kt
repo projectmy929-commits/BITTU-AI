@@ -146,14 +146,14 @@ class BittuV2Core(context: Context) {
             return "Main BITTU hoon — tumhara Android AI assistant. Online hone par connected AI se detail mein baat karta hoon; offline mein basic local help aur memory sambhalta hoon."
         }
 
-        if (containsAny(q, listOf("time kya", "kitne baje", "current time", "what time is it", "समय बताओ", "कितने बजे"))) {
+        if (containsAny(q, listOf("time kya", "time kitna", "abhi time", "kitna time", "kitne baje", "current time", "what time is it", "समय बताओ", "कितने बजे", "कितना बजा", "टाइम क्या", "टाइम कितना"))) {
             val time = SimpleDateFormat("h:mm a", Locale("hi", "IN")).format(Date())
             return "Abhi phone ke local time ke mutabik $time baj rahe hain."
         }
 
         if (containsAny(q, listOf(
-                "aaj ki date", "aaj kya date", "today's date", "today date",
-                "what is the date", "आज की तारीख", "आज कौन सी तारीख", "आज की डेट"
+                "aaj ki date", "aaj kya date", "date kya hai", "aaj ki tareekh", "aaj date batao", "today's date", "today date",
+                "what is the date", "आज की तारीख", "आज कौन सी तारीख", "आज की डेट", "तारीख क्या है", "आज की तारीख बताओ"
             ))) {
             val date = SimpleDateFormat("EEEE, d MMMM yyyy", Locale("hi", "IN")).format(Date())
             return "Aaj ki tareekh: $date"
