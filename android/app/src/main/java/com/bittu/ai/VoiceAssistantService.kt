@@ -49,7 +49,26 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
 
     override fun onCreate() {
         super.onCreate()
-        router = PhoneCommandRouter(this) { speak(it) }
+        router = PhoneCommandRouter(
+            context = this,
+            speak = { speak(it) },
+            requestContactPicker = { action ->
+                try {
+                    val pickerRequest = Intent(this, MainActivity::class.java).apply {
+                        putExtra(MainActivity.EXTRA_CONTACT_ACTION, action.name)
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        )
+                    }
+                    startActivity(pickerRequest)
+                    stopAssistant()
+                } catch (_: Exception) {
+                    speak("Contact selection ke liye BITTU app kholkar command dobara boliye.")
+                }
+            }
+        )
         bittuCore = BittuV2Core(this)
         tts = TextToSpeech(this, this)
         createNotificationChannel()
@@ -196,15 +215,16 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
+        // Device actions must be routed before the offline/online AI fallback.
+        if (router.handleCommand(message)) {
+            if (!singleCommandMode && !stopping) {
+                handler.postDelayed({ if (!stopping) startRecognition() }, 1800)
+            }
+            return
+        }
         val offlineReply = bittuCore.handleOffline(message)
         if (offlineReply != null) {
             speak(offlineReply)
-            return
-        }
-        if (router.handleCommand(message)) {
-            if (!singleCommandMode) {
-                handler.postDelayed({ if (!stopping) startRecognition() }, 1800)
-            }
             return
         }
         executor.execute {
