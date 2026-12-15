@@ -283,15 +283,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun handleScreenReadCommand(message: String): Boolean {
-        val command = message.lowercase(Locale.ROOT).trim()
-        val asksToRead = listOf(
-            "screen par kya hai", "screen par kya likha hai", "screen padho",
-            "screen padh", "read screen", "what is on my screen",
-            "what's on my screen", "is page par kya hai", "yeh page samjhao",
-            "ye page samjhao", "स्क्रीन पर क्या है", "स्क्रीन पर क्या लिखा है",
-            "स्क्रीन पढ़ो", "इस पेज पर क्या है"
-        ).any { command.contains(it) }
-        if (!asksToRead) return false
+        if (!BittuScreenReaderService.isReadRequest(message)) return false
 
         if (!BittuScreenReaderService.isConnected()) {
             appendChat("BITTU: Screen reading ke liye Android Accessibility setting mein BITTU Screen Reader ko manually ON karein. Yeh sirf aapke kehne par visible text padhega.")
