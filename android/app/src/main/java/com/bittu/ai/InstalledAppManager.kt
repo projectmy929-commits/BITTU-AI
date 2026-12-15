@@ -29,28 +29,32 @@ class InstalledAppManager(private val context: Context) {
         }
     }
 
-    fun open(query: String): AppEntry? {
+    fun find(query: String): AppEntry? {
         val target = normalize(query)
         if (target.isBlank()) return null
         val apps = list()
-        val selected = apps.firstOrNull { normalize(it.label) == target }
+        return apps.firstOrNull { normalize(it.label) == target }
             ?: apps.firstOrNull {
                 val label = normalize(it.label)
                 label.length >= 3 && (label.contains(target) || target.contains(label))
             }
-            ?: apps.firstOrNull {
-                val tokens = query.lowercase(Locale.ROOT).split(Regex("\\s+")).filter { it.length > 2 }
-                tokens.isNotEmpty() && tokens.any { normalize(it).let { token -> normalize(it.label).contains(token) } }
+            ?: apps.firstOrNull { app ->
+                val tokens = query.lowercase(Locale.ROOT)
+                    .split(Regex("\\s+"))
+                    .map(::normalize)
+                    .filter { it.length >= 3 }
+                tokens.any { token -> normalize(app.label).contains(token) }
             }
-            ?: return null
+    }
 
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(selected.packageName) ?: return null
+    fun open(entry: AppEntry): Boolean {
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(entry.packageName) ?: return false
         return try {
             launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(launchIntent)
-            selected
+            true
         } catch (_: Exception) {
-            null
+            false
         }
     }
 
