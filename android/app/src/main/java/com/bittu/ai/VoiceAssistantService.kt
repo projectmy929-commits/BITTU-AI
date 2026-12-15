@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -175,6 +176,26 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             stopAssistant()
             return
         }
+        if (BittuScreenReaderService.isReadRequest(message)) {
+            val reply = if (BittuScreenReaderService.isConnected()) {
+                BittuScreenReaderService.readVisibleText().take(1100)
+            } else {
+                "Screen reading ke liye Android Accessibility settings mein BITTU Screen Reader ko manually ON karein. Yeh permission aapko khud enable karni hogi."
+            }
+            speak(reply)
+            if (!BittuScreenReaderService.isConnected()) {
+                try {
+                    startActivity(
+                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (_: Exception) {
+                    // The spoken instructions remain available if Android blocks Settings launch.
+                }
+            }
+            return
+        }
+
         val offlineReply = bittuCore.handleOffline(message)
         if (offlineReply != null) {
             speak(offlineReply)
