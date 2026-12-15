@@ -3,6 +3,7 @@ package com.bittu.ai
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
@@ -166,9 +167,86 @@ class PhoneCommandRouter(
                 "Phone settings"
             )
 
-            else -> false
+            else -> handleGeneralAppCommand(command)
         }
     }
+
+    private fun handleGeneralAppCommand(command: String): Boolean {
+        val listRequest = containsAny(
+            command,
+            "installed apps", "show apps", "list apps", "apps dikhao",
+            "mere apps", "kaun kaun se apps", "application dikhao",
+            "ऐप दिखाओ", "मेरे ऐप", "कौन कौन से ऐप"
+        )
+        if (listRequest) {
+            val names = listLaunchableApps().take(18).map { it.first }
+            if (names.isEmpty()) speak("Koi launchable app list nahi mili.")
+            else speak("Aapke apps: " + names.joinToString(", "))
+            return true
+        }
+
+        val startsWithOpen = listOf(
+            "open ", "launch ", "start ", "open app ", "open the app ",
+            "app kholo ", "application kholo ", "apps kholo ",
+            "kholo ", "khol do ", "खोलो ", "खोल दो "
+        ).any { command.startsWith(it) }
+        val endsWithOpen = listOf(
+            " kholo", " khol do", " kholna", " open karo",
+            " app kholo", " खोलो", " खोल दो", " ओपन करो", " चालू करो"
+        ).any { command.endsWith(it) }
+        if (!startsWithOpen && !endsWithOpen) return false
+
+        var target = command
+        listOf(
+            "please open ", "open the app ", "open app ", "open ",
+            "launch ", "start ", "bittu ", "app kholo ",
+            "application kholo ", "apps kholo ", "kholo ", "khol do ",
+            "खोलो ", "खोल दो "
+        ).forEach { prefix -> if (target.startsWith(prefix)) target = target.removePrefix(prefix) }
+        listOf(
+            " app kholo", " application kholo", " kholo", " khol do",
+            " kholna", " open karo", " खोलो", " खोल दो", " ओपन करो", " चालू करो"
+        ).forEach { suffix -> if (target.endsWith(suffix)) target = target.removeSuffix(suffix) }
+        target = target.trim()
+        if (target.isBlank()) {
+            speak("Kaunsa app kholna hai, uska naam bataiye.")
+            return true
+        }
+
+        val apps = listLaunchableApps()
+        val normalizedTarget = normalizeAppName(target)
+        val selected = apps.firstOrNull { normalizeAppName(it.first) == normalizedTarget }
+            ?: apps.firstOrNull {
+                val label = normalizeAppName(it.first)
+                label.isNotBlank() && (label.contains(normalizedTarget) || normalizedTarget.contains(label))
+            }
+        if (selected == null) {
+            speak("$target naam ka launchable app nahi mila. 'Apps dikhao' bolkar list dekh sakte hain.")
+            return true
+        }
+        return openApp(selected.second, selected.first)
+    }
+
+    private fun listLaunchableApps(): List<Pair<String, String>> {
+        return try {
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            @Suppress("DEPRECATION")
+            context.packageManager.queryIntentActivities(intent, 0)
+                .mapNotNull { info ->
+                    val label = info.loadLabel(context.packageManager)?.toString()?.trim().orEmpty()
+                    val packageName = info.activityInfo?.packageName.orEmpty()
+                    if (label.isBlank() || packageName.isBlank() || packageName == context.packageName) null
+                    else label to packageName
+                }
+                .distinctBy { it.second }
+                .sortedBy { it.first.lowercase(Locale.ROOT) }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun normalizeAppName(value: String): String =
+        value.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
 
     private fun containsAny(
         command: String,
