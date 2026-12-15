@@ -142,6 +142,13 @@ class BittuV2Core(context: Context) {
             return "Is profile ki saved memory clear kar di gayi hai."
         }
 
+        if (containsAny(q, listOf(
+                "whatsapp call cut", "whatsapp call end", "call cut karo", "call kaat do",
+                "call band karo", "व्हाट्सएप कॉल काट", "कॉल काट दो", "कॉल बंद करो"
+            ))) {
+            return "WhatsApp call ko BITTU abhi seedhe disconnect nahi kar sakta. Call screen par End call button dabayein."
+        }
+
         if (containsAny(q, listOf("tumhara naam", "who are you", "your name", "kaun ho", "कौन हो"))) {
             return "Main BITTU hoon — tumhara Android AI assistant. Online hone par connected AI se detail mein baat karta hoon; offline mein basic local help aur memory sambhalta hoon."
         }
