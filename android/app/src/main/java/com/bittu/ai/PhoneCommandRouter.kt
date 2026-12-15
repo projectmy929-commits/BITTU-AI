@@ -188,20 +188,16 @@ class PhoneCommandRouter(
             val intent = Intent(Intent.ACTION_VIEW, CallLog.Calls.CONTENT_URI).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            if (intent.resolveActivity(context.packageManager) == null) {
-                val phone = installedApps.find("Phone")
-                if (phone != null && installedApps.open(phone)) {
-                    speak("Phone app khol raha hoon. Wahan Recents ya Call history dekhein.")
-                } else {
-                    speak("Is phone par Call History screen available nahi mili.")
-                }
-            } else {
-                context.startActivity(intent)
-                speak("Call history khol raha hoon.")
-            }
+            context.startActivity(intent)
+            speak("Call history khol raha hoon.")
             true
         } catch (_: Exception) {
-            speak("Call history nahi khul payi. Phone app mein Recents dekhein.")
+            val phone = installedApps.find("Phone")
+            if (phone != null && installedApps.open(phone)) {
+                speak("Phone app khol raha hoon. Wahan Recents ya Call history dekhein.")
+            } else {
+                speak("Call history nahi khul payi. Phone app mein Recents dekhein.")
+            }
             true
         }
     }
