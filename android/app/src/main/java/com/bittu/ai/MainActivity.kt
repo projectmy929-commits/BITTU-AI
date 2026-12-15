@@ -54,10 +54,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         const val EXTRA_PENDING_TORCH_COMMAND = "com.bittu.ai.EXTRA_PENDING_TORCH_COMMAND"
         const val EXTRA_CONTACT_ACTION = "com.bittu.ai.EXTRA_CONTACT_ACTION"
         private const val CONTACT_PICK_REQUEST = 105
+        private const val STATE_PENDING_CONTACT_ACTION = "state_pending_contact_action"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingContactAction = savedInstanceState?.getString(STATE_PENDING_CONTACT_ACTION)
+            ?: PhoneCommandRouter.ContactAction.CALL.name
 
         tts = TextToSpeech(this, this)
         phoneCommandRouter = PhoneCommandRouter(
@@ -117,6 +120,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_PENDING_CONTACT_ACTION, pendingContactAction)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         if (intent != null) {
@@ -127,6 +135,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun handleContactPickerIntent(source: Intent?) {
         val actionName = source?.getStringExtra(EXTRA_CONTACT_ACTION) ?: return
+        source.removeExtra(EXTRA_CONTACT_ACTION)
         val action = PhoneCommandRouter.ContactAction.values()
             .firstOrNull { it.name == actionName } ?: return
         status.post { launchContactPicker(action) }
