@@ -3,7 +3,6 @@ package com.bittu.ai
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
@@ -171,6 +170,8 @@ class PhoneCommandRouter(
         }
     }
 
+    private val installedApps = InstalledAppManager(context)
+
     private fun handleGeneralAppCommand(command: String): Boolean {
         val listRequest = containsAny(
             command,
@@ -179,7 +180,7 @@ class PhoneCommandRouter(
             "ऐप दिखाओ", "मेरे ऐप", "कौन कौन से ऐप"
         )
         if (listRequest) {
-            val names = listLaunchableApps().take(18).map { it.first }
+            val names = installedApps.list().take(18).map { it.label }
             if (names.isEmpty()) speak("Koi launchable app list nahi mili.")
             else speak("Aapke apps: " + names.joinToString(", "))
             return true
@@ -213,40 +214,15 @@ class PhoneCommandRouter(
             return true
         }
 
-        val apps = listLaunchableApps()
-        val normalizedTarget = normalizeAppName(target)
-        val selected = apps.firstOrNull { normalizeAppName(it.first) == normalizedTarget }
-            ?: apps.firstOrNull {
-                val label = normalizeAppName(it.first)
-                label.isNotBlank() && (label.contains(normalizedTarget) || normalizedTarget.contains(label))
-            }
+        val selected = installedApps.find(target)
         if (selected == null) {
             speak("$target naam ka launchable app nahi mila. 'Apps dikhao' bolkar list dekh sakte hain.")
             return true
         }
-        return openApp(selected.second, selected.first)
+        if (installedApps.open(selected)) speak("${selected.label} khol raha hoon.")
+        else speak("${selected.label} nahi khul paya.")
+        return true
     }
-
-    private fun listLaunchableApps(): List<Pair<String, String>> {
-        return try {
-            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            @Suppress("DEPRECATION")
-            context.packageManager.queryIntentActivities(intent, 0)
-                .mapNotNull { info ->
-                    val label = info.loadLabel(context.packageManager)?.toString()?.trim().orEmpty()
-                    val packageName = info.activityInfo?.packageName.orEmpty()
-                    if (label.isBlank() || packageName.isBlank() || packageName == context.packageName) null
-                    else label to packageName
-                }
-                .distinctBy { it.second }
-                .sortedBy { it.first.lowercase(Locale.ROOT) }
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
-
-    private fun normalizeAppName(value: String): String =
-        value.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
 
     private fun containsAny(
         command: String,
