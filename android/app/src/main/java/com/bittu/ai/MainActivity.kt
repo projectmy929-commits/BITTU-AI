@@ -448,6 +448,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
+        // Phone actions must be handled locally before offline/online AI fallback.
+        if (phoneCommandRouter.handleCommand(message)) {
+            status.text = "BITTU ready hai."
+            return
+        }
+
         val offlineReply = bittuCore.handleOffline(message)
         if (offlineReply != null) {
             appendChat("BITTU: $offlineReply")
@@ -456,11 +462,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        if (phoneCommandRouter.handleCommand(message)) {
-            status.text = "BITTU ready hai."
-        } else {
-            askBittuAI(message)
-        }
+        askBittuAI(message)
     }
 
     private fun askBittuAI(message: String) {
