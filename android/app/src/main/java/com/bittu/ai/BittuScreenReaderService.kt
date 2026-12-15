@@ -52,9 +52,11 @@ class BittuScreenReaderService : AccessibilityService() {
 
         private fun isSensitiveApp(packageName: String): Boolean {
             val blockedMarkers = listOf(
-                "bank", "upi", "wallet", "payment", "paytm", "phonepe",
-                "gpay", "bhim", "nbu.paisa", "cred", "authenticator",
-                "password", "passkey", "vault"
+                "bank", "sbi", "hdfc", "icici", "axis", "kotak", "pnb",
+                "canarabank", "unionbank", "idbi", "indusind", "federalbank",
+                "upi", "wallet", "payment", "paytm", "phonepe", "gpay",
+                "bhim", "nbu.paisa", "cred", "mobikwik", "freecharge",
+                "amazonpay", "authenticator", "password", "passkey", "vault"
             )
             return blockedMarkers.any { packageName.contains(it) }
         }
