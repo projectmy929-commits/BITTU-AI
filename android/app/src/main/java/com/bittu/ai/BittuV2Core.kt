@@ -142,18 +142,25 @@ class BittuV2Core(context: Context) {
             return "Is profile ki saved memory clear kar di gayi hai."
         }
 
+        if (containsAny(q, listOf(
+                "whatsapp call cut", "whatsapp call end", "call cut karo", "call kaat do",
+                "call band karo", "व्हाट्सएप कॉल काट", "कॉल काट दो", "कॉल बंद करो"
+            ))) {
+            return "WhatsApp call ko BITTU abhi seedhe disconnect nahi kar sakta. Call screen par End call button dabayein."
+        }
+
         if (containsAny(q, listOf("tumhara naam", "who are you", "your name", "kaun ho", "कौन हो"))) {
             return "Main BITTU hoon — tumhara Android AI assistant. Online hone par connected AI se detail mein baat karta hoon; offline mein basic local help aur memory sambhalta hoon."
         }
 
-        if (containsAny(q, listOf("time kya", "kitne baje", "current time", "what time is it", "समय बताओ", "कितने बजे"))) {
+        if (containsAny(q, listOf("time kya", "time kitna", "abhi time", "kitna time", "kitne baje", "current time", "what time is it", "समय बताओ", "कितने बजे", "कितना बजा", "टाइम क्या", "टाइम कितना"))) {
             val time = SimpleDateFormat("h:mm a", Locale("hi", "IN")).format(Date())
             return "Abhi phone ke local time ke mutabik $time baj rahe hain."
         }
 
         if (containsAny(q, listOf(
-                "aaj ki date", "aaj kya date", "today's date", "today date",
-                "what is the date", "आज की तारीख", "आज कौन सी तारीख", "आज की डेट"
+                "aaj ki date", "aaj kya date", "date kya hai", "aaj ki tareekh", "aaj date batao", "today's date", "today date",
+                "what is the date", "आज की तारीख", "आज कौन सी तारीख", "आज की डेट", "तारीख क्या है", "आज की तारीख बताओ"
             ))) {
             val date = SimpleDateFormat("EEEE, d MMMM yyyy", Locale("hi", "IN")).format(Date())
             return "Aaj ki tareekh: $date"

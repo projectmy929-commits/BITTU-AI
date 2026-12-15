@@ -56,7 +56,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
 
         tts = TextToSpeech(this, this)
-        phoneCommandRouter = PhoneCommandRouter(this) { speak(it) }
+        phoneCommandRouter = PhoneCommandRouter(this) { reply ->
+            appendChat("BITTU: $reply")
+            status.text = "BITTU ready hai."
+            speak(reply)
+        }
         bittuCore = BittuV2Core(this)
 
         status = TextView(this)
@@ -245,6 +249,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
             checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             requestLocationPermission()
+            status.text = "Location permission maangi gayi hai."
+            appendChat("BITTU: Location permission dein, phir command dobara boliye.")
             speak("Location permission dein, phir command dobara boliye.")
             return true
         }
@@ -272,6 +278,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
             speak("Maps nahi khul paya.")
         }
+        status.text = "BITTU ready hai."
         return true
     }
 
@@ -293,6 +300,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             checkSelfPermission(Manifest.permission.CAMERA) !=
             PackageManager.PERMISSION_GRANTED) {
             pendingTorchCommand = message
+            status.text = "Torch ke liye camera permission chahiye."
+            appendChat("BITTU: Torch control karne ke liye camera permission allow karein.")
             requestPermissions(arrayOf(Manifest.permission.CAMERA), CAMERA_REQUEST)
             return
         }
@@ -306,7 +315,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         if (phoneCommandRouter.handleCommand(message)) {
-            status.text = "Phone command process ho gayi."
+            status.text = "BITTU ready hai."
         } else {
             askBittuAI(message)
         }
@@ -318,8 +327,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 60000
-                    readTimeout = 90000
+                    connectTimeout = 15000
+                    readTimeout = 20000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 }
