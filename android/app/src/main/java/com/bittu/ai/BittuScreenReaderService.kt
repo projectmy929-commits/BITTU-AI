@@ -50,6 +50,20 @@ class BittuScreenReaderService : AccessibilityService() {
 
         fun isConnected(): Boolean = instance != null
 
+        fun isReadRequest(raw: String): Boolean {
+            val command = raw.lowercase(Locale.ROOT).trim()
+            return listOf(
+                "screen par kya hai", "screen pe kya hai", "screen par kya likha hai",
+                "screen pe kya likha hai", "screen padho", "screen padh",
+                "screen dikhao", "page padh ke batao", "read screen",
+                "what is on my screen", "what's on my screen",
+                "is page par kya hai", "yeh page samjhao", "ye page samjhao",
+                "स्क्रीन पर क्या है", "स्क्रीन पे क्या है", "स्क्रीन पर क्या लिखा है",
+                "स्क्रीन पढ़ो", "इस पेज पर क्या है", "यह स्क्रीन पढ़ो",
+                "स्क्रीन दिखाओ"
+            ).any { command.contains(it) }
+        }
+
         private fun isSensitiveApp(packageName: String): Boolean {
             val blockedMarkers = listOf(
                 "bank", "sbi", "hdfc", "icici", "axis", "kotak", "pnb",
