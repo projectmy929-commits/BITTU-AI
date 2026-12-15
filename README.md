@@ -65,3 +65,11 @@ License details will be added later.
 - Speech-to-text may use the Android speech service and may require network access depending on the device settings.
 - Offline responses are a small local intent engine, not a fully offline large language model.
 - Online AI availability depends on the existing backend service and its provider configuration.
+
+## Live internet search
+
+- The Android app already has the Android INTERNET permission and sends chat requests to the HTTPS backend.
+- Current-information questions (for example, today's movie releases, recent news, and latest updates) now use the backend Web Search integration before the AI provider writes its answer.
+- Configure `TAVILY_API_KEY` as a server-side environment variable in the backend hosting service (Render). Do not put this key in the Android app, GitHub source, or a chat message.
+- The API status response reports whether web search is configured. If the key is missing or the search service is unavailable, BITTU reports that it could not verify live information instead of guessing.
+- Ordinary chat continues to use the configured online AI provider; offline mode remains local.
