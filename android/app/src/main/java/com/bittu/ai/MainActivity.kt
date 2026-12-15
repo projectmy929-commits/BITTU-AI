@@ -205,7 +205,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
 
                 override fun onError(error: Int) {
-                    status.text = "Voice error: $error"
+                    val message = speechErrorMessage(error)
+                    status.text = "Voice input: $message"
+                    Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
                 }
 
                 override fun onBeginningOfSpeech() {}
@@ -351,14 +353,44 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    val error = bittuCore.offlineFallback()
-                    appendChat("BITTU: $error")
-                    status.text = "Connection error"
-                    speak(error)
+                    val fallback = bittuCore.offlineFallback()
+                    appendChat("BITTU: $fallback")
+                    status.text = "Online AI: " + networkErrorMessage(e)
+                    speak(fallback)
                 }
             } finally {
                 connection?.disconnect()
             }
+        }
+    }
+
+    private fun speechErrorMessage(error: Int): String = when (error) {
+        SpeechRecognizer.ERROR_AUDIO -> "Microphone/audio capture failed. Check mic access and other apps using the mic."
+        SpeechRecognizer.ERROR_CLIENT -> "Speech service client stopped. Tap Listen and try again."
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is missing. Allow it in Android App settings."
+        SpeechRecognizer.ERROR_NETWORK -> "Speech service network failure. Check internet or phone speech-service settings."
+        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Speech service timed out. Check internet and retry."
+        SpeechRecognizer.ERROR_NO_MATCH -> "No clear words detected. Speak closer to the phone and try again."
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech service is busy. Wait a moment and retry."
+        SpeechRecognizer.ERROR_SERVER -> "Android speech server failed. Retry or update speech services."
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech detected. Tap Listen and speak after the listening message."
+        SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "Too many speech requests. Wait briefly before trying again."
+        SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "Speech service disconnected. Retry voice input."
+        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "Hindi recognition is not supported by the selected speech service."
+        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "Hindi speech data is unavailable. Install Hindi language support in speech settings."
+        SpeechRecognizer.ERROR_CANNOT_CHECK_SUPPORT -> "Could not verify Hindi speech support. Try again."
+        else -> "Unknown speech error (code $error). Check Android speech services and microphone permission."
+    }
+
+    private fun networkErrorMessage(error: Exception): String {
+        val detail = error.message.orEmpty()
+        return when {
+            detail.startsWith("Server error ") -> detail
+            error is java.net.SocketTimeoutException -> "Request timed out. Server may be waking up or internet is slow."
+            error is java.net.UnknownHostException -> "Server address could not be found. Check internet or DNS."
+            error is javax.net.ssl.SSLException -> "Secure connection failed. Check device date/time and network."
+            error is java.io.IOException -> "Network connection failed. Check Wi-Fi/mobile data."
+            else -> "Request failed (" + error.javaClass.simpleName + ")."
         }
     }
 
@@ -370,7 +402,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onInit(statusCode: Int) {
         if (statusCode == TextToSpeech.SUCCESS) {
-            tts.language = Locale("hi", "IN")
+            val hindi = Locale("hi", "IN")
+            if (tts.isLanguageAvailable(hindi) >= TextToSpeech.LANG_AVAILABLE) {
+                tts.language = hindi
+            } else if (::status.isInitialized) {
+                status.text = "Hindi voice data unavailable. Install Hindi in Text-to-Speech settings."
+            }
+        } else if (::status.isInitialized) {
+            status.text = "Text-to-Speech engine failed to initialize. Check Android TTS settings."
         }
     }
 
