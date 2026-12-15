@@ -148,6 +148,7 @@ class BittuDashboard(
             "♙  Switch profile" to onProfile,
             "⌖  Location / Maps" to onLocation,
             "♧  Notifications" to onNotifications,
+            "▦  Installed Apps · bolo 'Apps dikhao'" to { onSend("installed apps dikhao") },
             "🧪  BITTU Self Check" to onDiagnostics
         )
         actions.forEach { (name, action) ->

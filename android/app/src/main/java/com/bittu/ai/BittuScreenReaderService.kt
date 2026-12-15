@@ -50,16 +50,35 @@ class BittuScreenReaderService : AccessibilityService() {
 
         fun isConnected(): Boolean = instance != null
 
+        private fun isSensitiveApp(packageName: String): Boolean {
+            val blockedMarkers = listOf(
+                "bank", "sbi", "hdfc", "icici", "axis", "kotak", "pnb",
+                "canarabank", "unionbank", "idbi", "indusind", "federalbank",
+                "upi", "wallet", "payment", "paytm", "phonepe", "gpay",
+                "bhim", "nbu.paisa", "cred", "mobikwik", "freecharge",
+                "amazonpay", "authenticator", "password", "passkey", "vault"
+            )
+            return blockedMarkers.any { packageName.contains(it) }
+        }
+
         fun readVisibleText(): String {
             val service = instance ?: return "BITTU Screen Reader connected nahi hai. Accessibility setting check karein."
             return try {
                 val root = service.rootInActiveWindow
                     ?: return "Current screen ka readable text available nahi hai."
+                val packageName = root.packageName?.toString().orEmpty().lowercase(Locale.ROOT)
+                if (isSensitiveApp(packageName)) {
+                    return "Privacy ke liye BITTU banking, UPI, wallet, authenticator aur password apps ki screen nahi padhega."
+                }
                 val items = mutableListOf<String>()
                 service.collect(root, items)
-                val result = items.joinToString("\n").take(2500)
+                val result = items.joinToString("\n").take(1800)
+                val appLabel = try {
+                    val info = service.packageManager.getApplicationInfo(packageName, 0)
+                    service.packageManager.getApplicationLabel(info).toString()
+                } catch (_: Exception) { "current app" }
                 if (result.isBlank()) "Is screen par readable text nahi mila. Kuch apps screen content hide karte hain."
-                else "Screen par dikh raha text (local reading):\n$result"
+                else "$appLabel screen par dikh raha text (sirf phone par):\n$result"
             } catch (_: SecurityException) {
                 "Android ne is screen ka text access nahi diya."
             } catch (_: Exception) {

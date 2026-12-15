@@ -166,8 +166,62 @@ class PhoneCommandRouter(
                 "Phone settings"
             )
 
-            else -> false
+            else -> handleGeneralAppCommand(command)
         }
+    }
+
+    private val installedApps = InstalledAppManager(context)
+
+    private fun handleGeneralAppCommand(command: String): Boolean {
+        val listRequest = containsAny(
+            command,
+            "installed apps", "show apps", "list apps", "apps dikhao",
+            "mere apps", "kaun kaun se apps", "application dikhao",
+            "ऐप दिखाओ", "मेरे ऐप", "कौन कौन से ऐप"
+        )
+        if (listRequest) {
+            val names = installedApps.list().take(18).map { it.label }
+            if (names.isEmpty()) speak("Koi launchable app list nahi mili.")
+            else speak("Aapke apps: " + names.joinToString(", "))
+            return true
+        }
+
+        val startsWithOpen = listOf(
+            "open ", "launch ", "start ", "open app ", "open the app ",
+            "app kholo ", "application kholo ", "apps kholo ",
+            "kholo ", "khol do ", "खोलो ", "खोल दो "
+        ).any { command.startsWith(it) }
+        val endsWithOpen = listOf(
+            " kholo", " khol do", " kholna", " open karo",
+            " app kholo", " खोलो", " खोल दो", " ओपन करो", " चालू करो"
+        ).any { command.endsWith(it) }
+        if (!startsWithOpen && !endsWithOpen) return false
+
+        var target = command
+        listOf(
+            "please open ", "open the app ", "open app ", "open ",
+            "launch ", "start ", "bittu ", "app kholo ",
+            "application kholo ", "apps kholo ", "kholo ", "khol do ",
+            "खोलो ", "खोल दो "
+        ).forEach { prefix -> if (target.startsWith(prefix)) target = target.removePrefix(prefix) }
+        listOf(
+            " app kholo", " application kholo", " kholo", " khol do",
+            " kholna", " open karo", " खोलो", " खोल दो", " ओपन करो", " चालू करो"
+        ).forEach { suffix -> if (target.endsWith(suffix)) target = target.removeSuffix(suffix) }
+        target = target.trim()
+        if (target.isBlank()) {
+            speak("Kaunsa app kholna hai, uska naam bataiye.")
+            return true
+        }
+
+        val selected = installedApps.find(target)
+        if (selected == null) {
+            speak("$target naam ka launchable app nahi mila. 'Apps dikhao' bolkar list dekh sakte hain.")
+            return true
+        }
+        if (installedApps.open(selected)) speak("${selected.label} khol raha hoon.")
+        else speak("${selected.label} nahi khul paya.")
+        return true
     }
 
     private fun containsAny(
