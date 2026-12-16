@@ -21,53 +21,6 @@ class OfflineBrain:
     def respond(self, text):
         t = text.lower().strip()
 
-        # Greetings
-        if re.search(
-            r"\b(hello|hi|hey|namaste|namaskar)\b", t
-        ):
-            return "Namaste! Main Bittu hoon. Bolo, kya madad karoon?"
-
-        # Time
-        if re.search(
-            r"\b(time|samay|kitne baje)\b", t
-        ):
-            now = datetime.datetime.now()
-            return f"Abhi {now.strftime('%I:%M %p')} baje hain."
-
-        # Date
-        if re.search(
-            r"\b(date|tarikh|aaj ki date)\b", t
-        ):
-            now = datetime.datetime.now()
-            return f"Aaj {now.strftime('%d %B %Y')} hai."
-
-        # Identity
-        if re.search(
-            r"\b(kaun ho|tumhara naam|your name)\b", t
-        ):
-            return "Main Bittu hoon, tumhara personal AI assistant."
-
-        # Thanks
-        if re.search(
-            r"\b(thanks|thank you|shukriya|dhanyavad)\b", t
-        ):
-            return "Koi baat nahi!"
-
-        # Help
-        if re.search(
-            r"\b(help|madad|kya kar sakte ho)\b", t
-        ):
-            return (
-                "Offline mode mein main time, date, "
-                "greetings aur basic calculations kar sakta hoon."
-            )
-
-        # Goodbye
-        if re.search(
-            r"\b(bye|goodbye|alvida|tata)\b", t
-        ):
-            return "Theek hai. Phir milte hain!"
-
         # Calculator
         result = self.calculate(t)
 

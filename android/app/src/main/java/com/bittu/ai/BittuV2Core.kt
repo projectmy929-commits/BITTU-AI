@@ -149,41 +149,7 @@ class BittuV2Core(context: Context) {
             return "WhatsApp call ko BITTU abhi seedhe disconnect nahi kar sakta. Call screen par End call button dabayein."
         }
 
-        if (containsAny(q, listOf("tumhara naam", "who are you", "your name", "kaun ho", "कौन हो"))) {
-            return "Main BITTU hoon — tumhara Android AI assistant. Online hone par connected AI se detail mein baat karta hoon; offline mein basic local help aur memory sambhalta hoon."
-        }
 
-        if (containsAny(q, listOf("time kya", "time kitna", "abhi time", "kitna time", "kitne baje", "current time", "what time is it", "समय बताओ", "कितने बजे", "कितना बजा", "टाइम क्या", "टाइम कितना"))) {
-            val time = SimpleDateFormat("h:mm a", Locale("hi", "IN")).format(Date())
-            return "Abhi phone ke local time ke mutabik $time baj rahe hain."
-        }
-
-        if (containsAny(q, listOf(
-                "aaj ki date", "aaj kya date", "date kya hai", "aaj ki tareekh", "aaj date batao", "today's date", "today date",
-                "what is the date", "आज की तारीख", "आज कौन सी तारीख", "आज की डेट", "तारीख क्या है", "आज की तारीख बताओ"
-            ))) {
-            val date = SimpleDateFormat("EEEE, d MMMM yyyy", Locale("hi", "IN")).format(Date())
-            return "Aaj ki tareekh: $date"
-        }
-
-        if (containsAny(q, listOf(
-                "tum kya kar sakte", "what can you do", "help bittu",
-                "madad karo", "मदद करो", "kya kya kar sakte"
-            ))) {
-            return "Main offline saved memory, basic Hindi conversation, date-time aur simple calculator mein madad kar sakta hoon. Internet par connected AI se detailed jawab milte hain. Torch, apps aur settings ke liye Android permission aur phone support zaroori hai."
-        }
-
-        if (containsAny(q, listOf("hello", "hi bittu", "hey bittu", "namaste", "नमस्ते", "हेलो", "प्रणाम"))) {
-            return "Namaste! Bolo, kya kaam hai? Main sun raha hoon."
-        }
-
-        if (containsAny(q, listOf("thank you", "thanks bittu", "shukriya", "धन्यवाद", "शुक्रिया"))) {
-            return "Koi baat nahi. Aur kuch kaam ho to batao."
-        }
-
-        if (containsAny(q, listOf("internet nahi", "offline ho", "net nahi chal", "no internet", "इंटरनेट नहीं"))) {
-            return "Haan, abhi main offline mode mein hoon. Local memory, date-time, calculator aur supported phone commands kaam kar sakte hain; advanced AI jawab ke liye internet chahiye."
-        }
 
         return null
     }
