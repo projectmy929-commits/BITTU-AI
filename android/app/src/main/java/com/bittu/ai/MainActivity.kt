@@ -502,7 +502,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
 
                 if (code !in 200..299) {
-                    throw IllegalStateException("Server error $code")
+                    throw IllegalStateException("Server error $code: ${body.take(300)}")
                 }
 
                 val answer = JSONObject(body).optString("answer", "")
