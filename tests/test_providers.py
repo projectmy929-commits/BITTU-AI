@@ -110,6 +110,19 @@ class TestBITTUProviders(unittest.TestCase):
 
                 self.assertIsInstance(status, dict)
 
+    def test_openai_default_model_uses_supported_replacement(self):
+        from brain.providers.openai import OpenAIProvider
+
+        self.assertEqual(OpenAIProvider().model, "gpt-6-luna")
+
+    def test_openrouter_default_model_uses_supported_replacement(self):
+        from brain.providers.openrouter import OpenRouterProvider
+
+        self.assertEqual(
+            OpenRouterProvider().model,
+            "openai/gpt-6-luna",
+        )
+
     def test_provider_status_has_availability(self):
         for name, provider_class in PROVIDER_CLASSES.items():
             with self.subTest(provider=name):
