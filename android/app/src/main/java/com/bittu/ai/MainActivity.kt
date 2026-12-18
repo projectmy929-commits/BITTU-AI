@@ -546,8 +546,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 15000
-                    readTimeout = 20000
+                    connectTimeout = 20000
+                    // Render's free instance may need time to wake after inactivity.
+                    readTimeout = 90000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 }
