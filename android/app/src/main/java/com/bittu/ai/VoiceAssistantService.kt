@@ -250,8 +250,15 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 val answer = JSONObject(body).optString("answer", "")
                     .ifBlank { "Mujhe jawab nahi mila. Dobara poochhiye." }
                 handler.post { speak(answer) }
-            } catch (_: Exception) {
-                handler.post { speak(bittuCore.offlineFallback()) }
+            } catch (e: Exception) {
+                val reason = when (e) {
+                    is java.net.SocketTimeoutException -> "Server response timeout."
+                    is java.net.UnknownHostException -> "Server address nahi mila; internet/DNS check karein."
+                    is javax.net.ssl.SSLException -> "Secure connection failed."
+                    is java.io.IOException -> "Network connection failed."
+                    else -> e.message ?: e.javaClass.simpleName
+                }
+                handler.post { speak(bittuCore.offlineFallback(reason)) }
             } finally {
                 connection?.disconnect()
             }

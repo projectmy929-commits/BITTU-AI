@@ -113,6 +113,24 @@ class BittuV2Core(context: Context) {
             .replace(Regex("\\s+"), " ")
             .trim()
 
+        if (containsAny(q, listOf("time", "what time", "samay", "kitne baje", "समय", "कितने बजे", "अभी टाइम"))) {
+            val time = SimpleDateFormat("hh:mm a", Locale("en", "IN")).format(Date())
+            return "Abhi samay $time hai."
+        }
+        if (containsAny(q, listOf("what date", "today date", "date today", "aaj ki date", "aaj kya date", "tareekh", "तारीख", "आज कौन सी तारीख", "आज की तारीख"))) {
+            val date = SimpleDateFormat("dd MMMM yyyy", Locale("hi", "IN")).format(Date())
+            return "Aaj ki tareekh $date hai."
+        }
+        if (containsAny(q, listOf("hello", "hi bittu", "hey bittu", "namaste", "नमस्ते", "हेलो"))) {
+            return "Namaste! Main BITTU hoon. Aap mujhse basic sawaal, hisaab ya saved memory ke baare mein poochh sakte hain."
+        }
+        if (containsAny(q, listOf("how are you", "kaise ho", "कैसे हो", "कैसी हो"))) {
+            return "Main theek se kaam kar raha hoon. Bataiye, main aapki kya madad karoon?"
+        }
+        if (containsAny(q, listOf("your name", "tumhara naam", "aapka naam", "तुम्हारा नाम", "आपका नाम"))) {
+            return "Mera naam BITTU hai."
+        }
+
         val rememberPrefixes = listOf(
             "bittu yaad rakhna", "bittu yaad rakh lo",
             "please remember that", "remember this", "remember that",
@@ -154,6 +172,12 @@ class BittuV2Core(context: Context) {
         return null
     }
 
-    fun offlineFallback(): String =
-        "Abhi internet ya AI server available nahi hai. Main offline basic conversation, saved memory, date-time, simple calculator aur supported phone commands mein madad kar sakta hoon."
+    fun offlineFallback(error: String? = null): String {
+        val reason = error?.takeIf { it.isNotBlank() }?.take(180)
+        return if (reason == null) {
+            "Online AI se abhi connection nahi ho paya. Offline mode active hai: basic conversation, saved memory, date-time, simple calculator aur supported phone commands available hain."
+        } else {
+            "Online AI connection mein dikkat aayi: $reason. Offline mode active hai; basic conversation, saved memory, date-time, simple calculator aur supported phone commands use kar sakte hain."
+        }
+    }
 }
