@@ -485,6 +485,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
+        status.text = "Connecting to BITTU AI server…"
         askBittuAI(message)
     }
 
@@ -589,11 +590,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    val fallback = bittuCore.offlineFallback()
                     val detail = networkErrorMessage(e)
-                    appendChat("BITTU (offline fallback): $fallback\nConnection detail: $detail")
-                    status.text = "Online AI connection failed: $detail"
-                    speak(fallback)
+                    if (!hasValidatedInternet()) {
+                        // Only use the offline assistant when Android confirms
+                        // that there is no validated internet connection.
+                        val fallback = bittuCore.offlineFallback()
+                        appendChat("BITTU (offline): $fallback")
+                        status.text = "Offline mode active — internet connection unavailable."
+                        speak(fallback)
+                    } else {
+                        // A reachable internet connection with a failed API is
+                        // a server/provider problem, not an offline-mode signal.
+                        appendChat("BITTU: AI server se response nahi mila. $detail")
+                        status.text = "Internet connected; AI server/API error: $detail"
+                    }
                 }
             } finally {
                 connection?.disconnect()
