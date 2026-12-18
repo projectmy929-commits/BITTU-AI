@@ -26,7 +26,7 @@ from .config import DATABASE_PATH, MEMORY_LIMIT
 
 class Memory:
 
-    def __init__(self, limit=None):
+    def __init__(self, limit=None, db_path=None):
 
         # 4x memory capacity: minimum 40 messages
         self.limit = max(40, limit or MEMORY_LIMIT)
@@ -34,7 +34,13 @@ class Memory:
         # Resolve database path from project root
         project_root = Path(__file__).resolve().parent.parent
 
-        configured_path = Path(DATABASE_PATH)
+        # Allow callers and tests to inject an isolated SQLite file.
+        # Production keeps using the configured project database by default.
+        configured_path = (
+            Path(db_path).expanduser()
+            if db_path is not None
+            else Path(DATABASE_PATH).expanduser()
+        )
 
         if configured_path.is_absolute():
             self.db_path = configured_path

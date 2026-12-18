@@ -16,7 +16,7 @@ class OpenRouterProvider:
     def __init__(
         self,
         api_key: Optional[str] = None,
-        model: str = "openai/gpt-4.1-mini"
+        model: str = "openai/gpt-6-luna"
     ):
         self.api_key = (
             api_key or os.getenv("OPENROUTER_API_KEY")

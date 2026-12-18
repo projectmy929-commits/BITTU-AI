@@ -8,6 +8,7 @@ import unittest
 import tempfile
 import os
 import inspect
+from pathlib import Path
 
 from brain.memory import Memory
 
@@ -18,7 +19,7 @@ class TestBITTUMemory(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.memory_path = os.path.join(
             self.temp_dir.name,
-            "test_memory.json"
+            "test_memory.db"
         )
 
         self.memory = self._create_memory()
@@ -52,6 +53,10 @@ class TestBITTUMemory(unittest.TestCase):
 
     def test_memory_creation(self):
         self.assertIsNotNone(self.memory)
+
+    def test_memory_uses_injected_database_path(self):
+        self.assertEqual(self.memory.db_path, Path(self.memory_path))
+        self.assertTrue(Path(self.memory_path).is_file())
 
     def test_memory_has_expected_methods(self):
         expected = [

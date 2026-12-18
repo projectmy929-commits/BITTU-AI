@@ -14,7 +14,7 @@ class OpenAIProvider:
     def __init__(
         self,
         api_key: Optional[str] = None,
-        model: str = "gpt-4.1-mini"
+        model: str = "gpt-6-luna"
     ):
         self.api_key = api_key or os.getenv("OPENAI_API_KEY")
         self.model = model
