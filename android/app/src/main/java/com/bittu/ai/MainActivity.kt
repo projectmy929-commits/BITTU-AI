@@ -515,7 +515,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    val fallback = bittuCore.offlineFallback()
+                    val fallback = bittuCore.offlineFallback(networkErrorMessage(e))
                     appendChat("BITTU: $fallback")
                     status.text = "Online AI: " + networkErrorMessage(e)
                     speak(fallback)
