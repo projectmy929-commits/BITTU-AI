@@ -71,6 +71,35 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
+      - name: Prepare stable APK signing key
+        shell: bash
+        env:
+          BITTU_KEYSTORE_BASE64: ${{ secrets.BITTU_KEYSTORE_BASE64 }}
+          BITTU_KEYSTORE_PASSWORD: ${{ secrets.BITTU_KEYSTORE_PASSWORD }}
+          BITTU_KEY_ALIAS: ${{ secrets.BITTU_KEY_ALIAS }}
+          BITTU_KEY_PASSWORD: ${{ secrets.BITTU_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" != "pull_request" ]]; then
+            for name in BITTU_KEYSTORE_BASE64 BITTU_KEYSTORE_PASSWORD BITTU_KEY_ALIAS BITTU_KEY_PASSWORD; do
+              if [[ -z "${!name:-}" ]]; then
+                echo "::error::Missing GitHub Actions secret: ${name}"
+                exit 1
+              fi
+            done
+          fi
+          if [[ -n "${BITTU_KEYSTORE_BASE64:-}" ]]; then
+            mkdir -p android/app
+            printf '%s' "$BITTU_KEYSTORE_BASE64" | base64 --decode > android/app/bittu-stable-signing.jks
+            echo "BITTU_KEYSTORE_PATH=$GITHUB_WORKSPACE/android/app/bittu-stable-signing.jks" >> "$GITHUB_ENV"
+            echo "BITTU_KEYSTORE_PASSWORD=$BITTU_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "BITTU_KEY_ALIAS=$BITTU_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "BITTU_KEY_PASSWORD=$BITTU_KEY_PASSWORD" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No stable signing key on this pull-request build; its APK is for build validation only."
+          fi
+          echo "BITTU_VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
       - name: Build debug APK
         run: gradle -p android assembleDebug --no-daemon --stacktrace
 
