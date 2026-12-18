@@ -117,7 +117,7 @@ class BittuV2Core(context: Context) {
             val time = SimpleDateFormat("hh:mm a", Locale("en", "IN")).format(Date())
             return "Abhi samay $time hai."
         }
-        if (containsAny(q, listOf("date", "today date", "aaj ki date", "aaj kya date", "तारीख", "आज कौन सी तारीख", "आज की तारीख"))) {
+        if (containsAny(q, listOf("what date", "today date", "date today", "aaj ki date", "aaj kya date", "tareekh", "तारीख", "आज कौन सी तारीख", "आज की तारीख"))) {
             val date = SimpleDateFormat("dd MMMM yyyy", Locale("hi", "IN")).format(Date())
             return "Aaj ki tareekh $date hai."
         }
