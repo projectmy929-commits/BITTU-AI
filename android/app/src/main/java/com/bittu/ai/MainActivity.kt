@@ -478,10 +478,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         if (!hasInternetNetwork()) {
-            val fallback = bittuCore.offlineFallback()
-            appendChat("BITTU (offline): $fallback")
-            status.text = "Offline mode active — internet connection unavailable."
-            speak(fallback)
+            val notice = "AI chat ke liye internet zaroori hai. Internet band hone par sirf supported phone commands aur calculator chalenge."
+            appendChat("BITTU: $notice")
+            status.text = "Offline — phone commands only."
+            speak(notice)
             return
         }
 
@@ -606,15 +606,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 runOnUiThread {
                     val detail = networkErrorMessage(e)
                     if (!hasInternetNetwork()) {
-                        // Only use the offline assistant when Android confirms
-                        // that there is no validated internet connection.
-                        val fallback = bittuCore.offlineFallback()
-                        appendChat("BITTU (offline): $fallback")
-                        status.text = "Offline mode active — internet connection unavailable."
-                        speak(fallback)
+                        val notice = "Internet connection chala gaya. AI chat ke liye Wi-Fi ya mobile data dobara ON karein. Phone commands available hain."
+                        appendChat("BITTU: $notice")
+                        status.text = "Offline — phone commands only."
+                        speak(notice)
                     } else {
-                        // A reachable internet connection with a failed API is
-                        // a server/provider problem, not an offline-mode signal.
+                        // Internet is present: report the real API/server error.
+                        // Never substitute a local conversational AI response.
                         appendChat("BITTU: AI server se response nahi mila. $detail")
                         status.text = "Internet connected; AI server/API error: $detail"
                     }
