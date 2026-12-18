@@ -6,6 +6,7 @@ import org.json.JSONArray
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 /**
  * Free on-device assistant core.
@@ -19,7 +20,14 @@ class BittuV2Core(context: Context) {
         get() = prefs.getString("active_profile", "owner") ?: "owner"
 
     val sessionId: String
-        get() = "bittu-v2-$profileId"
+        get() {
+            val key = "session_id_$profileId"
+            val existing = prefs.getString(key, null)
+            if (!existing.isNullOrBlank()) return existing
+            val created = "bittu-v2-$profileId-" + UUID.randomUUID().toString()
+            prefs.edit().putString(key, created).apply()
+            return created
+        }
 
     fun showProfilePicker(context: Context, onChanged: (String) -> Unit) {
         val labels = arrayOf("Owner profile", "Second user profile")

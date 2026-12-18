@@ -34,6 +34,7 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=10000)
     session_id: Optional[str] = Field(default="default", max_length=100)
     provider: Optional[str] = Field(default=None, max_length=50)
+    memory_context: Optional[str] = Field(default="", max_length=4000)
 
 
 class ChatResponse(BaseModel):
@@ -99,8 +100,9 @@ async def chat(
     http_request: Request,
     x_api_key: Optional[str] = Header(default=None),
 ):
-    verify_api_key(x_api_key)
-
+    # /chat is the public mobile-app endpoint. Never require a static secret
+    # embedded in an APK because secrets inside Android packages are extractable.
+    # Protect this endpoint with request validation and per-client rate limiting.
     client_id = get_client_id(http_request)
 
     if security.is_rate_limited(client_id):
@@ -129,9 +131,16 @@ async def chat(
         if session_manager.get_session(session_id) is None:
             session_manager.create_session(session_id=session_id)
 
+        # Read earlier turns before adding the current message.
+        conversation_history = session_manager.get_history(
+            session_id,
+            limit=12,
+        )
         answer = ai_brain.ask(
             message,
             provider=request.provider,
+            memory_context=request.memory_context or "",
+            conversation_history=conversation_history,
         )
 
         if not isinstance(answer, str) or not answer.strip():

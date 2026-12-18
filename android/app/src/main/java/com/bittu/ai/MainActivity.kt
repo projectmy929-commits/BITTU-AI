@@ -7,6 +7,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -42,6 +46,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingWakeWordStart = false
     private var pendingGhostStart = false
     private val networkExecutor = Executors.newSingleThreadExecutor()
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     companion object {
         private const val MIC_REQUEST = 101
@@ -100,6 +105,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onDiagnostics = { showDiagnostics() }
         )
         setContentView(dashboard.create())
+        registerNetworkMonitor()
         handleContactPickerIntent(intent)
 
         if (intent.getBooleanExtra(EXTRA_START_LISTENING, false)) {
@@ -471,7 +477,67 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
+        if (!hasValidatedInternet()) {
+            val fallback = bittuCore.offlineFallback()
+            appendChat("BITTU (offline): $fallback")
+            status.text = "Offline mode active — internet connection unavailable."
+            speak(fallback)
+            return
+        }
+
         askBittuAI(message)
+    }
+
+    private fun hasValidatedInternet(): Boolean {
+        val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    private fun registerNetworkMonitor() {
+        val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                updateNetworkStatus()
+            }
+
+            override fun onLost(network: Network) {
+                runOnUiThread {
+                    status.text = "Offline mode active — internet connection unavailable."
+                }
+            }
+
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                updateNetworkStatus()
+            }
+        }
+        networkCallback = callback
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                manager.registerDefaultNetworkCallback(callback)
+            } else {
+                val request = NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build()
+                manager.registerNetworkCallback(request, callback)
+            }
+            updateNetworkStatus()
+        } catch (_: Exception) {
+            status.text = "Network monitor unavailable; connection will be checked when sending."
+        }
+    }
+
+    private fun updateNetworkStatus() {
+        val connected = hasValidatedInternet()
+        runOnUiThread {
+            status.text = if (connected) {
+                "Internet available — online AI will connect when you send a message."
+            } else {
+                "Offline mode active — internet connection unavailable."
+            }
+        }
     }
 
     private fun askBittuAI(message: String) {
@@ -480,8 +546,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 15000
-                    readTimeout = 20000
+                    connectTimeout = 20000
+                    // Render's free instance may need time to wake after inactivity.
+                    readTimeout = 90000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 }
@@ -505,19 +572,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     throw IllegalStateException("Server error $code: ${body.take(300)}")
                 }
 
-                val answer = JSONObject(body).optString("answer", "")
+                val response = JSONObject(body)
+                val answer = response.optString("answer", "")
                     .ifBlank { "Mujhe jawab nahi mila. Dobara poochhiye." }
+                val success = response.optBoolean("success", true)
+                val provider = response.optString("provider", "").ifBlank { "unknown" }
 
                 runOnUiThread {
                     appendChat("BITTU: $answer")
-                    status.text = "BITTU ready hai."
+                    status.text = if (success) {
+                        "BITTU online ($provider) ready hai."
+                    } else {
+                        "Online AI provider unavailable — server fallback response shown."
+                    }
                     speak(answer)
                 }
             } catch (e: Exception) {
                 runOnUiThread {
                     val fallback = bittuCore.offlineFallback()
-                    appendChat("BITTU: $fallback")
-                    status.text = "Online AI: " + networkErrorMessage(e)
+                    val detail = networkErrorMessage(e)
+                    appendChat("BITTU (offline fallback): $fallback\nConnection detail: $detail")
+                    status.text = "Online AI connection failed: $detail"
                     speak(fallback)
                 }
             } finally {
@@ -641,6 +716,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        try {
+            networkCallback?.let {
+                val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+                manager.unregisterNetworkCallback(it)
+            }
+        } catch (_: Exception) {
+            // Android may already have unregistered the callback.
+        }
+        networkCallback = null
         speechRecognizer?.destroy()
         networkExecutor.shutdownNow()
         tts.stop()
