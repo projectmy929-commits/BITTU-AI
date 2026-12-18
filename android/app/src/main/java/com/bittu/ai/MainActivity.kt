@@ -477,7 +477,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        if (!hasValidatedInternet()) {
+        if (!hasInternetNetwork()) {
             val fallback = bittuCore.offlineFallback()
             appendChat("BITTU (offline): $fallback")
             status.text = "Offline mode active — internet connection unavailable."
@@ -489,12 +489,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         askBittuAI(message)
     }
 
-    private fun hasValidatedInternet(): Boolean {
+    /**
+     * Check for an internet-capable route without requiring Android's
+     * NET_CAPABILITY_VALIDATED flag. Validation can lag during Wi-Fi/mobile
+     * transitions; the actual API request verifies server reachability.
+     */
+    private fun hasInternetNetwork(): Boolean {
         val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-        val network = manager.activeNetwork ?: return false
-        val capabilities = manager.getNetworkCapabilities(network) ?: return false
-        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        val active = manager.activeNetwork
+        if (active != null) {
+            val capabilities = manager.getNetworkCapabilities(active)
+            if (capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true) {
+                return true
+            }
+        }
+        return manager.allNetworks.any { network ->
+            manager.getNetworkCapabilities(network)
+                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        }
     }
 
     private fun registerNetworkMonitor() {
@@ -505,9 +517,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
 
             override fun onLost(network: Network) {
-                runOnUiThread {
-                    status.text = "Offline mode active — internet connection unavailable."
-                }
+                // A different transport may already have become the default.
+                updateNetworkStatus()
             }
 
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
@@ -531,12 +542,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun updateNetworkStatus() {
-        val connected = hasValidatedInternet()
+        val connected = hasInternetNetwork()
         runOnUiThread {
             status.text = if (connected) {
-                "Internet available — online AI will connect when you send a message."
+                "Internet network available — BITTU AI server will be checked when you send a message."
             } else {
-                "Offline mode active — internet connection unavailable."
+                "Offline mode active — no internet network detected."
             }
         }
     }
@@ -547,11 +558,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 20000
+                    connectTimeout = 30000
                     // Render's free instance may need time to wake after inactivity.
                     readTimeout = 90000
                     doOutput = true
+                    useCaches = false
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Connection", "close")
                 }
 
                 val payload = JSONObject().apply {
@@ -591,7 +605,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (e: Exception) {
                 runOnUiThread {
                     val detail = networkErrorMessage(e)
-                    if (!hasValidatedInternet()) {
+                    if (!hasInternetNetwork()) {
                         // Only use the offline assistant when Android confirms
                         // that there is no validated internet connection.
                         val fallback = bittuCore.offlineFallback()
