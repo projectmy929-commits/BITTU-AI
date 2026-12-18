@@ -3,6 +3,20 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val bittuVersionCode = maxOf(
+    2,
+    System.getenv("BITTU_VERSION_CODE")?.toIntOrNull() ?: 2
+)
+
+val stableKeystorePath = System.getenv("BITTU_KEYSTORE_PATH")
+val stableKeystorePassword = System.getenv("BITTU_KEYSTORE_PASSWORD")
+val stableKeyAlias = System.getenv("BITTU_KEY_ALIAS")
+val stableKeyPassword = System.getenv("BITTU_KEY_PASSWORD")
+val hasStableSigning = !stableKeystorePath.isNullOrBlank() &&
+    !stableKeystorePassword.isNullOrBlank() &&
+    !stableKeyAlias.isNullOrBlank() &&
+    !stableKeyPassword.isNullOrBlank()
+
 android {
     namespace = "com.bittu.ai"
     compileSdk = 35
@@ -11,8 +25,31 @@ android {
         applicationId = "com.bittu.ai"
         minSdk = 23
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = bittuVersionCode
+        versionName = "1.0.$bittuVersionCode"
+    }
+
+    signingConfigs {
+        create("bittuStable") {
+            if (hasStableSigning) {
+                storeFile = file(stableKeystorePath!!)
+                storePassword = stableKeystorePassword
+                keyAlias = stableKeyAlias
+                keyPassword = stableKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            // Use the same private keystore for every distributable APK.
+            // Pull-request builds can still compile with Android's temporary debug key.
+            signingConfig = if (hasStableSigning) {
+                signingConfigs.getByName("bittuStable")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+        }
     }
 
     compileOptions {
