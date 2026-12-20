@@ -32,7 +32,8 @@ session_manager = SessionManager()
 
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=10000)
-    session_id: Optional[str] = Field(default="default", max_length=100)
+    # Required: the app must send its profile-scoped random UUID session ID.
+    session_id: str = Field(..., min_length=40, max_length=100)
     provider: Optional[str] = Field(default=None, max_length=50)
     memory_context: Optional[str] = Field(default="", max_length=4000)
 
@@ -112,7 +113,7 @@ async def chat(
         )
 
     message = request.message.strip()
-    session_id = (request.session_id or "default").strip()
+    session_id = request.session_id.strip()
 
     if not security.validate_input(message):
         raise HTTPException(

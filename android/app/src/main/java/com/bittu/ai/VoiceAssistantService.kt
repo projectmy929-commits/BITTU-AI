@@ -34,7 +34,6 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         private const val CHANNEL_ID = "bittu_voice_session"
         private const val NOTIFICATION_ID = 4102
         private const val API_URL = "https://bittu-ai.onrender.com/chat"
-        private const val SESSION_ID = "bittu-android-session"
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -233,7 +232,9 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 60000
-                    readTimeout = 90000
+                    // Match chat screen timeout so voice requests can recover from
+                    // temporary Gemini 503 responses and provider fallback.
+                    readTimeout = 180000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 }

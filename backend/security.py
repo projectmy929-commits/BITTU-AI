@@ -81,15 +81,15 @@ class SecurityManager:
         if not isinstance(session_id, str):
             return False
 
-        # Session IDs act as bearer tokens for the unauthenticated mobile
-        # endpoint. Require a high-entropy UUID-bearing identifier; values
-        # such as "default" or "owner" must never open shared sessions.
-        if not 32 <= len(session_id) <= 100:
-            return False
-
-        return bool(
-            re.fullmatch(r"[A-Za-z0-9_-]+", session_id)
-        )
+        # Session IDs act as bearer tokens for the public mobile endpoint.
+        # Accept only the app's profile-scoped UUID format; length alone is
+        # not evidence of entropy (e.g. a repeated "a" string is predictable).
+        return bool(re.fullmatch(
+            r"bittu-v2-[A-Za-z0-9_-]{1,32}-"
+            r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
+            r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+            session_id,
+        ))
 
     def is_rate_limited(self, client_id: str) -> bool:
         """Check whether a client exceeded its request limit."""
