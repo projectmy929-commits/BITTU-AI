@@ -81,7 +81,10 @@ class SecurityManager:
         if not isinstance(session_id, str):
             return False
 
-        if not 1 <= len(session_id) <= 100:
+        # Session IDs act as bearer tokens for the unauthenticated mobile
+        # endpoint. Require a high-entropy UUID-bearing identifier; values
+        # such as "default" or "owner" must never open shared sessions.
+        if not 32 <= len(session_id) <= 100:
             return False
 
         return bool(
