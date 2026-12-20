@@ -34,7 +34,6 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         private const val CHANNEL_ID = "bittu_voice_session"
         private const val NOTIFICATION_ID = 4102
         private const val API_URL = "https://bittu-ai.onrender.com/chat"
-        private const val SESSION_ID = "bittu-android-session"
     }
 
     private val handler = Handler(Looper.getMainLooper())
