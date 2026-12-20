@@ -71,11 +71,13 @@ class AIBrain:
         web_context: str = "",
         memory_context: str = "",
         conversation_history: Optional[list] = None,
+        include_global_memory: bool = True,
     ) -> str:
-        # History is read before the current message is saved.
-        history = self.memory.get_history(limit=10)
-        facts = self.memory.get_facts()
-        summary = self.memory.get_summary()
+        # Server API requests must use their own session history, not the
+        # process-wide SQLite memory shared by every caller.
+        history = self.memory.get_history(limit=10) if include_global_memory else []
+        facts = self.memory.get_facts() if include_global_memory else []
+        summary = self.memory.get_summary() if include_global_memory else None
 
         context = []
 
@@ -152,6 +154,7 @@ class AIBrain:
         provider: Optional[str] = None,
         memory_context: str = "",
         conversation_history: Optional[list] = None,
+        persist_memory: bool = True,
     ) -> str:
 
         if not isinstance(message, str) or not message.strip():
@@ -164,6 +167,7 @@ class AIBrain:
             message,
             memory_context=memory_context,
             conversation_history=conversation_history,
+            include_global_memory=persist_memory,
         )
 
         # Offline-only mode.
@@ -175,8 +179,10 @@ class AIBrain:
                     "यह सवाल अभी मेरे offline knowledge में उपलब्ध नहीं है।"
                 )
 
-            self.memory.save("user", message)
-            self.memory.save("assistant", answer)
+            if persist_memory:
+                self.memory.save("user", message)
+            if persist_memory:
+                self.memory.save("assistant", answer)
 
             self.last_result = {
                 "success": True,
@@ -192,8 +198,10 @@ class AIBrain:
             offline_answer = self.offline.respond(message)
 
             if offline_answer is not None:
-                self.memory.save("user", message)
-                self.memory.save("assistant", offline_answer)
+                if persist_memory:
+                    self.memory.save("user", message)
+                if persist_memory:
+                    self.memory.save("assistant", offline_answer)
 
                 self.last_result = {
                     "success": True,
@@ -222,8 +230,10 @@ class AIBrain:
                         "Abhi live internet search se verified results nahi mil paye. "
                         "Internet connection ya search service baad mein dobara try karein."
                     )
-                self.memory.save("user", message)
-                self.memory.save("assistant", answer)
+                if persist_memory:
+                    self.memory.save("user", message)
+                if persist_memory:
+                    self.memory.save("assistant", answer)
                 self.last_result = {
                     "success": False,
                     "mode": "web_search",
@@ -239,6 +249,7 @@ class AIBrain:
                 web_context=web_context,
                 memory_context=memory_context,
                 conversation_history=conversation_history,
+                include_global_memory=persist_memory,
             )
 
         # Online AI or hybrid fallback.
@@ -251,8 +262,10 @@ class AIBrain:
             answer = result.get("answer", "").strip()
 
             if answer:
-                self.memory.save("user", message)
-                self.memory.save("assistant", answer)
+                if persist_memory:
+                    self.memory.save("user", message)
+                if persist_memory:
+                    self.memory.save("assistant", answer)
 
                 self.last_result = {
                     "success": True,
@@ -285,8 +298,10 @@ class AIBrain:
                 "API key और internet connection जाँचें।"
             )
 
-        self.memory.save("user", message)
-        self.memory.save("assistant", answer)
+        if persist_memory:
+            self.memory.save("user", message)
+        if persist_memory:
+            self.memory.save("assistant", answer)
 
         self.last_result = {
             "success": False,

@@ -141,6 +141,7 @@ async def chat(
             provider=request.provider,
             memory_context=request.memory_context or "",
             conversation_history=conversation_history,
+            persist_memory=False,
         )
 
         if not isinstance(answer, str) or not answer.strip():
