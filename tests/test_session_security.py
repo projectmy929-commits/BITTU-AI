@@ -22,6 +22,18 @@ class TestSessionIdentifierValidation(unittest.TestCase):
     def test_rejects_short_predictable_session_id(self):
         self.assertFalse(self.security.validate_session_id("owner-session"))
 
+    def test_rejects_long_but_predictable_non_uuid_session_id(self):
+        self.assertFalse(
+            self.security.validate_session_id("a" * 64)
+        )
+
+    def test_rejects_uuid_without_app_profile_prefix(self):
+        self.assertFalse(
+            self.security.validate_session_id(
+                "123e4567-e89b-12d3-a456-426614174000"
+            )
+        )
+
     def test_rejects_invalid_characters(self):
         self.assertFalse(
             self.security.validate_session_id(
