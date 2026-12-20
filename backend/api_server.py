@@ -113,7 +113,7 @@ async def chat(
         )
 
     message = request.message.strip()
-    session_id = (request.session_id or "default").strip()
+    session_id = request.session_id.strip()
 
     if not security.validate_input(message):
         raise HTTPException(
