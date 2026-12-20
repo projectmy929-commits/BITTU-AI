@@ -232,7 +232,9 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 60000
-                    readTimeout = 90000
+                    // Match chat screen timeout so voice requests can recover from
+                    // temporary Gemini 503 responses and provider fallback.
+                    readTimeout = 180000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 }
