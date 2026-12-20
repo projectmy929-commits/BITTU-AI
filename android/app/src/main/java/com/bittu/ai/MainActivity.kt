@@ -559,8 +559,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 30000
-                    // Render's free instance may need time to wake after inactivity.
-                    readTimeout = 90000
+                    // Gemini may recover from a transient 503 but take over a minute to answer.
+                    // Keep the client connected long enough to receive the retried response.
+                    readTimeout = 180000
                     doOutput = true
                     useCaches = false
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
