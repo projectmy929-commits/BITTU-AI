@@ -7,6 +7,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.Uri
@@ -32,6 +35,8 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     companion object {
         const val ACTION_START = "com.bittu.ai.VOICE_START"
         const val ACTION_STOP = "com.bittu.ai.VOICE_STOP"
+        const val ACTION_STOP_SPEECH = "com.bittu.ai.VOICE_STOP_SPEECH"
+        const val ACTION_TOGGLE_MUTE = "com.bittu.ai.VOICE_TOGGLE_MUTE"
         const val EXTRA_RETURN_TO_WAKE_WORD = "com.bittu.ai.EXTRA_RETURN_TO_WAKE_WORD"
         private const val CHANNEL_ID = "bittu_voice_session"
         private const val NOTIFICATION_ID = 4102
@@ -45,6 +50,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     private var ready = false
     private var stopping = false
     private var singleCommandMode = false
+    private var speechMuted = false
     private var recognitionGeneration = 0
     private lateinit var router: PhoneCommandRouter
     private lateinit var bittuCore: BittuV2Core
@@ -88,6 +94,16 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
         createNotificationChannel()
         startAsForeground()
+        val controls = IntentFilter().apply {
+            addAction(ACTION_STOP_SPEECH)
+            addAction(ACTION_TOGGLE_MUTE)
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(voiceControlReceiver, controls, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(voiceControlReceiver, controls)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -106,7 +122,43 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         return START_NOT_STICKY
     }
 
+    private val voiceControlReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                ACTION_STOP_SPEECH -> {
+                    tts?.stop()
+                    broadcastTalking(false)
+                }
+                ACTION_TOGGLE_MUTE -> {
+                    speechMuted = !speechMuted
+                    if (speechMuted) {
+                        tts?.stop()
+                        broadcastTalking(false)
+                    }
+                    updateVoiceNotification()
+                }
+            }
+        }
+    }
+
+    private fun updateVoiceNotification() {
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        val text = if (speechMuted) {
+            "Voice output muted. Microphone session is still active."
+        } else {
+            "Microphone active. Tap Stop to end listening."
+        }
+        manager.notify(NOTIFICATION_ID, buildVoiceNotification(text))
+    }
+
     private fun startAsForeground() {
+        startForeground(NOTIFICATION_ID, buildVoiceNotification(
+            if (speechMuted) "Voice output muted. Microphone session is still active."
+            else "Microphone active. Tap Stop to end listening."
+        ))
+    }
+
+    private fun buildVoiceNotification(message: String): Notification {
         val stopIntent = Intent(this, VoiceAssistantService::class.java).setAction(ACTION_STOP)
         val stopPending = PendingIntent.getService(
             this, 4103, stopIntent,
@@ -118,10 +170,10 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
-        val notification: Notification = builder
+        val notification = builder
             .setSmallIcon(R.drawable.ic_bittu_logo)
             .setContentTitle("BITTU voice session active")
-            .setContentText("Microphone active. Tap Stop to end listening.")
+            .setContentText(message)
             .setOngoing(true)
             .addAction(Notification.Action.Builder(
                 android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_pause),
@@ -129,12 +181,12 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 stopPending
             ).build())
             .build()
-
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        return notification
     }
 
     private fun createNotificationChannel() {
@@ -450,7 +502,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
 
     private fun speak(text: String) {
         val engine = tts
-        if (engine == null || !ready || stopping || text.isBlank()) return
+        if (engine == null || !ready || stopping || speechMuted || text.isBlank()) return
         val language = if (text.any { it in '\u0900'..'\u097F' }) {
             Locale("hi", "IN")
         } else {
@@ -540,6 +592,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         stopping = true
+        try { unregisterReceiver(voiceControlReceiver) } catch (_: Exception) {}
         handler.removeCallbacksAndMessages(null)
         recognizer?.destroy()
         tts?.stop()
