@@ -51,7 +51,7 @@ class ChatRequest(BaseModel):
     session_id: str = Field(..., min_length=40, max_length=100)
     request_id: Optional[str] = Field(default=None, min_length=36, max_length=36)
     provider: Optional[str] = Field(default=None, max_length=50)
-    memory_context: Optional[str] = Field(default="", max_length=9600)
+    memory_context: Optional[str] = Field(default="", max_length=19200)
 
 
 class ChatResponse(BaseModel):
@@ -64,7 +64,7 @@ class ChatResponse(BaseModel):
 
 class MemoryUpdateRequest(BaseModel):
     session_id: str = Field(..., min_length=40, max_length=100)
-    content: str = Field(default="", max_length=9600)
+    content: str = Field(default="", max_length=19200)
 
 
 def _bearer_token(authorization: Optional[str]) -> str:
@@ -138,7 +138,7 @@ def _merge_memory(existing: str, incoming: str) -> str:
             if item and key not in seen:
                 seen.add(key)
                 lines.append(item)
-    return "\n".join(lines)[-9600:]
+    return "\n".join(lines)[-19200:]
 
 
 @app.get("/")
