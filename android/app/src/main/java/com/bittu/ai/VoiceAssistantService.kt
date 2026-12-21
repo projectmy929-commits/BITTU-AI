@@ -390,7 +390,13 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             }
             if (connection.responseCode in 200..299) {
                 val body = connection.inputStream.bufferedReader().use { it.readText() }
-                bittuCore.restoreMemoryContext(JSONObject(body).optString("content", ""))
+                val cloudContent = JSONObject(body).optString("content", "")
+                bittuCore.restoreMemoryContext(cloudContent)
+                val mergedContent = bittuCore.memoryContext()
+                if (mergedContent.isNotBlank() && mergedContent != cloudContent) {
+                    connection.disconnect()
+                    syncCloudMemorySnapshot()
+                }
             }
         } finally {
             connection?.disconnect()
