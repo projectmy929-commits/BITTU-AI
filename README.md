@@ -84,7 +84,7 @@ Example body:
 ```json
 {
   "model": "bittu-auto",
-  "session_id": "<stable-random-session-id-at-least-40-characters>",
+  "session_id": "bittu-v2-api-123e4567-e89b-12d3-a456-426614174000",
   "messages": [
     { "role": "user", "content": "Namaste BITTU" }
   ],
@@ -92,7 +92,7 @@ Example body:
 }
 ```
 
-Keep the same `session_id` for a conversation to restore its Supabase chat history. If omitted, the API creates an isolated session for that request. Streaming is not implemented. API access requires an authenticated Supabase user; the app must not contain a shared server secret.
+Keep the same `session_id` for a conversation to restore its Supabase chat history. Session IDs must follow `bittu-v2-{client-label}-{UUID}`; the label can contain 1-32 letters, numbers, underscores or hyphens. If omitted, the API creates a secure API-scoped UUID session. Streaming is not implemented. API access requires an authenticated Supabase user; the app must not contain a shared server secret.
 
 ## Search setup
 
