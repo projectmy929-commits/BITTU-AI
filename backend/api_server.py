@@ -433,7 +433,7 @@ def personal_api_chat_completions(
 
     # A stable session_id supplied by the client preserves cloud chat history.
     # Generate a valid isolated session when a client does not provide one.
-    session_id = request.session_id or (uuid.uuid4().hex + uuid.uuid4().hex)
+    session_id = request.session_id or f"bittu-v2-api-{uuid.uuid4()}"
     chat_request = ChatRequest(
         message=user_message.content,
         session_id=session_id,
