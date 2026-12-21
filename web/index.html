@@ -29,6 +29,11 @@
         <button class="text-button" type="button" id="forgot">Forgot password?</button>
       </form>
       <p id="authMessage" class="message" role="status" aria-live="polite"></p>
+      <form id="resetPanel" hidden>
+        <label for="newPassword">New password</label>
+        <input id="newPassword" type="password" minlength="6" maxlength="128" autocomplete="new-password" required>
+        <button class="primary" type="submit">Update password</button>
+      </form>
     </section>
     <section id="chatPanel" class="chat-card" hidden>
       <div class="chat-heading">
