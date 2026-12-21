@@ -6,7 +6,7 @@ BITTU AI is the existing Kotlin Android assistant with a Python FastAPI backend.
 
 - **Android:** Kotlin, Android SDK 35, min SDK 23, Gradle 8.11.1, Java/Kotlin 17.
 - **Backend:** FastAPI on Render at `https://bittu-ai.onrender.com`.
-- **AI:** Google Gemini through the server-side `GEMINI_API_KEY` and `GEMINI_MODEL` environment variables. The backend router also supports optional providers when their server keys are configured.
+- **AI:** OpenRouter is the default primary provider using `openrouter/free`; the backend router supports ordered fallback to Groq, DeepSeek, Gemini, OpenAI, Claude and Grok when their server keys are configured.
 - **Authentication:** Supabase Auth email/password. The Android client stores access/refresh tokens encrypted with AES-GCM using Android Keystore.
 - **Cloud data:** Supabase PostgreSQL. `bittu_messages`, `bittu_session_memories`, and `bittu_chat_requests` use user-scoped Row Level Security; the app's authenticated JWT is required.
 - **Local storage:** app-private preferences, separate by account and selected local profile.
@@ -34,8 +34,12 @@ The migration adds authenticated ownership (`user_id` referencing `auth.users`),
 
 | Variable | Purpose |
 |---|---|
-| `GEMINI_API_KEY` | Gemini credential; server-side only |
-| `GEMINI_MODEL` | Gemini model selection |
+| `OPENROUTER_API_KEY` | Recommended primary AI provider credential; server-side only |
+| `OPENROUTER_MODEL` | OpenRouter model; defaults to `openrouter/free` |
+| `BITTU_DEFAULT_PROVIDER` | Primary provider; defaults to `openrouter` |
+| `BITTU_PROVIDER_ORDER` | Comma-separated fallback order; defaults to `openrouter,groq,deepseek,gemini,openai,claude,grok` |
+| `GEMINI_API_KEY` | Optional Gemini fallback credential; server-side only |
+| `GEMINI_MODEL` | Optional Gemini model selection |
 | `BITTU_SUPABASE_URL` | Dedicated BITTU Supabase project URL |
 | `BITTU_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key for PostgREST |
 
@@ -53,7 +57,7 @@ Optional AI provider keys are consumed only by the backend. `TAVILY_API_KEY` is 
 - Render service: `https://bittu-ai.onrender.com`.
 - Health endpoint: `GET /health` (public).
 - Authenticated diagnostics: `GET /status` and `GET /providers` require a Supabase bearer access token.
-- Only Gemini was verified as configured in the last deployment audit. Other providers and Tavily search require their own server-side credentials.
+- Provider availability depends on server-side credentials. Configure `OPENROUTER_API_KEY` on Render to activate the recommended primary provider. Keep `GEMINI_API_KEY` optional for fallback. Configure `TAVILY_API_KEY` separately for live web search.
 
 ## Voice and device limitations
 
