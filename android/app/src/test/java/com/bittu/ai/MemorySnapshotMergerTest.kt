@@ -33,15 +33,15 @@ class MemorySnapshotMergerTest {
     }
 
     @Test
-    fun keepsMostRecentFortyNotes() {
-        val local = (1..35).map { "Local $it" }
-        val cloud = (36..45).joinToString("\n") { "Cloud $it" }
+    fun keepsMostRecentEightyNotes() {
+        val local = (1..75).map { "Local $it" }
+        val cloud = (76..85).joinToString("\n") { "Cloud $it" }
 
         val result = MemorySnapshotMerger.merge(local, cloud)
 
-        assertEquals(40, result.size)
+        assertEquals(80, result.size)
         assertEquals("Local 6", result.first())
-        assertEquals("Cloud 45", result.last())
+        assertEquals("Cloud 85", result.last())
     }
 
     @Test
