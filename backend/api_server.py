@@ -42,8 +42,8 @@ if _allowed_origins:
     )
 
 security = SecurityManager()
-# Keep the legacy Gemini default until Render is explicitly configured for OpenRouter.
-ai_brain = AIBrain(default_provider=os.getenv("AI_DEFAULT_PROVIDER", "gemini").strip().lower())
+# BITTU uses one online AI brain: OpenRouter-hosted Tencent Hy4 Flash.
+ai_brain = AIBrain(default_provider="openrouter", ai_mode="online")
 cloud_memory = CloudMemoryStore()
 
 
