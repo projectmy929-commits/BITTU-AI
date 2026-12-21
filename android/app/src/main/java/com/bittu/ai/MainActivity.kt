@@ -237,7 +237,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun syncCloudMemorySnapshot() {
-        if (authRepository.currentUserId().isNullOrBlank()) return
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) return
         val sessionId = bittuCore.sessionId
         val content = bittuCore.memoryContext()
         networkExecutor.execute {
@@ -270,7 +270,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun clearCloudMemorySnapshot() {
-        if (authRepository.currentUserId().isNullOrBlank()) return
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) return
         val sessionId = bittuCore.sessionId
         networkExecutor.execute {
             var connection: HttpURLConnection? = null
@@ -754,7 +754,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        if (authRepository.currentUserId().isNullOrBlank()) {
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
             val notice = "AI chat aur cloud memory ke liye pehle BITTU mein Sign In karein."
             appendChat("BITTU: $notice")
             status.text = "Sign in required."
