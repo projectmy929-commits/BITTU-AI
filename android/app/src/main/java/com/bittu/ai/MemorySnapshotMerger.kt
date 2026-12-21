@@ -11,7 +11,7 @@ internal object MemorySnapshotMerger {
     fun merge(
         localNotes: List<String>,
         cloudContent: String,
-        maxItems: Int = 40,
+        maxItems: Int = 80,
         maxCharsPerItem: Int = 240
     ): List<String> {
         val itemLimit = maxCharsPerItem.coerceAtLeast(1)
