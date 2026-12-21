@@ -7,7 +7,7 @@ Searches the web using configurable search providers.
 import logging
 import os
 from typing import Dict, Any, Optional
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlsplit
 
 import requests
 
@@ -131,6 +131,27 @@ class WebSearch:
             )
 
         return "\n\n".join(output)
+
+    def format_sources(self, search_data: Dict[str, Any], limit: int = 5) -> str:
+        """Return a short, de-duplicated source list with safe web URLs."""
+        if not search_data.get("success"):
+            return ""
+
+        lines = []
+        seen = set()
+        for item in search_data.get("results", [])[:max(1, min(10, limit))]:
+            url = str(item.get("url") or "").strip()
+            parsed = urlsplit(url)
+            if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                continue
+            if url in seen:
+                continue
+            seen.add(url)
+            title = str(item.get("title") or parsed.netloc).strip()
+            title = title.replace("\\n", " ")[:180]
+            lines.append(f"- {title} — {url}")
+
+        return "Sources:\\n" + "\\n".join(lines) if lines else ""
 
     def get_status(self):
         return {
