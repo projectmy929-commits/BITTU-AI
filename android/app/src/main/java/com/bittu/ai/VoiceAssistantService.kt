@@ -52,6 +52,8 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     private var singleCommandMode = false
     private var speechMuted = false
     private var recognitionGeneration = 0
+    private var speechGeneration = 0
+    private var activeUtteranceId: String? = null
     private lateinit var router: PhoneCommandRouter
     private lateinit var bittuCore: BittuV2Core
     private lateinit var authRepository: SupabaseAuthRepository
@@ -515,7 +517,11 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         val spokenText = sourceHeading?.let { text.substring(0, it.range.first).trim() }
             ?: text
         val engine = tts
-        if (engine == null || !ready || stopping || speechMuted || spokenText.isBlank()) return
+        if (stopping || spokenText.isBlank()) return
+        if (engine == null || !ready || speechMuted) {
+            resumeAfterSpeech()
+            return
+        }
         val language = if (spokenText.any { it in '\u0900'..'\u097F' }) {
             Locale("hi", "IN")
         } else {
@@ -524,8 +530,26 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         if (engine.isLanguageAvailable(language) >= TextToSpeech.LANG_AVAILABLE) {
             engine.language = language
         }
+        val utteranceId = "bittu_voice_reply_\${++speechGeneration}"
+        activeUtteranceId = utteranceId
         broadcastTalking(true)
-        engine.speak(spokenText, TextToSpeech.QUEUE_FLUSH, null, "bittu_voice_reply")
+        val result = engine.speak(spokenText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        if (result == TextToSpeech.ERROR) finishUtterance(utteranceId)
+    }
+
+    private fun resumeAfterSpeech() {
+        handler.post {
+            broadcastTalking(false)
+            if (!stopping) {
+                if (singleCommandMode) returnToWakeWord() else startRecognition()
+            }
+        }
+    }
+
+    private fun finishUtterance(utteranceId: String?) {
+        if (utteranceId == null || utteranceId != activeUtteranceId) return
+        activeUtteranceId = null
+        resumeAfterSpeech()
     }
 
     override fun onInit(statusCode: Int) {
@@ -534,22 +558,11 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             ready = true
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {}
-                override fun onDone(utteranceId: String?) {
-                    handler.post {
-                        broadcastTalking(false)
-                        if (!stopping) {
-                            if (singleCommandMode) returnToWakeWord() else startRecognition()
-                        }
-                    }
-                }
+                override fun onDone(utteranceId: String?) = finishUtterance(utteranceId)
+                override fun onStop(utteranceId: String?, interrupted: Boolean) =
+                    finishUtterance(utteranceId)
                 @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) {
-                    handler.post {
-                        if (!stopping) {
-                            if (singleCommandMode) returnToWakeWord() else startRecognition()
-                        }
-                    }
-                }
+                override fun onError(utteranceId: String?) = finishUtterance(utteranceId)
             })
             if (!stopping) startRecognition()
         }
