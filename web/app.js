@@ -37,6 +37,44 @@ function showSignedIn(session) {
   $("connection").classList.toggle("online", Boolean(session));
 }
 
+function renderAssistantAnswer(node, answer) {
+  const sourceMatch = /^Sources:\s*$/im.exec(answer);
+  if (!sourceMatch) {
+    node.textContent = answer;
+    return;
+  }
+
+  const answerText = answer.slice(0, sourceMatch.index).trimEnd();
+  const sourceText = answer.slice(sourceMatch.index + sourceMatch[0].length);
+  node.textContent = answerText;
+
+  const sourceLines = sourceText.split(/\r?\n/);
+  const section = document.createElement("div");
+  section.className = "sources";
+  const heading = document.createElement("strong");
+  heading.textContent = "Sources";
+  section.appendChild(heading);
+
+  for (const line of sourceLines) {
+    const match = /^\s*-\s*(.*?)\s+—\s+(https?:\/\/\S+)\s*$/.exec(line);
+    if (!match) continue;
+    try {
+      const url = new URL(match[2]);
+      if (url.protocol !== "https:" && url.protocol !== "http:") continue;
+      const link = document.createElement("a");
+      link.href = url.href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = match[1] || url.hostname;
+      section.appendChild(link);
+    } catch {
+      // Ignore malformed source URLs; never turn untrusted text into HTML.
+    }
+  }
+
+  if (section.querySelector("a")) node.appendChild(section);
+}
+
 function addBubble(text, role) {
   const node = document.createElement("div");
   node.className = "bubble " + role;
@@ -130,7 +168,7 @@ $("chatForm").addEventListener("submit", async (event) => {
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.detail || "Server error (" + response.status + ")");
-    pending.textContent = payload.answer || "BITTU se response nahi mila.";
+    renderAssistantAnswer(pending, payload.answer || "BITTU se response nahi mila.");
   } catch (error) {
     pending.textContent = "Message send nahi hua.";
     showMessage(chatMessage, error.message || "Network error. Please try again.");
