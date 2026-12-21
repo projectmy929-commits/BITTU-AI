@@ -314,3 +314,16 @@ class CloudMemoryStore:
             {"status": "failed"},
             "return=minimal",
         )
+
+    def delete_memory(
+        self, user_id: str, session_id: str, access_token: str
+    ) -> None:
+        path = (
+            "bittu_session_memories?user_id=eq."
+            + quote(user_id, safe="")
+            + "&session_id=eq."
+            + self._session_filter(session_id)
+        )
+        self._request(
+            "DELETE", path, user_id, session_id, access_token, prefer="return=minimal"
+        )
