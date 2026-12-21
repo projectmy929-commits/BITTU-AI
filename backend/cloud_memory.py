@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
@@ -283,7 +284,7 @@ class CloudMemoryStore:
                 "answer": answer[:10000],
                 "provider": provider[:50],
                 "success": bool(success),
-                "updated_at": "now()",
+                "updated_at": datetime.now(timezone.utc).isoformat(),
             },
             "return=minimal",
         )
