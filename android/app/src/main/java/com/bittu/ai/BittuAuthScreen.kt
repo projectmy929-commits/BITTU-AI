@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
+import android.text.method.PasswordTransformationMethod
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -18,6 +19,7 @@ class BittuAuthScreen(
     context: Context,
     private val onSignIn: (String, String) -> Unit,
     private val onSignUp: (String, String) -> Unit,
+    private val onForgotPassword: (String) -> Unit,
     private val onOffline: () -> Unit
 ) {
     private val activityContext = context
@@ -26,7 +28,10 @@ class BittuAuthScreen(
     private lateinit var status: TextView
     private lateinit var signInButton: Button
     private lateinit var signUpButton: Button
+    private lateinit var forgotPasswordButton: TextView
+    private lateinit var passwordVisibilityToggle: TextView
     private lateinit var offlineButton: Button
+    private var passwordVisible = false
 
     fun create(): View {
         val page = LinearLayout(activityContext).apply {
@@ -79,6 +84,7 @@ class BittuAuthScreen(
         password = EditText(activityContext).apply {
             hint = "Password (minimum 6 characters)"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            transformationMethod = PasswordTransformationMethod.getInstance()
             setSingleLine(true)
             textSize = 15f
             setTextColor(Color.WHITE)
@@ -88,6 +94,27 @@ class BittuAuthScreen(
         }
         content.addView(password, lp(-1, dp(54)).apply { topMargin = dp(12) })
 
+        passwordVisibilityToggle = TextView(activityContext).apply {
+            text = "SHOW PASSWORD"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(155, 180, 255))
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, dp(4), 0)
+            isClickable = true
+            setOnClickListener {
+                passwordVisible = !passwordVisible
+                password.inputType = InputType.TYPE_CLASS_TEXT or
+                    (if (passwordVisible) InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                    else InputType.TYPE_TEXT_VARIATION_PASSWORD)
+                password.transformationMethod = if (passwordVisible) null
+                    else PasswordTransformationMethod.getInstance()
+                password.setSelection(password.text?.length ?: 0)
+                text = if (passwordVisible) "HIDE PASSWORD" else "SHOW PASSWORD"
+            }
+        }
+        content.addView(passwordVisibilityToggle, lp(-1, dp(28)))
+
         signInButton = Button(activityContext).apply {
             text = "SIGN IN"
             isAllCaps = false
@@ -96,6 +123,25 @@ class BittuAuthScreen(
             setOnClickListener { submit(onSignIn) }
         }
         content.addView(signInButton, lp(-1, dp(52)).apply { topMargin = dp(18) })
+
+        forgotPasswordButton = TextView(activityContext).apply {
+            text = "Forgot password?"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(155, 180, 255))
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            isClickable = true
+            setOnClickListener {
+                val address = email.text.toString().trim()
+                if (address.isBlank()) {
+                    showMessage("Password reset ke liye pehle apna email enter karein.")
+                } else {
+                    onForgotPassword(address)
+                }
+            }
+        }
+        content.addView(forgotPasswordButton, lp(-1, dp(34)))
 
         signUpButton = Button(activityContext).apply {
             text = "CREATE ACCOUNT"
@@ -142,6 +188,8 @@ class BittuAuthScreen(
         signInButton.isEnabled = !busy
         signUpButton.isEnabled = !busy
         offlineButton.isEnabled = !busy
+        forgotPasswordButton.isEnabled = !busy
+        passwordVisibilityToggle.isEnabled = !busy
         signInButton.text = if (busy) "PLEASE WAIT…" else "SIGN IN"
         signUpButton.text = if (busy) "PLEASE WAIT…" else "CREATE ACCOUNT"
     }
