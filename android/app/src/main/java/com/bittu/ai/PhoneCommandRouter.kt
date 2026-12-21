@@ -128,8 +128,10 @@ class PhoneCommandRouter(
         val isTimerIntent = containsAny(
             command,
             "set timer", "start timer", "timer lagao", "timer laga do",
-            "timer chalao", "ka timer", "का टाइमर", "टाइमर लगाओ",
-            "टाइमर चला", "टाइमर शुरू"
+            "timer chalao", "ka timer", "minute timer", "minutes timer",
+            "min timer", "mins timer", "second timer", "seconds timer",
+            "hour timer", "hours timer", "मिनट टाइमर", "का टाइमर",
+            "टाइमर लगाओ", "टाइमर चला", "टाइमर शुरू"
         )
         if (!isTimerIntent) return false
 
@@ -173,7 +175,7 @@ class PhoneCommandRouter(
         if (!isAlarmIntent) return false
 
         val clockTime = Regex("""\b(\d{1,2})[:.](\d{2})\b""").find(command)
-        val hourOnly = Regex("""\b(\d{1,2})\s*(am|pm|baje|बजे)\b""").find(command)
+        val hourOnly = Regex("""(?:^|\s)(\d{1,2})\s*(am|pm|baje|बजे)(?:\s|$)""").find(command)
         var hour = clockTime?.groupValues?.get(1)?.toIntOrNull()
             ?: hourOnly?.groupValues?.get(1)?.toIntOrNull()
         val minute = clockTime?.groupValues?.get(2)?.toIntOrNull() ?: 0
