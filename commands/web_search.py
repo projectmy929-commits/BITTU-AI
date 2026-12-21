@@ -148,7 +148,7 @@ class WebSearch:
                 continue
             seen.add(url)
             title = str(item.get("title") or parsed.netloc).strip()
-            title = title.replace("\\n", " ")[:180]
+            title = title.replace("\n", " ").replace("\r", " ")[:180]
             lines.append(f"- {title} — {url}")
 
         return "Sources:\\n" + "\\n".join(lines) if lines else ""
