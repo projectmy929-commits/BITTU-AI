@@ -6,7 +6,7 @@ BITTU AI is the existing Kotlin Android assistant with a Python FastAPI backend.
 
 - **Android:** Kotlin, Android SDK 35, min SDK 23, Gradle 8.11.1, Java/Kotlin 17.
 - **Backend:** FastAPI on Render at `https://bittu-ai.onrender.com`.
-- **AI:** Google Gemini through the server-side `GEMINI_API_KEY` and `GEMINI_MODEL` environment variables. The backend router also supports optional providers when their server keys are configured.
+- **AI:** Provider router with server-side credentials. The free-only profile uses OpenRouter with Tencent Hy4 Flash as primary and OpenRouter's free-model router as backup; legacy Gemini and other provider adapters remain available when free-only mode is disabled.
 - **Authentication:** Supabase Auth email/password. The Android client stores access/refresh tokens encrypted with AES-GCM using Android Keystore.
 - **Cloud data:** Supabase PostgreSQL. `bittu_messages`, `bittu_session_memories`, and `bittu_chat_requests` use user-scoped Row Level Security; the app's authenticated JWT is required.
 - **Local storage:** app-private preferences, separate by account and selected local profile.
@@ -34,8 +34,13 @@ The migration adds authenticated ownership (`user_id` referencing `auth.users`),
 
 | Variable | Purpose |
 |---|---|
-| `GEMINI_API_KEY` | Gemini credential; server-side only |
-| `GEMINI_MODEL` | Gemini model selection |
+| `OPENROUTER_API_KEY` | OpenRouter credential; server-side only |
+| `OPENROUTER_MODEL` | Defaults to `tencent/hy4-flash:free` |
+| `OPENROUTER_BACKUP_MODEL` | Defaults to `openrouter/free`; paid model IDs are rejected |
+| `AI_DEFAULT_PROVIDER` | Set to `openrouter` to select the free model route |
+| `AI_FREE_ONLY` | Set to `true` to prevent fallback to any non-OpenRouter provider |
+| `GEMINI_API_KEY` | Optional legacy provider credential; server-side only |
+| `GEMINI_MODEL` | Optional legacy Gemini model selection |
 | `BITTU_SUPABASE_URL` | Dedicated BITTU Supabase project URL |
 | `BITTU_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key for PostgREST |
 
@@ -64,6 +69,25 @@ Optional AI provider keys are consumed only by the backend. `TAVILY_API_KEY` is 
 - Synchronous Supabase/Gemini work runs through FastAPI's worker-thread route handling; each chat request owns its result metadata, and `/status` never exposes another user's last answer.
 - The wake-word feature must be tested on the target device; CI compilation does not prove microphone recognition accuracy.
 - No physical-device installation, account signup using a real user email, or on-device voice test is implied by a successful CI build.
+
+
+### Free-only OpenRouter profile
+
+For a no-model-charge deployment, add these variables in Render's environment settings:
+
+```env
+OPENROUTER_API_KEY=<your OpenRouter API key>
+OPENROUTER_MODEL=tencent/hy4-flash:free
+OPENROUTER_BACKUP_MODEL=openrouter/free
+AI_DEFAULT_PROVIDER=openrouter
+AI_FREE_ONLY=true
+```
+
+The provider sends Hy4 Flash first and uses OpenRouter's ordered model-fallback mechanism to try `openrouter/free` if the primary cannot serve the request. The fallback router selects from currently available free models. The provider rejects model IDs that are not free variants, and `AI_FREE_ONLY=true` blocks the backend router from trying configured paid providers. If both online routes fail, Hybrid mode can still handle the existing offline calculator; other offline knowledge capabilities are limited.
+
+OpenRouter free endpoints have shared rate limits and availability can change. Without a qualifying credit purchase, OpenRouter documents a limit of 20 requests per minute and 50 requests per day for `:free` variants. This profile is intended for low-volume testing, not guaranteed production capacity. A free model can also return a different model on fallback; check the `model` field in provider diagnostics. Web search remains separate and needs its own configured search provider key.
+
+The Render environment must be updated manually by an account owner. Do not commit API keys to GitHub or put them in the Android APK. The repository changes do not alter the live Render service until deployment and environment configuration are completed.
 
 ## Development
 
