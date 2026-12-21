@@ -71,11 +71,31 @@ class SupabaseAuthRepository(context: Context) {
         // revealing whether an email address has an account.
         authRequest(
             "POST",
-            "/auth/v1/recover",
+            "/auth/v1/recover?redirect_to=com.bittu.ai%3A%2F%2Fauth%2Fcallback",
             JSONObject().put("email", cleanEmail),
             null
         )
         return "Password reset email requested. Inbox aur Spam folder check karein."
+    }
+
+    @Synchronized
+    fun updatePassword(accessToken: String, newPassword: String) {
+        if (newPassword.length < 6) {
+            throw IllegalArgumentException("Password kam se kam 6 characters ka hona chahiye.")
+        }
+        if (newPassword.length > 128) {
+            throw IllegalArgumentException("Password bahut lamba hai.")
+        }
+        if (accessToken.isBlank()) {
+            throw IOException("Reset session missing hai. Email reset link dobara request karein.")
+        }
+        authRequest(
+            "PUT",
+            "/auth/v1/user",
+            JSONObject().put("password", newPassword),
+            accessToken
+        )
+        clearSession()
     }
 
     @Synchronized
