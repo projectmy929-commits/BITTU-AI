@@ -20,6 +20,10 @@ class TestAgentEngine(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Exponent"):
             AgentEngine.calculate("9 ** 99")
 
+    def test_calculator_rejects_complex_results(self):
+        with self.assertRaisesRegex(ValueError, "Complex numbers"):
+            AgentEngine.calculate("(-1) ** 0.5")
+
     def test_calculator_rejects_divide_by_zero(self):
         with self.assertRaisesRegex(ValueError, "divide by zero"):
             AgentEngine.calculate("3 / 0")
