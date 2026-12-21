@@ -1,42 +1,38 @@
 """
-BITTU AI - API Server
-Main communication layer between the app and AI brain.
+BITTU AI API: authenticated chat, secure cloud memory and idempotent turns.
 """
 
-import os
 import logging
-import requests
+import os
+import uuid
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Header, Request
+import requests
+from fastapi import FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from brain.ai_brain import AIBrain
-from backend.security import SecurityManager
-from backend.session_manager import SessionManager
 from backend.cloud_memory import CloudMemoryStore
+from backend.security import SecurityManager
+from brain.ai_brain import AIBrain
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("BITTU_API")
 
 app = FastAPI(
     title="BITTU AI API",
-    description="Hybrid AI Assistant API",
-    version="1.1.0",
+    description="Authenticated Hindi and English AI assistant API",
+    version="1.2.0",
 )
-
-API_SECRET = os.getenv("BITTU_API_SECRET", "")
 
 security = SecurityManager()
 ai_brain = AIBrain()
-session_manager = SessionManager()
 cloud_memory = CloudMemoryStore()
 
 
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=10000)
-    # Required: the app must send its profile-scoped random UUID session ID.
     session_id: str = Field(..., min_length=40, max_length=100)
+    request_id: Optional[str] = Field(default=None, min_length=36, max_length=36)
     provider: Optional[str] = Field(default=None, max_length=50)
     memory_context: Optional[str] = Field(default="", max_length=4000)
 
@@ -46,112 +42,150 @@ class ChatResponse(BaseModel):
     answer: str
     provider: str
     session_id: str
+    request_id: str
 
 
-def verify_api_key(api_key: Optional[str]) -> None:
-    """Verify API key if authentication is configured."""
+def _bearer_token(authorization: Optional[str]) -> str:
+    if not authorization:
+        raise HTTPException(status_code=401, detail="Sign in to BITTU to continue.")
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise HTTPException(status_code=401, detail="A valid Supabase access token is required.")
+    return token.strip()
 
-    if API_SECRET:
-        try:
-            security.validate_api_key(api_key)
-        except PermissionError:
-            raise HTTPException(
-                status_code=401,
-                detail="Invalid or missing API key."
-            )
+
+def authenticate_supabase_user(authorization: Optional[str]) -> tuple[str, str]:
+    """Resolve user identity using Supabase Auth; never trust a client-supplied user_id."""
+    token = _bearer_token(authorization)
+    if not cloud_memory.enabled:
+        raise HTTPException(status_code=503, detail="BITTU authentication service is not configured.")
+
+    try:
+        response = requests.get(
+            cloud_memory.base_url + "/auth/v1/user",
+            headers={
+                "apikey": cloud_memory.api_key,
+                "Authorization": "Bearer " + token,
+                "Accept": "application/json",
+            },
+            timeout=6.0,
+        )
+    except requests.RequestException as exc:
+        logger.warning("Supabase Auth user lookup failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="BITTU authentication service is temporarily unavailable.")
+
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=401, detail="Your session has expired. Please sign in again.")
+    if response.status_code != 200:
+        logger.warning("Supabase Auth returned HTTP %s", response.status_code)
+        raise HTTPException(status_code=503, detail="BITTU could not verify your account.")
+
+    try:
+        user = response.json()
+        user_id = str(uuid.UUID(str(user.get("id", ""))))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=401, detail="Supabase returned an invalid user identity.")
+
+    return user_id, token
 
 
 def get_client_id(request: Request) -> str:
-    """Use the direct client address for rate limiting."""
+    return request.client.host if request.client else "unknown"
 
-    if request.client:
-        return request.client.host
 
-    return "unknown"
+def _merge_memory(existing: str, incoming: str) -> str:
+    """Merge profile notes case-insensitively without dropping existing cloud facts."""
+    lines: list[str] = []
+    seen: set[str] = set()
+    for source in (existing or "", incoming or ""):
+        for raw in source.splitlines():
+            item = raw.strip()
+            key = item.casefold()
+            if item and key not in seen:
+                seen.add(key)
+                lines.append(item)
+    return "\n".join(lines)[-4000:]
 
 
 @app.get("/")
 async def home():
-    return {
-        "name": "BITTU AI",
-        "status": "running",
-        "version": "1.1.0",
-    }
+    return {"name": "BITTU AI", "status": "running", "version": "1.2.0"}
 
 
 @app.get("/health")
 async def health():
-    return {
-        "status": "healthy",
-        "service": "BITTU AI API",
-    }
+    return {"status": "healthy", "service": "BITTU AI API"}
 
 
 @app.get("/providers")
-async def providers(
-    x_api_key: Optional[str] = Header(default=None),
-):
-    verify_api_key(x_api_key)
-
-    return {
-        "providers": ai_brain.router.get_provider_status()
-    }
+async def providers(authorization: Optional[str] = Header(default=None)):
+    authenticate_supabase_user(authorization)
+    return {"providers": ai_brain.router.get_provider_status()}
 
 
 @app.post("/chat", response_model=ChatResponse)
 async def chat(
     request: ChatRequest,
     http_request: Request,
-    x_api_key: Optional[str] = Header(default=None),
+    authorization: Optional[str] = Header(default=None),
 ):
-    # /chat is the public mobile-app endpoint. Never require a static secret
-    # embedded in an APK because secrets inside Android packages are extractable.
-    # Protect this endpoint with request validation and per-client rate limiting.
-    client_id = get_client_id(http_request)
-
-    if security.is_rate_limited(client_id):
-        raise HTTPException(
-            status_code=429,
-            detail="Too many requests. Please try again later.",
-        )
-
     message = request.message.strip()
     session_id = request.session_id.strip()
 
     if not security.validate_input(message):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid message.",
-        )
-
+        raise HTTPException(status_code=400, detail="Invalid message.")
     if not security.validate_session_id(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID.")
+
+    try:
+        request_id = str(uuid.UUID(request.request_id)) if request.request_id else str(uuid.uuid4())
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=400, detail="Invalid request ID.")
+
+    user_id, access_token = authenticate_supabase_user(authorization)
+    client_id = f"{user_id}:{get_client_id(http_request)}"
+    if security.is_rate_limited(client_id):
         raise HTTPException(
-            status_code=400,
-            detail="Invalid session ID.",
+            status_code=429,
+            detail="Too many requests. Please try again shortly.",
+            headers={"Retry-After": "60"},
         )
 
     try:
-        if cloud_memory.enabled:
-            try:
-                conversation_history = cloud_memory.get_history(session_id, limit=12)
-                incoming_memory = (request.memory_context or "").strip()
-                if incoming_memory:
-                    # Sync the app's profile-scoped local memory to cloud storage.
-                    cloud_memory.save_memory(session_id, incoming_memory)
-                    cloud_profile_memory = incoming_memory
-                else:
-                    # Restore cloud memory when the device has no local copy.
-                    cloud_profile_memory = cloud_memory.get_memory(session_id)
-            except requests.RequestException:
-                logger.exception("Cloud memory read/write failed")
-                raise HTTPException(status_code=503, detail="BITTU cloud memory is temporarily unavailable.")
-        else:
-            if session_manager.get_session(session_id) is None:
-                session_manager.create_session(session_id=session_id)
-            conversation_history = session_manager.get_history(session_id, limit=12)
-            cloud_profile_memory = request.memory_context or ""
+        claim = cloud_memory.claim_request(
+            user_id, session_id, request_id, access_token
+        )
+        claim_status = claim.get("status")
 
-        merged_memory = cloud_profile_memory
+        if claim_status == "completed":
+            return ChatResponse(
+                success=bool(claim.get("success")),
+                answer=claim.get("answer") or "",
+                provider=claim.get("provider") or "unknown",
+                session_id=session_id,
+                request_id=request_id,
+            )
+        if claim_status == "processing":
+            raise HTTPException(
+                status_code=409,
+                detail="This message is already being processed. Retry the same request ID.",
+                headers={"Retry-After": "2"},
+            )
+
+        conversation_history = cloud_memory.get_history(
+            user_id, session_id, access_token, limit=12
+        )
+        cloud_profile_memory = cloud_memory.get_memory(
+            user_id, session_id, access_token
+        )
+        merged_memory = _merge_memory(
+            cloud_profile_memory, request.memory_context or ""
+        )
+        if merged_memory and merged_memory != cloud_profile_memory:
+            cloud_memory.save_memory(
+                user_id, session_id, access_token, merged_memory
+            )
+
         answer = ai_brain.ask(
             message,
             provider=request.provider,
@@ -159,67 +193,93 @@ async def chat(
             conversation_history=conversation_history,
             persist_memory=False,
         )
-
         if not isinstance(answer, str) or not answer.strip():
             raise RuntimeError("AI returned an empty answer.")
 
-        if cloud_memory.enabled:
-            try:
-                cloud_memory.append_message(session_id, "user", message)
-                cloud_memory.append_message(session_id, "assistant", answer)
-            except requests.RequestException:
-                logger.exception("Cloud memory write failed")
-                raise HTTPException(status_code=503, detail="BITTU could not save this conversation.")
-        else:
-            user_saved = session_manager.add_message(session_id, "user", message)
-            assistant_saved = session_manager.add_message(session_id, "assistant", answer)
-            if not user_saved or not assistant_saved:
-                raise RuntimeError("Conversation history could not be saved.")
-
-        last_result = ai_brain.last_result
+        last_result = ai_brain.last_result or {}
         provider_name = last_result.get("provider") or "offline"
+        success = bool(last_result.get("success", False))
+
+        # Both rows are inserted together so a partial chat turn is not stored.
+        cloud_memory.append_turn(
+            user_id,
+            session_id,
+            request_id,
+            access_token,
+            message,
+            answer,
+        )
+        cloud_memory.complete_request(
+            user_id,
+            session_id,
+            request_id,
+            access_token,
+            answer,
+            provider_name,
+            success,
+        )
 
         return ChatResponse(
-            success=bool(last_result.get("success", True)),
+            success=success,
             answer=answer,
             provider=provider_name,
             session_id=session_id,
+            request_id=request_id,
         )
 
     except HTTPException:
         raise
-
-    except Exception:
+    except requests.RequestException as exc:
+        logger.exception("Supabase cloud memory operation failed")
+        try:
+            cloud_memory.fail_request(
+                user_id, session_id, request_id, access_token
+            )
+        except Exception:
+            logger.exception("Could not mark failed chat request")
+        raise HTTPException(
+            status_code=503,
+            detail="BITTU could not safely save this conversation. Please retry.",
+        ) from exc
+    except Exception as exc:
         logger.exception("Chat request failed")
+        try:
+            cloud_memory.fail_request(
+                user_id, session_id, request_id, access_token
+            )
+        except Exception:
+            logger.exception("Could not mark failed chat request")
         raise HTTPException(
             status_code=500,
             detail="BITTU AI could not process the request.",
-        )
+        ) from exc
 
 
 @app.get("/status")
-async def status(
-    x_api_key: Optional[str] = Header(default=None),
-):
-    verify_api_key(x_api_key)
-
+async def status(authorization: Optional[str] = Header(default=None)):
+    authenticate_supabase_user(authorization)
+    ai_status = ai_brain.get_status()
+    memory_status = ai_status.get("memory", {})
+    # Do not disclose Render filesystem paths or local database locations.
+    ai_status["memory"] = {
+        key: value
+        for key, value in memory_status.items()
+        if key != "database"
+    }
     return {
         "application": "BITTU AI",
         "status": "online",
-        "version": "1.1.0",
-        "ai": ai_brain.get_status(),
-        "security": security.get_security_status(),
-        "sessions": session_manager.get_status(),
-        "cloud_memory": {"enabled": cloud_memory.enabled, "provider": "supabase" if cloud_memory.enabled else "in_memory_fallback"},
+        "version": "1.2.0",
+        "ai": ai_status,
+        "authentication": {"provider": "supabase", "required": True},
+        "cloud_memory": {
+            "enabled": cloud_memory.enabled,
+            "provider": "supabase" if cloud_memory.enabled else "unavailable",
+        },
     }
 
 
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(
-        "backend.api_server:app",
-        host="127.0.0.1",
-        port=8000,
-        reload=False,
-    )
+    uvicorn.run("backend.api_server:app", host="127.0.0.1", port=8000, reload=False)
