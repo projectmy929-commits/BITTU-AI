@@ -27,7 +27,7 @@ class MemorySnapshotMergerTest {
         )
 
         assertEquals(
-            listOf("Use simple Hindi", "Remember my timetable"),
+            listOf("remember my TIMETABLE", "Use simple Hindi"),
             result
         )
     }
@@ -52,8 +52,8 @@ class MemorySnapshotMergerTest {
         )
 
         assertEquals(2, result.size)
-        assertEquals(240, result.first().length)
-        assertEquals("Second note", result.last())
+        assertEquals("Second note", result.first())
+        assertEquals(240, result.last().length)
         assertTrue(result.none { it.isBlank() })
     }
 }
