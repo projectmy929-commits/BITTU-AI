@@ -505,9 +505,12 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun speak(text: String) {
+        val sourceHeading = Regex("(?im)^Sources\\s*:").find(text)
+        val spokenText = sourceHeading?.let { text.substring(0, it.range.first).trim() }
+            ?: text
         val engine = tts
-        if (engine == null || !ready || stopping || speechMuted || text.isBlank()) return
-        val language = if (text.any { it in '\u0900'..'\u097F' }) {
+        if (engine == null || !ready || stopping || speechMuted || spokenText.isBlank()) return
+        val language = if (spokenText.any { it in '\u0900'..'\u097F' }) {
             Locale("hi", "IN")
         } else {
             Locale("en", "IN")
@@ -516,7 +519,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             engine.language = language
         }
         broadcastTalking(true)
-        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "bittu_voice_reply")
+        engine.speak(spokenText, TextToSpeech.QUEUE_FLUSH, null, "bittu_voice_reply")
     }
 
     override fun onInit(statusCode: Int) {
