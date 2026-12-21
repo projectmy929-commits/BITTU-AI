@@ -367,6 +367,56 @@ class TestBITTUBrain(unittest.TestCase):
         free_provider.generate.assert_called_once_with("hello")
         paid_provider.generate.assert_not_called()
 
+
+    def test_single_provider_router_uses_self_hosted_without_fallback(self):
+        from brain.ai_router import AIRouter
+
+        router = AIRouter(default_provider="self_hosted")
+        router.free_only = True
+        self_hosted = MagicMock()
+        self_hosted.get_status.return_value = {"available": True}
+        self_hosted.generate.return_value = "Self-hosted response"
+        external = MagicMock()
+        external.get_status.return_value = {"available": True}
+        router.providers = {
+            "self_hosted": self_hosted,
+            "openrouter": external,
+            "gemini": external,
+        }
+
+        result = router.generate_with_fallback(
+            "hello",
+            preferred_provider="gemini",
+        )
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["provider"], "self_hosted")
+        self_hosted.generate.assert_called_once_with("hello")
+        external.generate.assert_not_called()
+
+    def test_single_provider_mode_ignores_client_provider_override(self):
+        from brain.ai_router import AIRouter
+
+        router = AIRouter(default_provider="self_hosted")
+        router.free_only = False
+        router.single_provider_only = True
+        self_hosted = MagicMock()
+        self_hosted.get_status.return_value = {"available": True}
+        self_hosted.generate.return_value = "Private model response"
+        external = MagicMock()
+        external.get_status.return_value = {"available": True}
+        router.providers = {"self_hosted": self_hosted, "openrouter": external}
+
+        result = router.generate_with_fallback(
+            "hello",
+            preferred_provider="openrouter",
+        )
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["provider"], "self_hosted")
+        self_hosted.generate.assert_called_once_with("hello")
+        external.generate.assert_not_called()
+
     def test_online_brain_does_not_switch_to_offline_after_model_failure(self):
         from brain.ai_brain import AIBrain
 
