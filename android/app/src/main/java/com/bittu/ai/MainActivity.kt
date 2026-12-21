@@ -186,6 +186,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onLocation = { requestLocationPermission() },
             onNotifications = { requestOptionalNotificationPermission() },
             onDiagnostics = { showDiagnostics() },
+            onStopListening = { stopListening() },
             onStopSpeech = { stopSpeech() },
             onToggleMute = { toggleSpeechMute() },
             onLogout = { confirmSignOut() }
@@ -336,6 +337,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 showAuthScreen("You have signed out. Sign in again for cloud chat.")
             }
         }
+    }
+
+    private fun stopListening() {
+        speechGeneration++
+        try { speechRecognizer?.stopListening() } catch (_: Exception) {}
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+        stopService(Intent(this, VoiceAssistantService::class.java))
+        stopService(Intent(this, WakeWordService::class.java))
+        statusOrNull("Listening stopped. Microphone released.")
     }
 
     private fun stopSpeech() {
