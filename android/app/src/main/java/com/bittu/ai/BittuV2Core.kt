@@ -98,7 +98,7 @@ class BittuV2Core(context: Context) {
             if (!item.equals(clean, ignoreCase = true)) items.put(item)
         }
         items.put(clean)
-        while (items.length() > 40) items.remove(0)
+        while (items.length() > 80) items.remove(0)
         prefs.edit().putString(memoryKey(), items.toString()).apply()
         return "Theek hai, aapki personal profile mein yaad rakh liya: $clean"
     }
@@ -108,7 +108,7 @@ class BittuV2Core(context: Context) {
         return (0 until items.length())
             .mapNotNull { i -> items.optString(i).takeIf { it.isNotBlank() } }
             .joinToString("\n")
-            .take(9600)
+            .take(19200)
     }
 
 
