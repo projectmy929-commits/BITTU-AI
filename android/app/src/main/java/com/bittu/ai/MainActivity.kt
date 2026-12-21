@@ -19,6 +19,7 @@ import android.provider.ContactsContract
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.text.util.Linkify
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
@@ -301,6 +302,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         conversation = TextView(this).apply {
             text = "BITTU: Namaste! Mujhse kuch bhi poochhiye.\\n"
             textSize = 16f
+            autoLinkMask = Linkify.WEB_URLS
+            linksClickable = true
             setPadding(12, 12, 12, 12)
         }
 
