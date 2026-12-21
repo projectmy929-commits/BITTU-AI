@@ -80,15 +80,17 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         )
         bittuCore = BittuV2Core(this)
         authRepository = SupabaseAuthRepository(this)
-        executor.execute {
-            try {
-                val session = authRepository.restoreSession()
-                if (session != null) {
-                    bittuCore.setAccountId(session.userId)
-                    restoreCloudMemorySnapshot()
+        if (!bittuCore.isGuestAccount()) {
+            executor.execute {
+                try {
+                    val session = authRepository.restoreSession()
+                    if (session != null) {
+                        bittuCore.setAccountId(session.userId)
+                        restoreCloudMemorySnapshot()
+                    }
+                } catch (_: Exception) {
+                    // The command path reports auth/network failures when the user speaks.
                 }
-            } catch (_: Exception) {
-                // The command path reports auth/network failures when the user speaks.
             }
         }
         tts = TextToSpeech(this, this)
@@ -314,9 +316,9 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         executor.execute {
             var lastFailure = "BITTU AI server se response nahi mila."
             try {
-                val session = authRepository.restoreSession()
-                    ?: throw SecurityException("BITTU cloud chat ke liye sign in zaroori hai.")
-                bittuCore.setAccountId(session.userId)
+                if (bittuCore.isGuestAccount()) {
+                    throw SecurityException("BITTU cloud chat ke liye pehle app mein sign in karein.")
+                }
                 val token = authRepository.validAccessToken()
                 val requestId = UUID.randomUUID().toString()
 
@@ -396,6 +398,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun syncCloudMemorySnapshot() {
+        if (bittuCore.isGuestAccount()) return
         var connection: HttpURLConnection? = null
         try {
             val token = authRepository.validAccessToken()
@@ -424,6 +427,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun clearCloudMemorySnapshot() {
+        if (bittuCore.isGuestAccount()) return
         var connection: HttpURLConnection? = null
         try {
             val token = authRepository.validAccessToken()
