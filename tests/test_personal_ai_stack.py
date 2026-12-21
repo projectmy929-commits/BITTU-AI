@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 from brain.ai_router import AIRouter
 from brain.providers.custom import CustomProvider
 from commands.web_search import WebSearch
+from backend.security import SecurityManager
 
 
 class TestCustomProvider(unittest.TestCase):
@@ -75,6 +76,12 @@ class TestProviderRouting(unittest.TestCase):
         self.assertEqual(result["answer"], "free fallback response")
         self.assertIn("custom", result["errors"])
         gemini.generate.assert_not_called()
+
+
+class TestPersonalApiSessionFormat(unittest.TestCase):
+    def test_auto_generated_api_session_shape_is_accepted(self):
+        session_id = "bittu-v2-api-123e4567-e89b-12d3-a456-426614174000"
+        self.assertTrue(SecurityManager().validate_session_id(session_id))
 
 
 class TestSearXNGSearch(unittest.TestCase):
