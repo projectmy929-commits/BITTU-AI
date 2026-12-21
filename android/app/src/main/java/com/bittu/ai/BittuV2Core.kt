@@ -117,23 +117,10 @@ class BittuV2Core(context: Context) {
      * device-only notes when the cloud is empty or temporarily behind.
      */
     fun restoreMemoryContext(context: String) {
-        val merged = LinkedHashMap<String, String>()
-
-        fun addMemory(raw: String) {
-            val clean = raw.trim().take(240)
-            if (clean.isNotBlank()) {
-                merged.putIfAbsent(clean.lowercase(Locale.ROOT), clean)
-            }
-        }
-
         val local = memories()
-        for (index in 0 until local.length()) {
-            addMemory(local.optString(index))
-        }
-        context.lineSequence().forEach(::addMemory)
-
+        val localNotes = (0 until local.length()).map { index -> local.optString(index) }
         val restored = JSONArray()
-        merged.values.toList().takeLast(40).forEach { restored.put(it) }
+        MemorySnapshotMerger.merge(localNotes, context).forEach { restored.put(it) }
         prefs.edit().putString(memoryKey(), restored.toString()).apply()
     }
 
