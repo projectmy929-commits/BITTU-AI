@@ -14,6 +14,8 @@ BITTU AI is the existing Kotlin Android assistant with a Python FastAPI backend.
 ## Features
 
 - Text chat with conversation history loaded from the authenticated user's cloud session.
+- Freshness-aware web search: current-information questions use Tavily when configured; answers include validated source links. Broad educational questions about films/movies do not trigger a live-search dependency.
+- If live search is not configured or fails, BITTU clearly says it cannot verify current facts instead of presenting stale model knowledge as live information.
 - Account registration, sign-in, token refresh, and sign-out.
 - Profile memory restore, update, and explicit clear across app reinstalls.
 - Idempotent chat request IDs to prevent duplicate turns when a client retries.
@@ -37,7 +39,7 @@ The migration adds authenticated ownership (`user_id` referencing `auth.users`),
 | `BITTU_SUPABASE_URL` | Dedicated BITTU Supabase project URL |
 | `BITTU_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key for PostgREST |
 
-Optional AI provider keys are consumed only by the backend. `TAVILY_API_KEY` is needed to enable live web search; web search is not available when that key is absent. Never add provider secrets to the APK or GitHub source.
+Optional AI provider keys are consumed only by the backend. `TAVILY_API_KEY` is needed to enable live web search; web search is not available when that key is absent. Current-fact questions fail closed with a clear explanation rather than silently using stale model knowledge. Never add provider secrets to the APK or GitHub source.
 
 ## GitHub Actions and APKs
 
@@ -58,6 +60,8 @@ Optional AI provider keys are consumed only by the backend. `TAVILY_API_KEY` is 
 - Speech-to-text uses the Android speech-recognition service and depends on the installed recognition provider, language packs, microphone permission, and device/network conditions.
 - Text-to-speech depends on available Hindi/English voice data in Android settings.
 - The foreground voice and wake-word services display a persistent notification and can be stopped by the user. Android/OEM battery and background-execution policies can still affect them.
+- Tavily result URLs are validated and de-duplicated under a **Sources** section. Android voice output skips that section so it does not read URLs aloud.
+- Synchronous Supabase/Gemini work runs through FastAPI's worker-thread route handling; each chat request owns its result metadata, and `/status` never exposes another user's last answer.
 - The wake-word feature must be tested on the target device; CI compilation does not prove microphone recognition accuracy.
 - No physical-device installation, account signup using a real user email, or on-device voice test is implied by a successful CI build.
 
