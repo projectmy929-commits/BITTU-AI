@@ -344,6 +344,10 @@ class AIBrain:
     def get_status(self) -> Dict[str, Any]:
         return {
             "mode": self.ai_mode,
+            "routing": {
+                "default_provider": self.router.default_provider,
+                "free_only": self.router.free_only,
+            },
             "memory": self.memory.get_stats(),
             "providers": self.router.get_provider_status(),
             "web_search": self.web_search.get_status(),
