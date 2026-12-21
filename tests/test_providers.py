@@ -29,6 +29,7 @@ class TestBITTUProviders(unittest.TestCase):
         "groq",
         "openrouter",
         "self_hosted",
+        "cloudflare",
     ]
 
     def test_provider_registry_exists(self):
