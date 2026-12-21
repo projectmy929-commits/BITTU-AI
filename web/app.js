@@ -10,6 +10,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 const $ = (id) => document.getElementById(id);
 const authPanel = $("authPanel");
 const chatPanel = $("chatPanel");
+const toolsPanel = $("toolsPanel");
 const authMessage = $("authMessage");
 const chatMessage = $("chatMessage");
 const resetPanel = $("resetPanel");
@@ -33,6 +34,7 @@ function showMessage(target, text, isError = true) {
 function showSignedIn(session) {
   authPanel.hidden = Boolean(session);
   chatPanel.hidden = !session;
+  toolsPanel.hidden = !session;
   $("connection").textContent = session ? "Signed in" : "Account required";
   $("connection").classList.toggle("online", Boolean(session));
 }
@@ -201,4 +203,112 @@ resetPanel.addEventListener("submit", async (event) => {
   showMessage(authMessage, "Password update ho gaya. Ab sign in karein.", false);
   await supabase.auth.signOut();
   showSignedIn(null);
+});
+
+
+async function getAccessToken() {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw new Error(error.message);
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sign in again to use BITTU tools.");
+  return token;
+}
+
+async function apiRequest(path, body = null) {
+  const token = await getAccessToken();
+  const response = await fetch(API_BASE + path, {
+    method: body === null ? "GET" : "POST",
+    headers: {
+      "Authorization": "Bearer " + token,
+      "Accept": "application/json",
+      ...(body === null ? {} : { "Content-Type": "application/json" })
+    },
+    ...(body === null ? {} : { body: JSON.stringify(body) })
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.detail || "BITTU API error (" + response.status + ")");
+  return payload;
+}
+
+function showToolOutput(id, value, error = false) {
+  const node = $(id);
+  node.textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+  node.classList.toggle("tool-error", error);
+}
+
+function readDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("File read nahi ho paayi."));
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.readAsDataURL(file);
+  });
+}
+
+$("refreshRuntime").addEventListener("click", async () => {
+  showToolOutput("runtimeOutput", "Checking runtime…");
+  try {
+    const result = await apiRequest("/compute");
+    showToolOutput("runtimeOutput", result);
+  } catch (error) {
+    showToolOutput("runtimeOutput", error.message, true);
+  }
+});
+
+$("extractPdf").addEventListener("click", async () => {
+  const file = $("pdfFile").files?.[0];
+  if (!file) return showToolOutput("pdfOutput", "Pehle PDF select karein.", true);
+  if (file.size > 8 * 1024 * 1024) return showToolOutput("pdfOutput", "PDF limit 8 MB hai.", true);
+  showToolOutput("pdfOutput", "PDF extract ho rahi hai…");
+  try {
+    const dataUrl = await readDataUrl(file);
+    const result = await apiRequest("/pdf/extract", { pdf_base64: dataUrl.split(",")[1] || "" });
+    showToolOutput("pdfOutput", result.text || "Is PDF se selectable text nahi mila. Scanned PDF ko OCR chahiye.");
+  } catch (error) {
+    showToolOutput("pdfOutput", error.message, true);
+  }
+});
+
+$("analyzeImage").addEventListener("click", async () => {
+  const file = $("visionFile").files?.[0];
+  if (!file) return showToolOutput("visionOutput", "Pehle image select karein.", true);
+  if (file.size > 4 * 1024 * 1024) return showToolOutput("visionOutput", "Image limit 4 MB hai.", true);
+  showToolOutput("visionOutput", "Image analyze ho rahi hai…");
+  try {
+    const imageData = await readDataUrl(file);
+    const result = await apiRequest("/vision/analyze", {
+      image_base64: imageData,
+      prompt: $("visionPrompt").value.trim() || "Describe this image."
+    });
+    showToolOutput("visionOutput", result.answer || result);
+  } catch (error) {
+    showToolOutput("visionOutput", error.message, true);
+  }
+});
+
+$("planTask").addEventListener("click", async () => {
+  const task = $("agentTask").value.trim();
+  if (!task) return showToolOutput("agentOutput", "Task likhein.", true);
+  showToolOutput("agentOutput", "Plan ban raha hai…");
+  try {
+    const result = await apiRequest("/agent/plan", { task });
+    showToolOutput("agentOutput", result);
+  } catch (error) {
+    showToolOutput("agentOutput", error.message, true);
+  }
+});
+
+$("runCalculator").addEventListener("click", async () => {
+  const expression = $("calcExpression").value.trim();
+  if (!expression) return showToolOutput("calcOutput", "Calculation enter karein.", true);
+  showToolOutput("calcOutput", "Calculating…");
+  try {
+    const result = await apiRequest("/agent/tool", {
+      tool_name: "calculator",
+      arguments: { expression }
+    });
+    showToolOutput("calcOutput", result.result);
+  } catch (error) {
+    showToolOutput("calcOutput", error.message, true);
+  }
 });
