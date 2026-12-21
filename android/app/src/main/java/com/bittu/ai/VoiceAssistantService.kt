@@ -9,6 +9,7 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -76,7 +77,10 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         executor.execute {
             try {
                 val session = authRepository.restoreSession()
-                if (session != null) bittuCore.setAccountId(session.userId)
+                if (session != null) {
+                    bittuCore.setAccountId(session.userId)
+                    restoreCloudMemorySnapshot()
+                }
             } catch (_: Exception) {
                 // The command path reports auth/network failures when the user speaks.
             }
@@ -247,6 +251,11 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         }
         val offlineReply = bittuCore.handleOffline(message)
         if (offlineReply != null) {
+            if (isMemoryClearCommand(message)) {
+                executor.execute { clearCloudMemorySnapshot() }
+            } else if (isMemorySaveCommand(message)) {
+                executor.execute { syncCloudMemorySnapshot() }
+            }
             speak(offlineReply)
             return
         }
@@ -310,6 +319,96 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             }
             handler.post { speak(lastFailure) }
         }
+    }
+
+    private fun restoreCloudMemorySnapshot() {
+        var connection: HttpURLConnection? = null
+        try {
+            val token = authRepository.validAccessToken()
+            val url = "https://bittu-ai.onrender.com/memory?session_id=" +
+                Uri.encode(bittuCore.sessionId)
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10000
+                readTimeout = 12000
+                setRequestProperty("Authorization", "Bearer $token")
+                setRequestProperty("Accept", "application/json")
+            }
+            if (connection.responseCode in 200..299) {
+                val body = connection.inputStream.bufferedReader().use { it.readText() }
+                bittuCore.restoreMemoryContext(JSONObject(body).optString("content", ""))
+            }
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun syncCloudMemorySnapshot() {
+        var connection: HttpURLConnection? = null
+        try {
+            val token = authRepository.validAccessToken()
+            val url = "https://bittu-ai.onrender.com/memory"
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "PUT"
+                connectTimeout = 10000
+                readTimeout = 12000
+                doOutput = true
+                setRequestProperty("Authorization", "Bearer $token")
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+            val payload = JSONObject()
+                .put("session_id", bittuCore.sessionId)
+                .put("content", bittuCore.memoryContext())
+                .toString()
+            connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            if (connection.responseCode !in 200..299) {
+                handler.post { speak("Cloud memory sync nahi ho payi. Internet dobara check karein.") }
+            }
+        } catch (_: Exception) {
+            handler.post { speak("Cloud memory abhi sync nahi ho paayi. Internet check karein.") }
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun clearCloudMemorySnapshot() {
+        var connection: HttpURLConnection? = null
+        try {
+            val token = authRepository.validAccessToken()
+            val url = "https://bittu-ai.onrender.com/memory?session_id=" +
+                Uri.encode(bittuCore.sessionId)
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "DELETE"
+                connectTimeout = 10000
+                readTimeout = 12000
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+            if (connection.responseCode !in 200..299) {
+                handler.post { speak("Cloud memory clear nahi ho paayi.") }
+            }
+        } catch (_: Exception) {
+            handler.post { speak("Cloud memory clear ke liye internet chahiye.") }
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun isMemoryClearCommand(message: String): Boolean {
+        val text = message.lowercase(Locale.ROOT)
+        return listOf(
+            "sab bhool jao", "memory clear", "clear my memory",
+            "forget everything", "meri memory mita", "यादें मिटा", "सब भूल जाओ"
+        ).any { text.contains(it) }
+    }
+
+    private fun isMemorySaveCommand(message: String): Boolean {
+        val text = message.lowercase(Locale.ROOT).trim()
+        return listOf(
+            "bittu yaad rakhna", "bittu yaad rakh lo",
+            "please remember that", "remember this", "remember that",
+            "yaad rakhna", "yaad rakh lo", "ye baat yaad rakhna",
+            "इसे याद रखना", "यह याद रखना", "याद रखना", "याद रख लो"
+        ).any { text.startsWith(it) }
     }
 
     private fun isTorchCommand(message: String): Boolean {
