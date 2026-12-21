@@ -192,6 +192,7 @@ class WebSearch:
             ),
             "searxng_configured": bool(self.searxng_base_url),
             "tavily_configured": bool(self.api_key),
+            "configured": bool(self.searxng_base_url or self.api_key),
             "available": bool(self.searxng_base_url or self.api_key),
             "timeout": self.timeout,
         }
