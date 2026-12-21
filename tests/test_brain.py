@@ -203,6 +203,9 @@ class TestBITTUBrain(unittest.TestCase):
         self.assertTrue(AIBrain.needs_web_search("Aaj kaun si nayi movie release hui?"))
         self.assertTrue(AIBrain.needs_web_search("latest technology news"))
         self.assertFalse(AIBrain.needs_web_search("hello Bittu"))
+        self.assertFalse(AIBrain.needs_web_search("movie kya hoti hai?"))
+        self.assertFalse(AIBrain.needs_web_search("explain film history"))
+        self.assertTrue(AIBrain.needs_web_search("What is the weather in Delhi?"))
 
     def test_live_search_context_is_sent_to_online_provider(self):
         from brain.ai_brain import AIBrain
@@ -231,6 +234,9 @@ class TestBITTUBrain(unittest.TestCase):
         web_search.format_results.return_value = (
             "A new film was released today. Source: https://example.test/movie"
         )
+        web_search.format_sources.return_value = (
+            "Sources:\n- Example Movie News — https://example.test/movie"
+        )
 
         brain = AIBrain(
             memory=memory,
@@ -240,12 +246,41 @@ class TestBITTUBrain(unittest.TestCase):
         )
         answer = brain.ask("Aaj kaun si nayi movie release hui?")
 
-        self.assertEqual(answer, "Search-backed response")
+        self.assertIn("Search-backed response", answer)
+        self.assertIn("Sources:", answer)
+        self.assertIn("https://example.test/movie", answer)
         web_search.search.assert_called_once()
         prompt = router.generate_with_fallback.call_args.args[0]
         self.assertIn("Live web search results", prompt)
         self.assertIn("example.test/movie", prompt)
         self.assertTrue(brain.last_result["web_search"]["success"])
+
+
+    def test_memory_context_can_be_null(self):
+        from brain.ai_brain import AIBrain
+
+        brain = AIBrain(ai_mode="offline")
+        prompt = brain._build_prompt("hello", memory_context=None)
+        self.assertIn("User: hello", prompt)
+
+    def test_web_source_formatter_rejects_non_web_urls_and_deduplicates(self):
+        from commands.web_search import WebSearch
+
+        search = WebSearch(api_key="test")
+        formatted = search.format_sources({
+            "success": True,
+            "results": [
+                {"title": "One", "url": "https://example.com/article"},
+                {"title": "Duplicate", "url": "https://example.com/article"},
+                {"title": "Unsafe", "url": "javascript:alert(1)"},
+                {"title": "Two", "url": "http://example.org/news"},
+            ],
+        })
+
+        self.assertIn("https://example.com/article", formatted)
+        self.assertIn("http://example.org/news", formatted)
+        self.assertEqual(formatted.count("https://example.com/article"), 1)
+        self.assertNotIn("javascript:", formatted)
 
     def test_missing_web_search_key_does_not_guess_current_facts(self):
         from brain.ai_brain import AIBrain
