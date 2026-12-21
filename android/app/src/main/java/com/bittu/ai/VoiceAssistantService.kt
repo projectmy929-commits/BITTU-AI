@@ -24,6 +24,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.Executors
 
 class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
@@ -43,8 +44,10 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     private var ready = false
     private var stopping = false
     private var singleCommandMode = false
+    private var recognitionGeneration = 0
     private lateinit var router: PhoneCommandRouter
     private lateinit var bittuCore: BittuV2Core
+    private lateinit var authRepository: SupabaseAuthRepository
 
     override fun onCreate() {
         super.onCreate()
@@ -69,6 +72,15 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             }
         )
         bittuCore = BittuV2Core(this)
+        authRepository = SupabaseAuthRepository(this)
+        executor.execute {
+            try {
+                val session = authRepository.restoreSession()
+                if (session != null) bittuCore.setAccountId(session.userId)
+            } catch (_: Exception) {
+                // The command path reports auth/network failures when the user speaks.
+            }
+        }
         tts = TextToSpeech(this, this)
         createNotificationChannel()
         startAsForeground()
@@ -131,7 +143,8 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun startRecognition() {
+    private fun startRecognition(retryAttempt: Int = 0) {
+        val generation = ++recognitionGeneration
         if (stopping) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             speak("Is phone par speech recognition available nahi hai.")
@@ -148,14 +161,25 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
                 override fun onError(error: Int) {
+                    if (generation != recognitionGeneration) return
                     broadcastTalking(false)
-                    // Do not restart Google's recognizer every 900 ms: that creates
-                    // repeated start-listening tones when speech times out.
+                    val retryable = error == SpeechRecognizer.ERROR_NO_MATCH ||
+                        error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                    if (retryable && retryAttempt == 0 && !stopping) {
+                        handler.postDelayed({
+                            if (!stopping && generation == recognitionGeneration) {
+                                startRecognition(retryAttempt = 1)
+                            }
+                        }, 700L)
+                        return
+                    }
                     if (!stopping) {
-                        if (singleCommandMode) returnToWakeWord() else stopAssistant()
+                        if (singleCommandMode) returnToWakeWord()
+                        else stopAssistant()
                     }
                 }
                 override fun onResults(results: Bundle?) {
+                    if (generation != recognitionGeneration) return
                     broadcastTalking(false)
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull().orEmpty().trim()
@@ -227,35 +251,64 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             return
         }
         executor.execute {
-            var connection: HttpURLConnection? = null
+            var lastFailure = "BITTU AI server se response nahi mila."
             try {
-                connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 60000
-                    // Match chat screen timeout so voice requests can recover from
-                    // temporary Gemini 503 responses and provider fallback.
-                    readTimeout = 180000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                val session = authRepository.restoreSession()
+                    ?: throw SecurityException("BITTU cloud chat ke liye sign in zaroori hai.")
+                bittuCore.setAccountId(session.userId)
+                val token = authRepository.validAccessToken()
+                val requestId = UUID.randomUUID().toString()
+
+                for (attempt in 0..2) {
+                    var connection: HttpURLConnection? = null
+                    try {
+                        connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            connectTimeout = 20000
+                            readTimeout = 180000
+                            doOutput = true
+                            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                            setRequestProperty("Accept", "application/json")
+                            setRequestProperty("Authorization", "Bearer $token")
+                        }
+                        val payload = JSONObject().apply {
+                            put("message", message)
+                            put("session_id", bittuCore.sessionId)
+                            put("request_id", requestId)
+                            put("memory_context", bittuCore.memoryContext())
+                        }.toString()
+                        connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                        val code = connection.responseCode
+                        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                        val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+
+                        if (code == 401) throw SecurityException("BITTU sign-in session expire ho gaya. App kholkar dobara sign in karein.")
+                        if (code == 409 || code == 429 || code in 500..599) {
+                            lastFailure = "BITTU server temporary busy hai (HTTP $code)."
+                            if (attempt < 2) {
+                                Thread.sleep(if (code == 409) 1800L else 900L * (attempt + 1))
+                                continue
+                            }
+                            throw java.io.IOException(lastFailure)
+                        }
+                        if (code !in 200..299) throw java.io.IOException("BITTU server error HTTP $code.")
+                        val response = JSONObject(body)
+                        val answer = response.optString("answer", "")
+                            .ifBlank { "Mujhe jawab nahi mila. Dobara poochhiye." }
+                        handler.post { speak(answer) }
+                        return@execute
+                    } finally {
+                        connection?.disconnect()
+                    }
                 }
-                val payload = JSONObject().apply {
-                    put("message", message)
-                    put("session_id", bittuCore.sessionId)
-                    put("memory_context", bittuCore.memoryContext())
-                }.toString()
-                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                val code = connection.responseCode
-                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                if (code !in 200..299) throw IllegalStateException("HTTP $code")
-                val answer = JSONObject(body).optString("answer", "")
-                    .ifBlank { "Mujhe jawab nahi mila. Dobara poochhiye." }
-                handler.post { speak(answer) }
-            } catch (_: Exception) {
-                handler.post { speak(bittuCore.offlineFallback()) }
-            } finally {
-                connection?.disconnect()
+            } catch (error: Exception) {
+                lastFailure = error.message?.take(180) ?: lastFailure
+                if (error is SecurityException) {
+                    authRepository.clearSession()
+                    bittuCore.setAccountId(null)
+                }
             }
+            handler.post { speak(lastFailure) }
         }
     }
 
@@ -298,7 +351,15 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
 
     private fun speak(text: String) {
         val engine = tts
-        if (engine == null || !ready || stopping) return
+        if (engine == null || !ready || stopping || text.isBlank()) return
+        val language = if (text.any { it in '\u0900'..'\u097F' }) {
+            Locale("hi", "IN")
+        } else {
+            Locale("en", "IN")
+        }
+        if (engine.isLanguageAvailable(language) >= TextToSpeech.LANG_AVAILABLE) {
+            engine.language = language
+        }
         broadcastTalking(true)
         engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "bittu_voice_reply")
     }
@@ -340,6 +401,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     private fun returnToWakeWord() {
         if (stopping) return
         stopping = true
+        recognitionGeneration++
         handler.removeCallbacksAndMessages(null)
         try { recognizer?.stopListening() } catch (_: Exception) {}
         recognizer?.destroy()
@@ -383,6 +445,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         recognizer?.destroy()
         tts?.stop()
         tts?.shutdown()
+        recognitionGeneration++
         executor.shutdownNow()
         super.onDestroy()
     }
