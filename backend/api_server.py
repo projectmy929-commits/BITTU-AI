@@ -111,6 +111,18 @@ def authenticate_supabase_user(authorization: Optional[str]) -> tuple[str, str]:
     return user_id, token
 
 
+def _new_request_brain() -> AIBrain:
+    """Create per-request result state while reusing stateless/shared services."""
+    return AIBrain(
+        memory=ai_brain.memory,
+        offline_brain=ai_brain.offline,
+        ai_router=ai_brain.router,
+        web_search=ai_brain.web_search,
+        default_provider=ai_brain.router.default_provider,
+        ai_mode=ai_brain.get_mode(),
+    )
+
+
 def get_client_id(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
@@ -140,13 +152,13 @@ async def health():
 
 
 @app.get("/providers")
-async def providers(authorization: Optional[str] = Header(default=None)):
+def providers(authorization: Optional[str] = Header(default=None)):
     authenticate_supabase_user(authorization)
     return {"providers": ai_brain.router.get_provider_status()}
 
 
 @app.post("/chat", response_model=ChatResponse)
-async def chat(
+def chat(
     request: ChatRequest,
     http_request: Request,
     authorization: Optional[str] = Header(default=None),
@@ -208,7 +220,8 @@ async def chat(
                 user_id, session_id, access_token, merged_memory
             )
 
-        answer = ai_brain.ask(
+        request_brain = _new_request_brain()
+        answer = request_brain.ask(
             message,
             provider=request.provider,
             memory_context=merged_memory,
@@ -218,7 +231,7 @@ async def chat(
         if not isinstance(answer, str) or not answer.strip():
             raise RuntimeError("AI returned an empty answer.")
 
-        last_result = ai_brain.last_result or {}
+        last_result = request_brain.last_result or {}
         provider_name = last_result.get("provider") or "offline"
         success = bool(last_result.get("success", False))
 
@@ -278,7 +291,7 @@ async def chat(
 
 
 @app.get("/memory")
-async def get_memory(
+def get_memory(
     session_id: str,
     authorization: Optional[str] = Header(default=None),
 ):
@@ -294,7 +307,7 @@ async def get_memory(
 
 
 @app.put("/memory")
-async def update_memory(
+def update_memory(
     request: MemoryUpdateRequest,
     authorization: Optional[str] = Header(default=None),
 ):
@@ -314,7 +327,7 @@ async def update_memory(
 
 
 @app.delete("/memory")
-async def clear_memory(
+def clear_memory(
     session_id: str,
     authorization: Optional[str] = Header(default=None),
 ):
@@ -330,9 +343,12 @@ async def clear_memory(
 
 
 @app.get("/status")
-async def status(authorization: Optional[str] = Header(default=None)):
+def status(authorization: Optional[str] = Header(default=None)):
     authenticate_supabase_user(authorization)
     ai_status = ai_brain.get_status()
+    # Chat answers are request-scoped; never expose one user's last answer through
+    # the shared diagnostics endpoint.
+    ai_status.pop("last_result", None)
     memory_status = ai_status.get("memory", {})
     # Do not disclose Render filesystem paths or local database locations.
     ai_status["memory"] = {

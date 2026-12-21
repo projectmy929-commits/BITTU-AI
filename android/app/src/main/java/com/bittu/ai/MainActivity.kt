@@ -19,6 +19,7 @@ import android.provider.ContactsContract
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.text.util.Linkify
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
@@ -301,6 +302,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         conversation = TextView(this).apply {
             text = "BITTU: Namaste! Mujhse kuch bhi poochhiye.\\n"
             textSize = 16f
+            autoLinkMask = Linkify.WEB_URLS
+            linksClickable = true
             setPadding(12, 12, 12, 12)
         }
 
@@ -1164,8 +1167,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun speak(message: String) {
-        if (!::tts.isInitialized || speechMuted || message.isBlank()) return
-        val language = if (message.any { it in '\u0900'..'\u097F' }) {
+        val sourceHeading = Regex("(?im)^Sources\\s*:").find(message)
+        val spokenMessage = sourceHeading?.let { message.substring(0, it.range.first).trim() }
+            ?: message
+        if (!::tts.isInitialized || speechMuted || spokenMessage.isBlank()) return
+        val language = if (spokenMessage.any { it in '\u0900'..'\u097F' }) {
             Locale("hi", "IN")
         } else {
             Locale("en", "IN")
@@ -1173,7 +1179,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (tts.isLanguageAvailable(language) >= TextToSpeech.LANG_AVAILABLE) {
             tts.language = language
         }
-        tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "bittu_reply")
+        tts.speak(spokenMessage, TextToSpeech.QUEUE_FLUSH, null, "bittu_reply")
     }
 
     override fun onInit(statusCode: Int) {
