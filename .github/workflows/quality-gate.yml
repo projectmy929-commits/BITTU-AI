@@ -57,9 +57,11 @@ jobs:
         run: |
           set -euo pipefail
           MODEL_DIR="sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
+          MODEL_SHA256="68447f4fbc67e70eee3a93961f36e81e98f47aef73ce7e7ca00885c6cd3616a6"
           curl -fL --retry 3 \
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/${MODEL_DIR}.tar.bz2" \
             -o /tmp/bittu-kws.tar.bz2
+          echo "$MODEL_SHA256  /tmp/bittu-kws.tar.bz2" | sha256sum --check --status
           tar -xjf /tmp/bittu-kws.tar.bz2
           mkdir -p android/app/src/main/assets/bittu_kws
           printf '%s\n' \
@@ -80,6 +82,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
+      - name: Run Android unit tests
+        run: gradle -p android testDebugUnitTest --no-daemon --stacktrace
       - name: Build debug APK
         run: gradle -p android assembleDebug --no-daemon --stacktrace
       - name: Upload verified APK

@@ -51,6 +51,54 @@ class TestAPIMemoryIsolation(unittest.TestCase):
         memory.get_facts.assert_not_called()
         memory.get_summary.assert_not_called()
 
+    def test_api_models_accept_full_memory_snapshot(self):
+        from backend.api_server import ChatRequest, MemoryUpdateRequest
+
+        long_content = "m" * 19500
+        chat = ChatRequest(
+            message="What do you remember?",
+            session_id="s" * 40,
+            memory_context=long_content,
+        )
+        update = MemoryUpdateRequest(
+            session_id="s" * 40,
+            content=long_content,
+        )
+
+        self.assertEqual(len(chat.memory_context), 19500)
+        self.assertEqual(len(update.content), 19500)
+
+    def test_prompt_keeps_full_memory_context_above_legacy_limit(self):
+        memory = MagicMock()
+        offline = MagicMock()
+        long_note = "x" * 19500
+
+        brain = AIBrain(
+            memory=memory,
+            offline_brain=offline,
+            ai_mode="offline",
+        )
+
+        prompt = brain._build_prompt(
+            "What do you remember?",
+            memory_context=long_note,
+            include_global_memory=False,
+        )
+
+        self.assertIn(long_note, prompt)
+        memory.get_history.assert_not_called()
+
+    def test_profile_memory_merge_supports_full_snapshot_size(self):
+        from backend.api_server import _merge_memory
+
+        existing = "local:" + ("x" * 9800)
+        incoming = "cloud:" + ("y" * 9800)
+        merged = _merge_memory(existing, incoming)
+
+        self.assertLessEqual(len(merged), 20000)
+        self.assertIn("local:", merged)
+        self.assertIn("cloud:", merged)
+
     def test_api_style_ask_does_not_write_shared_memory(self):
         memory = MagicMock()
         offline = MagicMock()

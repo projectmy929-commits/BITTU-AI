@@ -6,6 +6,7 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
+import android.provider.AlarmClock
 import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.Settings
@@ -26,13 +27,15 @@ class PhoneCommandRouter(
         context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
 
     fun handleCommand(rawCommand: String): Boolean {
-        val command = rawCommand
+        val command = normalizeDigits(rawCommand)
             .lowercase(Locale.ROOT)
             .replace(Regex("[,.!?।]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
 
         return when {
+            handleTimerCommand(command) -> true
+            handleAlarmCommand(command) -> true
             isCallHistoryRequest(command) -> openCallHistory()
             isCallRequest(command) -> startContactAction(ContactAction.CALL)
             isSmsToContactRequest(command) -> startContactAction(ContactAction.SMS)
@@ -73,18 +76,6 @@ class PhoneCommandRouter(
                 "flash off"
             ) -> setTorch(false)
 
-            // OPEN YOUTUBE
-            containsAny(command, "youtube", "you tube", "यूट्यूब") ->
-                openApp("com.google.android.youtube", "YouTube")
-
-            // OPEN WHATSAPP
-            containsAny(command, "whatsapp", "व्हाट्सएप", "व्हाट्स ऐप") ->
-                openApp("com.whatsapp", "WhatsApp")
-
-            // OPEN CHROME
-            containsAny(command, "chrome", "क्रोम") ->
-                openApp("com.android.chrome", "Chrome")
-
             // VOLUME UP
             containsAny(
                 command,
@@ -124,6 +115,114 @@ class PhoneCommandRouter(
                 openSettings(Settings.ACTION_SETTINGS, "Phone settings")
 
             else -> handleGeneralAppCommand(command)
+        }
+    }
+
+    private fun normalizeDigits(value: String): String = buildString(value.length) {
+        value.forEach { char ->
+            append(if (char in '०'..'९') ('0'.code + (char - '०')).toChar() else char)
+        }
+    }
+
+    private fun handleTimerCommand(command: String): Boolean {
+        val isTimerIntent = containsAny(
+            command,
+            "set timer", "start timer", "timer lagao", "timer laga do",
+            "timer chalao", "ka timer", "minute timer", "minutes timer",
+            "min timer", "mins timer", "second timer", "seconds timer",
+            "hour timer", "hours timer", "मिनट टाइमर", "का टाइमर",
+            "टाइमर लगाओ", "टाइमर चला", "टाइमर शुरू"
+        )
+        if (!isTimerIntent) return false
+
+        val duration = Regex(
+            """(\d{1,3})\s*(seconds?|secs?|sec|minutes?|mins?|min|hours?|hrs?|घंटे?|घंटा|मिनट|मिनिट|सेकंड)"""
+        ).find(command)
+        if (duration == null) {
+            speak("Kitne samay ka timer lagana hai? Jaise 5 minute ka timer.")
+            return true
+        }
+
+        val amount = duration.groupValues[1].toIntOrNull() ?: 0
+        val unit = duration.groupValues[2]
+        val multiplier = when {
+            unit.startsWith("hour") || unit.startsWith("hr") || unit.startsWith("घंट") -> 3600
+            unit.startsWith("sec") || unit.startsWith("सेकंड") -> 1
+            else -> 60
+        }
+        val seconds = amount.toLong() * multiplier
+        if (seconds !in 1L..86400L) {
+            speak("Timer 1 second se 24 ghante ke beech ka rakhein.")
+            return true
+        }
+
+        return launchClockIntent(
+            Intent(AlarmClock.ACTION_SET_TIMER)
+                .putExtra(AlarmClock.EXTRA_LENGTH, seconds.toInt())
+                .putExtra(AlarmClock.EXTRA_MESSAGE, "BITTU timer")
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, false),
+            "Timer set karne ka Clock screen khol raha hoon. Wahan confirm karein."
+        )
+    }
+
+    private fun handleAlarmCommand(command: String): Boolean {
+        val isAlarmIntent = containsAny(
+            command,
+            "set alarm", "alarm set", "alarm lagao", "alarm laga do",
+            "alarm set karo", "wake me", "जगाने का अलार्म",
+            "अलार्म लगाओ", "अलार्म लगा दो", "अलार्म सेट"
+        )
+        if (!isAlarmIntent) return false
+
+        val clockTime = Regex("""\b(\d{1,2})[:.](\d{2})\b""").find(command)
+        val hourOnly = Regex("""(?:^|\s)(\d{1,2})\s*(am|pm|baje|बजे)(?:\s|$)""").find(command)
+        var hour = clockTime?.groupValues?.get(1)?.toIntOrNull()
+            ?: hourOnly?.groupValues?.get(1)?.toIntOrNull()
+        val minute = clockTime?.groupValues?.get(2)?.toIntOrNull() ?: 0
+
+        if (hour == null) {
+            speak("Kis samay ka alarm lagana hai? Jaise subah 6 baje ya 6:30 PM.")
+            return true
+        }
+        if (minute !in 0..59 || hour !in 0..23) {
+            speak("Alarm ka time sahi format mein batayein, jaise 6:30 AM.")
+            return true
+        }
+
+        val isPm = command.contains("pm") ||
+            containsAny(command, "shaam", "sham", "evening", "raat", "रात", "शाम")
+        val isAm = command.contains("am") ||
+            containsAny(command, "subah", "morning", "सुबह", "सवेरे")
+        if (hour in 1..12 && !isPm && !isAm) {
+            speak("Subah ya shaam? AM ya PM confirm karke alarm lagaiye.")
+            return true
+        }
+        if (hour in 1..12 && isPm && hour < 12) hour += 12
+        if (hour == 12 && isAm) hour = 0
+
+        return launchClockIntent(
+            Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                .putExtra(AlarmClock.EXTRA_MESSAGE, "BITTU alarm")
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, false),
+            "Alarm set karne ka Clock screen khol raha hoon. Time check karke confirm karein."
+        )
+    }
+
+    private fun launchClockIntent(intent: Intent, successMessage: String): Boolean {
+        return try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (context.packageManager.resolveActivity(intent, 0) == null) {
+                speak("Is phone par compatible Clock app nahi mili.")
+                return true
+            }
+            context.startActivity(intent)
+            speak(successMessage)
+            true
+        } catch (_: Exception) {
+            speak("Clock app nahi khul payi. Phone ki Clock app se dobara try karein.")
+            true
         }
     }
 

@@ -28,10 +28,18 @@ class BittuV2Core(context: Context) {
     /** Local profile data is namespaced by the signed-in account. */
     fun setAccountId(userId: String?) {
         val safeId = userId?.trim()?.takeIf { it.isNotEmpty() } ?: "guest"
+        // Preserve notes captured in offline guest mode when the owner signs in.
+        // Notes from another authenticated account are never copied across accounts.
+        val guestSnapshot = if (accountScope == "guest" && safeId != "guest") {
+            memoryContext()
+        } else {
+            ""
+        }
         prefs.edit()
             .putString("active_account_id", safeId)
             .putString("active_profile", "owner")
             .apply()
+        if (guestSnapshot.isNotBlank()) restoreMemoryContext(guestSnapshot)
     }
 
     val sessionId: String
@@ -90,7 +98,7 @@ class BittuV2Core(context: Context) {
             if (!item.equals(clean, ignoreCase = true)) items.put(item)
         }
         items.put(clean)
-        while (items.length() > 40) items.remove(0)
+        while (items.length() > 80) items.remove(0)
         prefs.edit().putString(memoryKey(), items.toString()).apply()
         return "Theek hai, aapki personal profile mein yaad rakh liya: $clean"
     }
@@ -100,20 +108,19 @@ class BittuV2Core(context: Context) {
         return (0 until items.length())
             .mapNotNull { i -> items.optString(i).takeIf { it.isNotBlank() } }
             .joinToString("\n")
-            .take(4000)
+            .take(20000)
     }
 
 
-    /** Replace local profile memory with the authenticated cloud snapshot. */
+    /**
+     * Merge an authenticated cloud snapshot into local memory without deleting
+     * device-only notes when the cloud is empty or temporarily behind.
+     */
     fun restoreMemoryContext(context: String) {
-        val cleanLines = context.lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .distinctBy { it.lowercase(Locale.ROOT) }
-            .toList()
-            .takeLast(40)
+        val local = memories()
+        val localNotes = (0 until local.length()).map { index -> local.optString(index) }
         val restored = JSONArray()
-        cleanLines.forEach { restored.put(it.take(240)) }
+        MemorySnapshotMerger.merge(localNotes, context).forEach { restored.put(it) }
         prefs.edit().putString(memoryKey(), restored.toString()).apply()
     }
 
