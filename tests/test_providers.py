@@ -120,7 +120,7 @@ class TestBITTUProviders(unittest.TestCase):
 
         self.assertEqual(
             OpenRouterProvider().model,
-            "openai/gpt-6-luna",
+            "openrouter/free",
         )
 
     def test_provider_status_has_availability(self):
