@@ -6,7 +6,7 @@ BITTU AI is the existing Kotlin Android assistant with a Python FastAPI backend.
 
 - **Android:** Kotlin, Android SDK 35, min SDK 23, Gradle 8.11.1, Java/Kotlin 17.
 - **Backend:** FastAPI on Render at `https://bittu-ai.onrender.com`.
-- **AI:** Google Gemini through the server-side `GEMINI_API_KEY` and `GEMINI_MODEL` environment variables. The backend router also supports optional providers when their server keys are configured.
+- **AI:** Provider router with server-side credentials. BITTU production chat uses one online model only: Tencent Hy4 Flash through OpenRouter's free endpoint. It does not switch to a second model or a local/offline AI brain.
 - **Authentication:** Supabase Auth email/password. The Android client stores access/refresh tokens encrypted with AES-GCM using Android Keystore.
 - **Cloud data:** Supabase PostgreSQL. `bittu_messages`, `bittu_session_memories`, and `bittu_chat_requests` use user-scoped Row Level Security; the app's authenticated JWT is required.
 - **Local storage:** app-private preferences, separate by account and selected local profile.
@@ -34,8 +34,11 @@ The migration adds authenticated ownership (`user_id` referencing `auth.users`),
 
 | Variable | Purpose |
 |---|---|
-| `GEMINI_API_KEY` | Gemini credential; server-side only |
-| `GEMINI_MODEL` | Gemini model selection |
+| `OPENROUTER_API_KEY` | OpenRouter credential; server-side only |
+| `OPENROUTER_MODEL` | Defaults to `tencent/hy4-flash:free` |
+| `AI_DEFAULT_PROVIDER` | Set to `openrouter` to select the free model route |
+| `GEMINI_API_KEY` | Optional legacy provider credential; server-side only |
+| `GEMINI_MODEL` | Optional legacy Gemini model selection |
 | `BITTU_SUPABASE_URL` | Dedicated BITTU Supabase project URL |
 | `BITTU_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key for PostgREST |
 
@@ -64,6 +67,23 @@ Optional AI provider keys are consumed only by the backend. `TAVILY_API_KEY` is 
 - Synchronous Supabase/Gemini work runs through FastAPI's worker-thread route handling; each chat request owns its result metadata, and `/status` never exposes another user's last answer.
 - The wake-word feature must be tested on the target device; CI compilation does not prove microphone recognition accuracy.
 - No physical-device installation, account signup using a real user email, or on-device voice test is implied by a successful CI build.
+
+
+### Single online AI brain
+
+BITTU production chat uses only `tencent/hy4-flash:free` through OpenRouter. The backend is configured in online mode and does not fall back to another model or the local offline brain. If Hy4 Flash is unavailable or its free-tier quota is exhausted, BITTU returns an online-service error; it does not silently answer using a different model.
+
+Configure these variables in Render:
+
+```env
+OPENROUTER_API_KEY=<your OpenRouter API key>
+OPENROUTER_MODEL=tencent/hy4-flash:free
+AI_DEFAULT_PROVIDER=openrouter
+```
+
+The API key stays server-side and must never be committed to GitHub or included in the Android APK. OpenRouter free endpoints have shared rate limits and availability can change. Web search remains a separate service and requires its own configured search key.
+
+The Render environment must be updated manually by an account owner. Repository changes do not alter the live service until merged, deployed, and configured.
 
 ## Development
 

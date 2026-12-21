@@ -341,6 +341,60 @@ class TestBITTUBrain(unittest.TestCase):
             "deepseek",
         )
 
+    def test_free_only_router_never_tries_paid_provider_fallback(self):
+        from brain.ai_router import AIRouter
+
+        router = AIRouter(default_provider="gemini")
+        router.free_only = True
+
+        free_provider = MagicMock()
+        free_provider.get_status.return_value = {"available": True}
+        free_provider.generate.side_effect = RuntimeError("free endpoints unavailable")
+
+        paid_provider = MagicMock()
+        paid_provider.get_status.return_value = {"available": True}
+        router.providers = {
+            "openrouter": free_provider,
+            "gemini": paid_provider,
+        }
+
+        result = router.generate_with_fallback(
+            "hello",
+            preferred_provider="gemini",
+        )
+
+        self.assertFalse(result["success"])
+        free_provider.generate.assert_called_once_with("hello")
+        paid_provider.generate.assert_not_called()
+
+    def test_online_brain_does_not_switch_to_offline_after_model_failure(self):
+        from brain.ai_brain import AIBrain
+
+        memory = MagicMock()
+        memory.get_history.return_value = []
+        memory.get_facts.return_value = []
+        memory.get_summary.return_value = ""
+
+        router = MagicMock()
+        router.generate_with_fallback.return_value = {
+            "success": False,
+            "provider": None,
+            "answer": None,
+            "errors": {"openrouter": "rate limited"},
+        }
+
+        offline = MagicMock()
+        brain = AIBrain(
+            memory=memory,
+            offline_brain=offline,
+            ai_router=router,
+            ai_mode="online",
+        )
+        answer = brain.ask("Explain this")
+
+        self.assertIn("online", answer.lower())
+        offline.respond.assert_not_called()
+
     def test_model_manager_creation(self):
         from brain.model_manager import ModelManager
         self.assertIsNotNone(ModelManager())

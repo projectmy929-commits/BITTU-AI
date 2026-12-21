@@ -5,6 +5,7 @@ Routes requests to configured AI providers.
 """
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import os
 from typing import Any, Dict, List, Optional
 
 from brain.providers import create_provider, get_provider_names
@@ -20,6 +21,7 @@ class AIRouter:
     ):
         self.default_provider = default_provider.lower().strip()
         self.provider_settings = provider_settings or {}
+        self.free_only = True  # BITTU production brain is one online free model only.
         self.providers: Dict[str, Any] = {}
         self.last_provider: Optional[str] = None
 
@@ -74,6 +76,8 @@ class AIRouter:
             raise ValueError("Prompt cannot be empty.")
 
         selected = (provider or self.default_provider).lower().strip()
+        if self.free_only and selected != "openrouter":
+            raise RuntimeError("AI_FREE_ONLY is enabled; only the OpenRouter free route is allowed.")
 
         if selected not in self.providers:
             raise ValueError(f"Provider not loaded: {selected}")
@@ -97,16 +101,22 @@ class AIRouter:
         prompt: str,
         preferred_provider: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Try providers in order until one succeeds."""
+        """Use only the configured OpenRouter model; no second provider/model fallback."""
         preferred = (
             preferred_provider or self.default_provider
         ).lower().strip()
 
-        order = [preferred]
-        order.extend(
-            name for name in self.get_available_providers()
-            if name != preferred
-        )
+        if self.free_only:
+            # Free-only mode must never fall through to a paid provider such as
+            # Gemini, Claude, or another configured integration.
+            preferred = "openrouter"
+            order = ["openrouter"]
+        else:
+            order = [preferred]
+            order.extend(
+                name for name in self.get_available_providers()
+                if name != preferred
+            )
 
         errors = {}
 
@@ -144,7 +154,7 @@ class AIRouter:
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt cannot be empty.")
 
-        selected = providers or self.get_available_providers()
+        selected = ["openrouter"] if self.free_only else (providers or self.get_available_providers())
         selected = list(dict.fromkeys(
             name.lower().strip() for name in selected
         ))

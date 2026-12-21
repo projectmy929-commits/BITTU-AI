@@ -42,7 +42,8 @@ if _allowed_origins:
     )
 
 security = SecurityManager()
-ai_brain = AIBrain()
+# BITTU uses one online AI brain: OpenRouter-hosted Tencent Hy4 Flash.
+ai_brain = AIBrain(default_provider="openrouter", ai_mode="online")
 cloud_memory = CloudMemoryStore()
 
 

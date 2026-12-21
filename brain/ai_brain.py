@@ -297,10 +297,27 @@ class AIBrain:
 
                 return answer
 
-        # All online providers failed.
+        # All online providers failed. In hybrid mode, try the existing
+        # offline capabilities before returning an unavailable message.
         if self.ai_mode == "hybrid":
+            offline_answer = self.offline.respond(message)
+            if isinstance(offline_answer, str) and offline_answer.strip():
+                answer = offline_answer.strip()
+                if persist_memory:
+                    self.memory.save("user", message)
+                    self.memory.save("assistant", answer)
+                self.last_result = {
+                    "success": True,
+                    "mode": "offline_fallback",
+                    "provider": "offline",
+                    "answer": answer,
+                    "errors": result.get("errors", {}),
+                }
+                return answer
+
             answer = (
                 "अभी online AI service उपलब्ध नहीं है। "
+                "Offline mode में केवल सीमित सुविधाएँ उपलब्ध हैं। "
                 "Internet या API configuration जाँचें।"
             )
         else:
@@ -327,6 +344,10 @@ class AIBrain:
     def get_status(self) -> Dict[str, Any]:
         return {
             "mode": self.ai_mode,
+            "routing": {
+                "default_provider": self.router.default_provider,
+                "free_only": self.router.free_only,
+            },
             "memory": self.memory.get_stats(),
             "providers": self.router.get_provider_status(),
             "web_search": self.web_search.get_status(),
