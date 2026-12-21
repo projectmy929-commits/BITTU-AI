@@ -42,7 +42,8 @@ if _allowed_origins:
     )
 
 security = SecurityManager()
-ai_brain = AIBrain()
+# Keep the legacy Gemini default until Render is explicitly configured for OpenRouter.
+ai_brain = AIBrain(default_provider=os.getenv("AI_DEFAULT_PROVIDER", "gemini").strip().lower())
 cloud_memory = CloudMemoryStore()
 
 
