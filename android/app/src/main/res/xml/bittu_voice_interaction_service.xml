@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:sessionService="com.bittu.ai.BittuVoiceInteractionSessionService"
-    android:supportsAssist="false"
+    android:recognitionService="com.bittu.ai.BittuRecognitionService"
+    android:supportsAssist="true"
     android:supportsLocalInteraction="true"
     android:supportsLaunchVoiceAssistFromKeyguard="false" />
