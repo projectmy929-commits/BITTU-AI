@@ -20,7 +20,8 @@ internal object MemorySnapshotMerger {
         fun add(raw: String) {
             val clean = raw.trim().take(itemLimit)
             if (clean.isNotBlank()) {
-                merged.putIfAbsent(clean.lowercase(Locale.ROOT), clean)
+                val key = clean.lowercase(Locale.ROOT)
+                if (!merged.containsKey(key)) merged[key] = clean
             }
         }
 
