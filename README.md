@@ -1,75 +1,89 @@
+# BITTU AI
 
-BITTU-AI
+BITTU AI is the existing Kotlin Android assistant with a Python FastAPI backend. It supports Hindi, Hinglish and English text/voice workflows, local phone commands, and authenticated online AI chat.
 
-A free hybrid Hindi voice AI assistant for Android.
+## Architecture
 
-BITTU-AI is an Android AI assistant project designed to make AI interaction easier through Hindi voice commands and text conversations.
+- **Android:** Kotlin, Android SDK 35, min SDK 23, Gradle 8.11.1, Java/Kotlin 17.
+- **Backend:** FastAPI on Render at `https://bittu-ai.onrender.com`.
+- **AI:** Google Gemini through the server-side `GEMINI_API_KEY` and `GEMINI_MODEL` environment variables. The backend router also supports optional providers when their server keys are configured.
+- **Authentication:** Supabase Auth email/password. The Android client stores access/refresh tokens encrypted with AES-GCM using Android Keystore.
+- **Cloud data:** Supabase PostgreSQL. `bittu_messages`, `bittu_session_memories`, and `bittu_chat_requests` use user-scoped Row Level Security; the app's authenticated JWT is required.
+- **Local storage:** app-private preferences, separate by account and selected local profile.
 
-Features
+## Features
 
-- Hindi, Hinglish and English interaction
-- Voice input and text-to-speech
-- Hybrid AI mode (online + offline)
-- AI provider integration
-- Smart conversation system
-- Floating assistant interface
-- Android app launching
-- Basic phone command integration
+- Text chat with conversation history loaded from the authenticated user's cloud session.
+- Account registration, sign-in, token refresh, and sign-out.
+- Profile memory restore, update, and explicit clear across app reinstalls.
+- Idempotent chat request IDs to prevent duplicate turns when a client retries.
+- Hindi speech recognition and Hindi/English text-to-speech using Android speech services when available.
+- One bounded retry for speech no-match / speech-timeout errors and network/API transient errors.
+- Existing local actions: flashlight, contacts/dialer handoff, maps, notifications, floating bubble, accessibility screen reading, and optional on-device wake-word service.
+- Guest/offline mode for supported local commands. Cloud AI chat is available only after signing in.
 
-Some features are under development.
+## Supabase schema
 
-Project Goals
+The reproducible migration is `supabase/migrations/20261221080000_secure_bittu_memory_with_auth_and_idempotency.sql`.
 
-- Build a free Android voice assistant.
-- Support natural Hindi conversations.
-- Integrate multiple AI providers.
-- Add useful phone-control features.
-- Provide a simple and user-friendly interface.
+The migration adds authenticated ownership (`user_id` referencing `auth.users`), chat request IDs, an idempotency table, and `authenticated`-only RLS. Never expose a Supabase service-role key in Android or this repository.
 
-Technology
+## Required server environment
 
-- Kotlin
-- Android SDK
-- Gradle
-- Python (AI backend)
-- GitHub Actions
+| Variable | Purpose |
+|---|---|
+| `GEMINI_API_KEY` | Gemini credential; server-side only |
+| `GEMINI_MODEL` | Gemini model selection |
+| `BITTU_SUPABASE_URL` | Dedicated BITTU Supabase project URL |
+| `BITTU_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key for PostgREST |
 
-Android APK
+Optional AI provider keys are consumed only by the backend. `TAVILY_API_KEY` is needed to enable live web search; web search is not available when that key is absent. Never add provider secrets to the APK or GitHub source.
 
-APK builds are managed through GitHub Actions.
+## GitHub Actions and APKs
 
-Repository
+- `BITTU AI Quality Gate` runs Python dependency checks, syntax checks, automated tests, and Android build verification.
+- `BITTU AI Android APK` always builds a debug APK. On a trusted push/dispatch to `main`, it also builds a release APK signed with the stable app keystore.
+- Configure these repository Actions secrets for a stable signed release: `BITTU_KEYSTORE_BASE64`, `BITTU_KEYSTORE_PASSWORD`, `BITTU_KEY_ALIAS`, and `BITTU_KEY_PASSWORD`.
+- Pull-request builds do not receive signing secrets and are build-validation artifacts only. Do not distribute those debug APKs as production releases.
 
-"BITTU-AI on GitHub" (https://github.com/projectmy929-commits/BITTU-AI)
+## Current deployment
 
-Project Status
+- Render service: `https://bittu-ai.onrender.com`.
+- Health endpoint: `GET /health` (public).
+- Authenticated diagnostics: `GET /status` and `GET /providers` require a Supabase bearer access token.
+- Only Gemini was verified as configured in the last deployment audit. Other providers and Tavily search require their own server-side credentials.
 
-Development in progress.
+## Voice and device limitations
 
-License
+- Speech-to-text uses the Android speech-recognition service and depends on the installed recognition provider, language packs, microphone permission, and device/network conditions.
+- Text-to-speech depends on available Hindi/English voice data in Android settings.
+- The foreground voice and wake-word services display a persistent notification and can be stopped by the user. Android/OEM battery and background-execution policies can still affect them.
+- The wake-word feature must be tested on the target device; CI compilation does not prove microphone recognition accuracy.
+- No physical-device installation, account signup using a real user email, or on-device voice test is implied by a successful CI build.
 
-License details will be added later.
+## Development
 
-## BITTU AI V2 foundation
+Run Python tests locally:
 
-- Two selectable local profiles (Owner and Second User), with separate on-device memory.
-- Offline Hindi/Hinglish helper for greetings, help, time, and explicit memory commands.
-- Online AI requests receive the active profile session and that profile's saved memory context.
-- Expanded natural Hindi flashlight phrases, subject to Android camera permission and device support.
-- Memory stays in app-private local storage in this starter implementation; cloud sync is not enabled yet.
+```bash
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+```
 
-### Privacy and platform limits
+Build the debug Android APK:
 
-- Profile selection separates app data but is not a login or secure voice identity check. Anyone with access to the unlocked app may switch profiles.
-- Wake-word listening depends on Android foreground-service, microphone, battery, and notification rules.
-- Speech-to-text may use the Android speech service and may require network access depending on the device settings.
-- Offline responses are a small local intent engine, not a fully offline large language model.
-- Online AI availability depends on the existing backend service and its provider configuration.
+```bash
+gradle -p android assembleDebug
+```
 
-## Live internet search
+Build a signed release APK only after the stable keystore environment variables are configured:
 
-- The Android app already has the Android INTERNET permission and sends chat requests to the HTTPS backend.
-- Current-information questions (for example, today's movie releases, recent news, and latest updates) now use the backend Web Search integration before the AI provider writes its answer.
-- Configure `TAVILY_API_KEY` as a server-side environment variable in the backend hosting service (Render). Do not put this key in the Android app, GitHub source, or a chat message.
-- The API status response reports whether web search is configured. If the key is missing or the search service is unavailable, BITTU reports that it could not verify live information instead of guessing.
-- Ordinary chat continues to use the configured online AI provider; offline mode remains local.
+```bash
+gradle -p android assembleRelease
+```
+
+The project is actively maintained; check the latest GitHub Actions run for verified build/test status rather than relying on a static status label.
+
+## Repository
+
+https://github.com/projectmy929-commits/BITTU-AI
