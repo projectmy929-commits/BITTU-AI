@@ -19,9 +19,18 @@ class BittuV2Core(context: Context) {
     val profileId: String
         get() = prefs.getString("active_profile", "owner") ?: "owner"
 
+    private val accountScope: String
+        get() = prefs.getString("active_account_id", "guest") ?: "guest"
+
+    /** Local profile data is namespaced by the signed-in account. */
+    fun setAccountId(userId: String?) {
+        val safeId = userId?.trim()?.takeIf { it.isNotEmpty() } ?: "guest"
+        prefs.edit().putString("active_account_id", safeId).apply()
+    }
+
     val sessionId: String
         get() {
-            val key = "session_id_$profileId"
+            val key = "session_id_${accountScope}_$profileId"
             val existing = prefs.getString(key, null)
             if (!existing.isNullOrBlank()) return existing
             val created = "bittu-v2-$profileId-" + UUID.randomUUID().toString()
@@ -43,7 +52,7 @@ class BittuV2Core(context: Context) {
             .show()
     }
 
-    private fun memoryKey() = "memory_$profileId"
+    private fun memoryKey() = "memory_${accountScope}_$profileId"
 
     private fun memories(): JSONArray = try {
         JSONArray(prefs.getString(memoryKey(), "[]") ?: "[]")
