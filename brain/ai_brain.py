@@ -235,8 +235,8 @@ class AIBrain:
                 answer = (
                     "Yeh sawaal latest/live jaankari maangta hai, lekin BITTU ka "
                     "live web search abhi configured nahi hai. General AI chat chal sakti hai, "
-                    "par current facts verify karne ke liye backend par TAVILY_API_KEY "
-                    "configure karna hoga. Main bina source ke latest information guess nahi karunga."
+                    "par current facts verify karne ke liye backend par SEARXNG_BASE_URL ya "
+                    "TAVILY_API_KEY configure karna hoga. Main bina source ke latest information guess nahi karunga."
                 )
                 if persist_memory:
                     self.memory.save("user", message)
@@ -287,7 +287,7 @@ class AIBrain:
                     "web_search": (
                         {
                             "success": True,
-                            "provider": "tavily",
+                            "provider": search_data.get("provider", "search"),
                             "result_count": search_data.get("result_count", 0),
                         }
                         if search_data is not None
@@ -344,10 +344,7 @@ class AIBrain:
     def get_status(self) -> Dict[str, Any]:
         return {
             "mode": self.ai_mode,
-            "routing": {
-                "default_provider": self.router.default_provider,
-                "free_only": self.router.free_only,
-            },
+            "routing": self.router.get_routing_status(),
             "memory": self.memory.get_stats(),
             "providers": self.router.get_provider_status(),
             "web_search": self.web_search.get_status(),
