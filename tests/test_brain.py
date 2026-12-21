@@ -341,6 +341,63 @@ class TestBITTUBrain(unittest.TestCase):
             "deepseek",
         )
 
+    def test_free_only_router_never_tries_paid_provider_fallback(self):
+        from brain.ai_router import AIRouter
+
+        router = AIRouter(default_provider="gemini")
+        router.free_only = True
+
+        free_provider = MagicMock()
+        free_provider.get_status.return_value = {"available": True}
+        free_provider.generate.side_effect = RuntimeError("free endpoints unavailable")
+
+        paid_provider = MagicMock()
+        paid_provider.get_status.return_value = {"available": True}
+        router.providers = {
+            "openrouter": free_provider,
+            "gemini": paid_provider,
+        }
+
+        result = router.generate_with_fallback(
+            "hello",
+            preferred_provider="gemini",
+        )
+
+        self.assertFalse(result["success"])
+        free_provider.generate.assert_called_once_with("hello")
+        paid_provider.generate.assert_not_called()
+
+    def test_hybrid_brain_uses_offline_capability_after_online_failure(self):
+        from brain.ai_brain import AIBrain
+
+        memory = MagicMock()
+        memory.get_history.return_value = []
+        memory.get_facts.return_value = []
+        memory.get_summary.return_value = ""
+
+        router = MagicMock()
+        router.generate_with_fallback.return_value = {
+            "success": False,
+            "provider": None,
+            "answer": None,
+            "errors": {"openrouter": "rate limited"},
+        }
+
+        offline = MagicMock()
+        offline.respond.side_effect = [None, "Calculation result: 4"]
+
+        brain = AIBrain(
+            memory=memory,
+            offline_brain=offline,
+            ai_router=router,
+            ai_mode="hybrid",
+        )
+        answer = brain.ask("2 + 2")
+
+        self.assertEqual(answer, "Calculation result: 4")
+        self.assertEqual(brain.last_result["mode"], "offline")
+        self.assertEqual(brain.last_result["provider"], None)
+
     def test_model_manager_creation(self):
         from brain.model_manager import ModelManager
         self.assertIsNotNone(ModelManager())
