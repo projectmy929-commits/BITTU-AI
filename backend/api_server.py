@@ -131,23 +131,27 @@ async def chat(
         )
 
     try:
-        if session_manager.get_session(session_id) is None:
-            session_manager.create_session(session_id=session_id)
-
         if cloud_memory.enabled:
             try:
                 conversation_history = cloud_memory.get_history(session_id, limit=12)
-                cloud_profile_memory = cloud_memory.get_memory(session_id)
+                incoming_memory = (request.memory_context or "").strip()
+                if incoming_memory:
+                    # Sync the app's profile-scoped local memory to cloud storage.
+                    cloud_memory.save_memory(session_id, incoming_memory)
+                    cloud_profile_memory = incoming_memory
+                else:
+                    # Restore cloud memory when the device has no local copy.
+                    cloud_profile_memory = cloud_memory.get_memory(session_id)
             except requests.RequestException:
-                logger.exception("Cloud memory read failed")
+                logger.exception("Cloud memory read/write failed")
                 raise HTTPException(status_code=503, detail="BITTU cloud memory is temporarily unavailable.")
         else:
+            if session_manager.get_session(session_id) is None:
+                session_manager.create_session(session_id=session_id)
             conversation_history = session_manager.get_history(session_id, limit=12)
-            cloud_profile_memory = ""
+            cloud_profile_memory = request.memory_context or ""
 
-        merged_memory = "\n".join(
-            part for part in (request.memory_context or "", cloud_profile_memory) if part
-        )
+        merged_memory = cloud_profile_memory
         answer = ai_brain.ask(
             message,
             provider=request.provider,
@@ -171,9 +175,6 @@ async def chat(
             assistant_saved = session_manager.add_message(session_id, "assistant", answer)
             if not user_saved or not assistant_saved:
                 raise RuntimeError("Conversation history could not be saved.")
-
-        session_manager.add_message(session_id, "user", message)
-        session_manager.add_message(session_id, "assistant", answer)
 
         last_result = ai_brain.last_result
         provider_name = last_result.get("provider") or "offline"
