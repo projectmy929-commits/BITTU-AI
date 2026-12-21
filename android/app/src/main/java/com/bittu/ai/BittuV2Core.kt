@@ -86,6 +86,25 @@ class BittuV2Core(context: Context) {
             .take(4000)
     }
 
+
+    /** Replace local profile memory with the authenticated cloud snapshot. */
+    fun restoreMemoryContext(context: String) {
+        val cleanLines = context.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase(Locale.ROOT) }
+            .toList()
+            .takeLast(40)
+        val restored = JSONArray()
+        cleanLines.forEach { restored.put(it.take(240)) }
+        prefs.edit().putString(memoryKey(), restored.toString()).apply()
+    }
+
+    /** Keep device and cloud state consistent after an explicit forget command. */
+    fun clearLocalMemory() {
+        prefs.edit().remove(memoryKey()).apply()
+    }
+
     private fun containsAny(text: String, phrases: List<String>) =
         phrases.any { text.contains(it) }
 
