@@ -21,7 +21,7 @@ class AIRouter:
     ):
         self.default_provider = default_provider.lower().strip()
         self.provider_settings = provider_settings or {}
-        self.free_only = os.getenv("AI_FREE_ONLY", "false").strip().lower() in ("1", "true", "yes", "on")
+        self.free_only = True  # BITTU production brain is one online free model only.
         self.providers: Dict[str, Any] = {}
         self.last_provider: Optional[str] = None
 
@@ -101,7 +101,7 @@ class AIRouter:
         prompt: str,
         preferred_provider: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Try providers in order until one succeeds."""
+        """Use only the configured OpenRouter model; no second provider/model fallback."""
         preferred = (
             preferred_provider or self.default_provider
         ).lower().strip()
