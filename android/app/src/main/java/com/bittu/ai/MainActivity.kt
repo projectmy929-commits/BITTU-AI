@@ -3,6 +3,7 @@ package com.bittu.ai
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.LocationManager
@@ -59,6 +60,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val CAMERA_REQUEST = 102
         private const val LOCATION_REQUEST = 103
         private const val NOTIFICATION_REQUEST = 104
+        private const val ASSISTANT_ROLE_REQUEST = 106
         private const val API_URL = "https://bittu-ai.onrender.com/chat"
         const val EXTRA_START_LISTENING = "com.bittu.ai.EXTRA_START_LISTENING"
         const val EXTRA_PENDING_TORCH_COMMAND = "com.bittu.ai.EXTRA_PENDING_TORCH_COMMAND"
@@ -310,6 +312,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onListen = { requestMicrophoneAndListen() },
             onGhost = { startGhostAssistant() },
             onWakeWord = { startWakeWordAssistant() },
+            onAssistantSetup = { requestAssistantRole() },
             onProfile = {
                 bittuCore.showProfilePicker(this) { selected ->
                     appendChat("BITTU: $selected active. Memory alag rahegi.")
@@ -509,7 +512,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (intent != null) {
             setIntent(intent)
             if (handlePasswordRecoveryIntent(intent)) return
-            if (dashboardCreated) handleContactPickerIntent(intent)
+            if (dashboardCreated) {
+                handleContactPickerIntent(intent)
+                if (intent.getBooleanExtra(EXTRA_START_LISTENING, false)) {
+                    intent.removeExtra(EXTRA_START_LISTENING)
+                    status.post {
+                        if (!isFinishing && !isDestroyed) requestMicrophoneAndListen()
+                    }
+                }
+            }
         }
     }
 
@@ -628,6 +639,58 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun appendChat(line: String) {
         conversation.append("\n$line\n")
+    }
+
+    private fun requestAssistantRole() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            status.text = "Default assistant selection is available on Android 10 and newer."
+            try {
+                startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+            } catch (_: Exception) {
+                startActivity(Intent(Settings.ACTION_SETTINGS))
+            }
+            return
+        }
+
+        val roleManager = getSystemService(RoleManager::class.java)
+        if (!roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
+            status.text = "This Android version does not expose the assistant app role."
+            return
+        }
+        if (roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
+            showSideButtonSetupInstructions()
+            return
+        }
+
+        try {
+            startActivityForResult(
+                roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT),
+                ASSISTANT_ROLE_REQUEST
+            )
+        } catch (error: Exception) {
+            status.text = "BITTU assistant setup could not open: ${error.message ?: "system settings error"}"
+        }
+    }
+
+    private fun showSideButtonSetupInstructions() {
+        AlertDialog.Builder(this)
+            .setTitle("BITTU assistant selected")
+            .setMessage(
+                "Ab Samsung Settings mein jaakar Side button ka Long press set karein:\n\n" +
+                    "Settings → Advanced features → Side button → Long press → Digital assistant → " +
+                    "Settings icon → BITTU AI.\n\n" +
+                    "Agar menu alag ho, Apps → Choose default apps → Digital assistant app mein BITTU AI select karein. " +
+                    "Uske baad Side/Power button hold karne par BITTU khulega aur microphone permission milne par sunna shuru karega."
+            )
+            .setPositiveButton("OPEN SETTINGS") { _, _ ->
+                try {
+                    startActivity(Intent(Settings.ACTION_SETTINGS))
+                } catch (_: Exception) {
+                    // Keep the instructions visible if the Settings app cannot be opened.
+                }
+            }
+            .setNegativeButton("CLOSE", null)
+            .show()
     }
 
     private fun requestMicrophoneAndListen() {
@@ -1129,6 +1192,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == ASSISTANT_ROLE_REQUEST) {
+            if (resultCode == RESULT_OK) showSideButtonSetupInstructions()
+            else Toast.makeText(this, "BITTU ko default assistant nahi banaya gaya.", Toast.LENGTH_LONG).show()
+            return
+        }
         if (requestCode != CONTACT_PICK_REQUEST) return
         if (resultCode != RESULT_OK) {
             speak("Contact selection cancel kar di gayi.")
