@@ -340,12 +340,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun stopSpeech() {
         if (::tts.isInitialized) tts.stop()
+        sendBroadcast(Intent(VoiceAssistantService.ACTION_STOP_SPEECH).setPackage(packageName))
         statusOrNull("Speech stopped.")
     }
 
     private fun toggleSpeechMute() {
         speechMuted = !speechMuted
         if (speechMuted && ::tts.isInitialized) tts.stop()
+        sendBroadcast(Intent(VoiceAssistantService.ACTION_TOGGLE_MUTE).setPackage(packageName))
         statusOrNull(if (speechMuted) "Voice output muted." else "Voice output unmuted.")
     }
 
