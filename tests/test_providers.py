@@ -28,6 +28,7 @@ class TestBITTUProviders(unittest.TestCase):
         "grok",
         "groq",
         "openrouter",
+        "self_hosted",
     ]
 
     def test_provider_registry_exists(self):
