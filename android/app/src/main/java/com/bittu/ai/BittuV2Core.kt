@@ -104,16 +104,28 @@ class BittuV2Core(context: Context) {
     }
 
 
-    /** Replace local profile memory with the authenticated cloud snapshot. */
+    /**
+     * Merge an authenticated cloud snapshot into local memory without deleting
+     * device-only notes when the cloud is empty or temporarily behind.
+     */
     fun restoreMemoryContext(context: String) {
-        val cleanLines = context.lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .distinctBy { it.lowercase(Locale.ROOT) }
-            .toList()
-            .takeLast(40)
+        val merged = LinkedHashMap<String, String>()
+
+        fun addMemory(raw: String) {
+            val clean = raw.trim().take(240)
+            if (clean.isNotBlank()) {
+                merged.putIfAbsent(clean.lowercase(Locale.ROOT), clean)
+            }
+        }
+
+        val local = memories()
+        for (index in 0 until local.length()) {
+            addMemory(local.optString(index))
+        }
+        context.lineSequence().forEach(::addMemory)
+
         val restored = JSONArray()
-        cleanLines.forEach { restored.put(it.take(240)) }
+        merged.values.toList().takeLast(40).forEach { restored.put(it) }
         prefs.edit().putString(memoryKey(), restored.toString()).apply()
     }
 
