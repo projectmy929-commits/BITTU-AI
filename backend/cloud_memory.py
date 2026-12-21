@@ -114,7 +114,7 @@ class CloudMemoryStore:
         access_token: str,
         content: str,
     ) -> None:
-        clean = (content or "").strip()[:19200]
+        clean = (content or "").strip()[:20000]
         if not clean:
             return
         self._request(
