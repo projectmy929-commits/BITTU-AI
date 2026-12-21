@@ -7,6 +7,7 @@ unrequested device actions. It can only invoke explicitly registered tools.
 from __future__ import annotations
 
 import ast
+import math
 import operator
 import re
 from typing import Any, Optional
@@ -92,13 +93,15 @@ class AgentEngine:
                 if isinstance(node.op, (ast.Div, ast.FloorDiv, ast.Mod)) and right == 0:
                     raise ValueError("Cannot divide by zero.")
                 result = cls.OPERATORS[type(node.op)](left, right)
-                if abs(result) > 10**15:
+                if isinstance(result, complex):
+                    raise ValueError("Complex numbers are not supported.")
+                if not math.isfinite(float(result)) or abs(result) > 10**15:
                     raise ValueError("Result is outside the allowed range.")
                 return result
             raise ValueError("Only numeric arithmetic is allowed.")
 
         result = evaluate(tree)
-        if not isinstance(result, (int, float)) or not float("-inf") < float(result) < float("inf"):
+        if isinstance(result, complex) or not isinstance(result, (int, float)) or not math.isfinite(float(result)):
             raise ValueError("Calculation result is not finite.")
         return result
 
