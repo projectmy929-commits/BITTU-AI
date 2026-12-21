@@ -6,7 +6,7 @@ BITTU AI is the existing Kotlin Android assistant with a Python FastAPI backend.
 
 - **Android:** Kotlin, Android SDK 35, min SDK 23, Gradle 8.11.1, Java/Kotlin 17.
 - **Backend:** FastAPI on Render at `https://bittu-ai.onrender.com`.
-- **AI:** Provider router with server-side credentials. BITTU production chat uses one online model only: Tencent Hy4 Flash through OpenRouter's free endpoint. It does not switch to a second model or a local/offline AI brain.
+- **AI:** A single-provider router with server-side credentials. The default remains Tencent Hy4 Flash through OpenRouter; owners can explicitly select the new self-hosted OpenAI-compatible model adapter. Chat does not silently switch to another provider.
 - **Authentication:** Supabase Auth email/password. The Android client stores access/refresh tokens encrypted with AES-GCM using Android Keystore.
 - **Cloud data:** Supabase PostgreSQL. `bittu_messages`, `bittu_session_memories`, and `bittu_chat_requests` use user-scoped Row Level Security; the app's authenticated JWT is required.
 - **Local storage:** app-private preferences, separate by account and selected local profile.
@@ -14,6 +14,8 @@ BITTU AI is the existing Kotlin Android assistant with a Python FastAPI backend.
 ## Features
 
 - Text chat with conversation history loaded from the authenticated user's cloud session.
+- Optional self-hosted model connection through an OpenAI-compatible endpoint (for example, a private Ollama server).
+- Read-only CPU/GPU compute diagnostics through authenticated `GET /compute` and the `/status` payload.
 - Freshness-aware web search: current-information questions use Tavily when configured; answers include validated source links. Broad educational questions about films/movies do not trigger a live-search dependency.
 - If live search is not configured or fails, BITTU clearly says it cannot verify current facts instead of presenting stale model knowledge as live information.
 - Account registration, sign-in, token refresh, and sign-out.
@@ -36,7 +38,12 @@ The migration adds authenticated ownership (`user_id` referencing `auth.users`),
 |---|---|
 | `OPENROUTER_API_KEY` | OpenRouter credential; server-side only |
 | `OPENROUTER_MODEL` | Defaults to `tencent/hy4-flash:free` |
-| `AI_DEFAULT_PROVIDER` | Set to `openrouter` to select the free model route |
+| `AI_DEFAULT_PROVIDER` | `openrouter` (default) or `self_hosted` |
+| `AI_FREE_ONLY` | Defaults to `true`; allows only OpenRouter free or the self-hosted provider |
+| `AI_SINGLE_PROVIDER_ONLY` | Defaults to `true`; disables silent provider fallback |
+| `SELF_HOSTED_AI_BASE_URL` | Self-hosted OpenAI-compatible endpoint ending in `/v1` |
+| `SELF_HOSTED_AI_MODEL` | Model name served by that endpoint; defaults to `qwen2.5:1.5b` |
+| `SELF_HOSTED_AI_API_KEY` | Required for remote self-hosted endpoints; server-side only |
 | `GEMINI_API_KEY` | Optional legacy provider credential; server-side only |
 | `GEMINI_MODEL` | Optional legacy Gemini model selection |
 | `BITTU_SUPABASE_URL` | Dedicated BITTU Supabase project URL |
@@ -55,8 +62,8 @@ Optional AI provider keys are consumed only by the backend. `TAVILY_API_KEY` is 
 
 - Render service: `https://bittu-ai.onrender.com`.
 - Health endpoint: `GET /health` (public).
-- Authenticated diagnostics: `GET /status` and `GET /providers` require a Supabase bearer access token.
-- Only Gemini was verified as configured in the last deployment audit. Other providers and Tavily search require their own server-side credentials.
+- Authenticated diagnostics: `GET /status`, `GET /providers`, and `GET /compute` require a Supabase bearer access token.
+- The repository default remains OpenRouter. This repository cannot verify the current Render secret values or change the live service configuration; that must be done by the account owner.
 
 ## Voice and device limitations
 
@@ -69,19 +76,32 @@ Optional AI provider keys are consumed only by the backend. `TAVILY_API_KEY` is 
 - No physical-device installation, account signup using a real user email, or on-device voice test is implied by a successful CI build.
 
 
-### Single online AI brain
+### One online AI brain: OpenRouter or self-hosted
 
-BITTU production chat uses only `tencent/hy4-flash:free` through OpenRouter. The backend is configured in online mode and does not fall back to another model or the local offline brain. If Hy4 Flash is unavailable or its free-tier quota is exhausted, BITTU returns an online-service error; it does not silently answer using a different model.
+BITTU routes a chat request to one configured provider only. The default configuration preserves the existing OpenRouter Hy4 Flash route. To use an AI model that runs on infrastructure you control, select `self_hosted`.
 
-Configure these variables in Render:
+Self-hosted environment variables:
 
 ```env
-OPENROUTER_API_KEY=<your OpenRouter API key>
-OPENROUTER_MODEL=tencent/hy4-flash:free
-AI_DEFAULT_PROVIDER=openrouter
+AI_DEFAULT_PROVIDER=self_hosted
+AI_FREE_ONLY=true
+AI_SINGLE_PROVIDER_ONLY=true
+SELF_HOSTED_AI_BASE_URL=https://YOUR-PRIVATE-ENDPOINT/v1
+SELF_HOSTED_AI_MODEL=qwen2.5:1.5b
+SELF_HOSTED_AI_API_KEY=<server-side-secret>
 ```
 
-The API key stays server-side and must never be committed to GitHub or included in the Android APK. OpenRouter free endpoints have shared rate limits and availability can change. Web search remains a separate service and requires its own configured search key.
+The adapter is compatible with OpenAI-style chat-completions endpoints, including Ollama's local `/v1` interface. For a local development machine running Ollama, use `http://127.0.0.1:11434/v1` and `SELF_HOSTED_AI_MODEL=qwen2.5:1.5b`; the backend and Ollama must run on the same machine for that loopback URL to work. Remote endpoints must use HTTPS and an API key. Never expose a keyless Ollama port to the public internet.
+
+This change adds the connection layer; it does not create a GPU, host model weights, or provision a cloud server. A self-hosted model is only live after the owner deploys a reachable model runtime and configures the variables above. If the endpoint is absent or unavailable, online chat returns an error instead of silently using another provider. The Compute Engine reports resources visible to the backend process; it does not rent or turn on GPUs.
+
+### Free-tier boundary
+
+GitHub source code and open model weights can be free. That does not make an always-on online model server free. Free hosting may sleep, restrict compute, or remove local files after a restart; GPU hosting is normally metered. Keep the service on a free tier until a suitable no-cost runtime is confirmed. No paid resources are automatically provisioned.
+
+### Not yet complete
+
+Multimodal vision, PDF extraction, a full tool/agent planner, and phone-side end-to-end testing still need separate implementations and verification. Existing Android voice, memory, phone commands and search integrations are already in the repository, but actual device/runtime availability must be tested. A successful CI build does not prove live model hosting or real-device operation.
 
 The Render environment must be updated manually by an account owner. Repository changes do not alter the live service until merged, deployed, and configured.
 
