@@ -33,7 +33,10 @@ class BittuV2Core(context: Context) {
             val key = "session_id_${accountScope}_$profileId"
             val existing = prefs.getString(key, null)
             if (!existing.isNullOrBlank()) return existing
-            val created = "bittu-v2-$profileId-" + UUID.randomUUID().toString()
+            // User JWT and RLS enforce ownership; a stable ID restores cloud memory after reinstall.
+            val stableSeed = "$accountScope:$profileId"
+            val created = "bittu-v2-$profileId-" +
+                UUID.nameUUIDFromBytes(stableSeed.toByteArray(Charsets.UTF_8)).toString()
             prefs.edit().putString(key, created).apply()
             return created
         }
