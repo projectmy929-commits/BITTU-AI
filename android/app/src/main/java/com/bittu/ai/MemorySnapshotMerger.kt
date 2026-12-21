@@ -25,8 +25,9 @@ internal object MemorySnapshotMerger {
             }
         }
 
-        localNotes.forEach(::add)
+        // Load cloud history first; recent on-device notes take priority at the cap.
         cloudContent.lineSequence().forEach(::add)
+        localNotes.forEach(::add)
         return merged.values.toList().takeLast(maxItems.coerceAtLeast(0))
     }
 }
