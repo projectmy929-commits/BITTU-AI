@@ -7,6 +7,26 @@ from brain.ai_brain import AIBrain
 
 
 class TestAPIMemoryIsolation(unittest.TestCase):
+
+    def test_request_brains_have_isolated_result_state(self):
+        from backend import api_server
+
+        first = api_server._new_request_brain()
+        second = api_server._new_request_brain()
+
+        self.assertIs(first.router, second.router)
+        self.assertIsNot(first.last_result, second.last_result)
+        first.last_result["answer"] = "user A private response"
+        self.assertNotIn("answer", second.last_result)
+
+    def test_blocking_api_routes_use_fastapi_threadpool(self):
+        import inspect
+        from backend import api_server
+
+        self.assertFalse(inspect.iscoroutinefunction(api_server.chat))
+        self.assertFalse(inspect.iscoroutinefunction(api_server.get_memory))
+        self.assertFalse(inspect.iscoroutinefunction(api_server.update_memory))
+
     def test_prompt_does_not_read_shared_memory_when_disabled(self):
         memory = MagicMock()
         offline = MagicMock()
