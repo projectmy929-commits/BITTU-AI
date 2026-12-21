@@ -236,7 +236,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun syncCloudMemorySnapshot() {
-        val userId = authRepository.currentUserId() ?: return
+        if (authRepository.currentUserId().isNullOrBlank()) return
         val sessionId = bittuCore.sessionId
         val content = bittuCore.memoryContext()
         networkExecutor.execute {
@@ -362,7 +362,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onNewIntent(intent)
         if (intent != null) {
             setIntent(intent)
-            handleContactPickerIntent(intent)
+            if (dashboardCreated) handleContactPickerIntent(intent)
         }
     }
 
@@ -790,6 +790,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 updateNetworkStatus()
             }
         }
+        try {
+            networkCallback?.let { manager.unregisterNetworkCallback(it) }
+        } catch (_: Exception) {
+            // The previous callback may already have been removed by Android.
+        }
         networkCallback = callback
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -882,6 +887,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             speak(answer)
                         }
                         return@execute
+                    } catch (error: java.io.IOException) {
+                        lastError = error
+                        if (attempt < 2) {
+                            Thread.sleep(700L * (attempt + 1))
+                            continue
+                        }
+                        throw error
                     } finally {
                         connection?.disconnect()
                     }
