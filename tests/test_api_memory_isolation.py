@@ -54,7 +54,7 @@ class TestAPIMemoryIsolation(unittest.TestCase):
     def test_api_models_accept_full_memory_snapshot(self):
         from backend.api_server import ChatRequest, MemoryUpdateRequest
 
-        long_content = "m" * 12000
+        long_content = "m" * 19500
         chat = ChatRequest(
             message="What do you remember?",
             session_id="s" * 40,
@@ -65,13 +65,13 @@ class TestAPIMemoryIsolation(unittest.TestCase):
             content=long_content,
         )
 
-        self.assertEqual(len(chat.memory_context), 12000)
-        self.assertEqual(len(update.content), 12000)
+        self.assertEqual(len(chat.memory_context), 19500)
+        self.assertEqual(len(update.content), 19500)
 
     def test_prompt_keeps_full_memory_context_above_legacy_limit(self):
         memory = MagicMock()
         offline = MagicMock()
-        long_note = "x" * 12000
+        long_note = "x" * 19500
 
         brain = AIBrain(
             memory=memory,
@@ -91,11 +91,11 @@ class TestAPIMemoryIsolation(unittest.TestCase):
     def test_profile_memory_merge_supports_full_snapshot_size(self):
         from backend.api_server import _merge_memory
 
-        existing = "local:" + ("x" * 7600)
-        incoming = "cloud:" + ("y" * 7600)
+        existing = "local:" + ("x" * 9800)
+        incoming = "cloud:" + ("y" * 9800)
         merged = _merge_memory(existing, incoming)
 
-        self.assertLessEqual(len(merged), 19200)
+        self.assertLessEqual(len(merged), 20000)
         self.assertIn("local:", merged)
         self.assertIn("cloud:", merged)
 
