@@ -83,10 +83,10 @@ class BittuDashboard(
         row.addView(ghost, lp(dp(42), dp(42)))
         val title = column().apply {
             addView(label("BITTU AI", 19f, Color.WHITE, true))
-            addView(label("Your smart companion", 10f, muted))
+            addView(label("Your personal Android AI agent", 10f, muted))
         }
         row.addView(title, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(10) })
-        row.addView(pill("●  PRO", blue))
+        row.addView(pill("●  PERSONAL", blue))
         return row
     }
 
@@ -128,7 +128,7 @@ class BittuDashboard(
 
     private fun homeScreen() {
         pageBody.addView(label("Hello, welcome back 👋", 22f, Color.WHITE, true))
-        pageBody.addView(label("Aapka personal AI assistant taiyaar hai.", 12f, muted))
+        pageBody.addView(label("Aapka private personal AI agent taiyaar hai.", 12f, muted))
         val hero = column().apply {
             gravity = Gravity.CENTER
             background = roundedGradient(intArrayOf(Color.rgb(19, 37, 85), Color.rgb(12, 18, 39)), 26)
@@ -149,7 +149,7 @@ class BittuDashboard(
             "◉  Talk to Bittu" to onListen,
             "👻  Floating Ghost" to onGhost,
             "⌁  Hey Bittu" to onWakeWord,
-            "♙  Switch profile" to onProfile,
+            "♙  Personal Agent & Privacy" to onProfile,
             "⌖  Location / Maps" to onLocation,
             "♧  Notifications" to onNotifications,
             "▦  Installed Apps · bolo 'Apps dikhao'" to { onSend("installed apps dikhao") },
