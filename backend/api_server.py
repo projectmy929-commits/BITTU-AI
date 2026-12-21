@@ -2,6 +2,8 @@
 BITTU AI API: authenticated chat, secure cloud memory and idempotent turns.
 """
 
+import base64
+import binascii
 import logging
 import os
 import uuid
@@ -12,8 +14,12 @@ from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from backend.agent_engine import AgentEngine
 from backend.cloud_memory import CloudMemoryStore
+from backend.compute_engine import ComputeEngine
+from backend.pdf_engine import PDFEngine, PDFExtractionError
 from backend.security import SecurityManager
+from backend.vision_engine import VisionEngine
 from brain.ai_brain import AIBrain
 
 logging.basicConfig(level=logging.INFO)
@@ -42,9 +48,15 @@ if _allowed_origins:
     )
 
 security = SecurityManager()
-# BITTU uses one online AI brain: OpenRouter-hosted Tencent Hy4 Flash.
-ai_brain = AIBrain(default_provider="openrouter", ai_mode="online")
+# The default preserves the currently deployed OpenRouter route. A repository
+# owner may switch to self_hosted through Render environment variables.
+_default_ai_provider = os.getenv("AI_DEFAULT_PROVIDER", "openrouter").strip().lower()
+ai_brain = AIBrain(default_provider=_default_ai_provider, ai_mode="online")
 cloud_memory = CloudMemoryStore()
+compute_engine = ComputeEngine()
+pdf_engine = PDFEngine()
+vision_engine = VisionEngine()
+agent_engine = AgentEngine(web_search=ai_brain.web_search, pdf_engine=pdf_engine)
 
 
 class ChatRequest(BaseModel):
@@ -66,6 +78,24 @@ class ChatResponse(BaseModel):
 class MemoryUpdateRequest(BaseModel):
     session_id: str = Field(..., min_length=40, max_length=100)
     content: str = Field(default="", max_length=20000)
+
+
+class PDFExtractRequest(BaseModel):
+    pdf_base64: str = Field(..., min_length=8, max_length=11_200_000)
+
+
+class VisionRequest(BaseModel):
+    image_base64: str = Field(..., min_length=8, max_length=5_600_000)
+    prompt: str = Field(default="Describe this image in clear, useful detail.", min_length=1, max_length=2000)
+
+
+class AgentPlanRequest(BaseModel):
+    task: str = Field(..., min_length=1, max_length=5000)
+
+
+class AgentToolRequest(BaseModel):
+    tool_name: str = Field(..., min_length=1, max_length=50)
+    arguments: dict = Field(default_factory=dict)
 
 
 def _bearer_token(authorization: Optional[str]) -> str:
@@ -156,6 +186,69 @@ async def health():
 def providers(authorization: Optional[str] = Header(default=None)):
     authenticate_supabase_user(authorization)
     return {"providers": ai_brain.router.get_provider_status()}
+
+
+@app.get("/compute")
+def compute_status(authorization: Optional[str] = Header(default=None)):
+    """Show CPU/GPU resources visible to this process; does not provision hardware."""
+    authenticate_supabase_user(authorization)
+    return compute_engine.get_status(ai_brain.router.get_provider_status())
+
+
+@app.post("/pdf/extract")
+def extract_pdf(
+    request: PDFExtractRequest,
+    authorization: Optional[str] = Header(default=None),
+):
+    """Extract selectable text locally; scanned PDFs need a separate OCR engine."""
+    authenticate_supabase_user(authorization)
+    try:
+        raw = base64.b64decode(request.pdf_base64, validate=True)
+        return pdf_engine.extract(raw)
+    except (binascii.Error, ValueError, PDFExtractionError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/vision/analyze")
+def analyze_image(
+    request: VisionRequest,
+    authorization: Optional[str] = Header(default=None),
+):
+    """Optional hosted open-model vision; Cloudflare credentials and license acceptance required."""
+    authenticate_supabase_user(authorization)
+    try:
+        return vision_engine.analyze(request.image_base64, request.prompt)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/agent/plan")
+def plan_agent_task(
+    request: AgentPlanRequest,
+    authorization: Optional[str] = Header(default=None),
+):
+    authenticate_supabase_user(authorization)
+    try:
+        return agent_engine.plan(request.task)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/agent/tool")
+def run_agent_tool(
+    request: AgentToolRequest,
+    authorization: Optional[str] = Header(default=None),
+):
+    """Execute one allowlisted tool; arbitrary shell/code execution is not exposed."""
+    authenticate_supabase_user(authorization)
+    try:
+        return agent_engine.execute_tool(request.tool_name, request.arguments)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @app.post("/chat", response_model=ChatResponse)
@@ -366,6 +459,12 @@ def status(authorization: Optional[str] = Header(default=None)):
         "cloud_memory": {
             "enabled": cloud_memory.enabled,
             "provider": "supabase" if cloud_memory.enabled else "unavailable",
+        },
+        "compute": compute_engine.get_status(ai_brain.router.get_provider_status()),
+        "engines": {
+            "pdf_extraction": {"enabled": True, "ocr": False, "max_file_bytes": pdf_engine.MAX_BYTES},
+            "vision": {"configured": bool(vision_engine.account_id and vision_engine.api_token), "provider": "cloudflare_workers_ai"},
+            "agent": {"enabled": True, "tools": ["calculator", "web_search", "pdf_extract"]},
         },
     }
 

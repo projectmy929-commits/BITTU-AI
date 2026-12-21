@@ -35,6 +35,8 @@ jobs:
         run: python -m pip check
       - name: Check Python syntax
         run: python -m compileall -q backend brain commands voice
+      - name: Check web app JavaScript syntax
+        run: node --input-type=module --check < web/app.js
       - name: Run automated tests
         env:
           PYTHONPATH: .

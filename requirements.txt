@@ -24,3 +24,6 @@ pydantic>=2.0.0
 # Testing
 pytest>=8.0.0
 SpeechRecognition>=3.10.0
+
+# Local PDF text extraction (no OCR or hosted API required)
+pypdf>=5.0.0
