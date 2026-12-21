@@ -1,0 +1,113 @@
+"""
+BITTU AI - Custom OpenAI-compatible model endpoint.
+
+Connects BITTU to a model endpoint controlled by the project owner, such as
+an Ollama/vLLM/TGI OpenAI-compatible server. Credentials stay server-side.
+"""
+import os
+from urllib.parse import urlsplit
+from typing import Optional
+
+
+class CustomProvider:
+    """Owner-configured OpenAI-compatible endpoint."""
+
+    def __init__(
+        self,
+        base_url: Optional[str] = None,
+        api_key: Optional[str] = None,
+        model: Optional[str] = None,
+    ):
+        self.base_url = (
+            base_url or os.getenv("BITTU_MODEL_BASE_URL", "")
+        ).strip().rstrip("/")
+        self.api_key = api_key or os.getenv("BITTU_MODEL_API_KEY", "")
+        self.model = (
+            model or os.getenv("BITTU_MODEL_NAME", "")
+        ).strip()
+        self.client = None
+        self.available = False
+        self.last_error = None
+        self.timeout = self._read_timeout()
+        self._initialize()
+
+    @staticmethod
+    def _read_timeout() -> float:
+        try:
+            return max(5.0, min(180.0, float(os.getenv("BITTU_MODEL_TIMEOUT", "60"))))
+        except (TypeError, ValueError):
+            return 60.0
+
+    @staticmethod
+    def _is_allowed_url(value: str) -> bool:
+        parsed = urlsplit(value)
+        if parsed.scheme == "https" and parsed.hostname:
+            return True
+        # Permit loopback HTTP only for local development; never accept an
+        # insecure remote endpoint from Render configuration.
+        return (
+            parsed.scheme == "http"
+            and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+        )
+
+    def _initialize(self) -> None:
+        if not self.base_url or not self.model:
+            self.last_error = (
+                "BITTU_MODEL_BASE_URL and BITTU_MODEL_NAME are not configured."
+            )
+            return
+        if not self._is_allowed_url(self.base_url):
+            self.last_error = "Custom model endpoint must use HTTPS (HTTP is allowed only for localhost)."
+            return
+
+        try:
+            from openai import OpenAI
+
+            self.client = OpenAI(
+                api_key=self.api_key or "bittu-local-no-key",
+                base_url=self.base_url,
+                timeout=self.timeout,
+                max_retries=0,
+            )
+            self.available = True
+            self.last_error = None
+        except ImportError:
+            self.last_error = "OpenAI SDK is missing. Install the openai package."
+        except Exception as exc:
+            self.last_error = type(exc).__name__
+
+    def generate(self, prompt: str) -> str:
+        if not self.available or self.client is None:
+            raise RuntimeError(self.last_error or "Custom model endpoint is unavailable.")
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("Prompt cannot be empty.")
+
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[{"role": "user", "content": prompt}],
+                stream=False,
+            )
+            choices = getattr(response, "choices", None) or []
+            if not choices:
+                raise RuntimeError("Custom model endpoint returned no completion choices.")
+            answer = getattr(choices[0].message, "content", None)
+            if not isinstance(answer, str) or not answer.strip():
+                raise RuntimeError("Custom model endpoint returned an empty response.")
+            self.last_error = None
+            return answer.strip()
+        except Exception as exc:
+            # Do not expose provider response bodies, endpoint credentials or headers.
+            self.last_error = type(exc).__name__
+            raise RuntimeError(
+                f"Custom model request failed ({type(exc).__name__})."
+            ) from exc
+
+    def get_status(self) -> dict:
+        return {
+            "provider": "BITTU Custom Model",
+            "model": self.model or None,
+            "endpoint_configured": bool(self.base_url),
+            "available": self.available,
+            "error": self.last_error,
+        }

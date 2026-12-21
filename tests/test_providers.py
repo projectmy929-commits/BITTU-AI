@@ -21,6 +21,7 @@ from brain.providers import (
 class TestBITTUProviders(unittest.TestCase):
 
     EXPECTED_PROVIDERS = [
+        "custom",
         "gemini",
         "openai",
         "claude",
