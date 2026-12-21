@@ -29,6 +29,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
@@ -39,6 +40,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var tts: TextToSpeech
     private lateinit var phoneCommandRouter: PhoneCommandRouter
     private lateinit var bittuCore: BittuV2Core
+    private lateinit var authRepository: SupabaseAuthRepository
+    private var authScreen: BittuAuthScreen? = null
+    private var dashboardCreated = false
+    private var speechMuted = false
+    private var speechGeneration = 0
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var pendingTorchCommand: String? = null
@@ -54,7 +60,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val LOCATION_REQUEST = 103
         private const val NOTIFICATION_REQUEST = 104
         private const val API_URL = "https://bittu-ai.onrender.com/chat"
-        private const val SESSION_ID = "bittu-android-session"
         const val EXTRA_START_LISTENING = "com.bittu.ai.EXTRA_START_LISTENING"
         const val EXTRA_PENDING_TORCH_COMMAND = "com.bittu.ai.EXTRA_PENDING_TORCH_COMMAND"
         const val EXTRA_CONTACT_ACTION = "com.bittu.ai.EXTRA_CONTACT_ACTION"
@@ -67,7 +72,81 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         pendingContactAction = savedInstanceState?.getString(STATE_PENDING_CONTACT_ACTION)
             ?: PhoneCommandRouter.ContactAction.CALL.name
 
+        bittuCore = BittuV2Core(this)
+        authRepository = SupabaseAuthRepository(this)
         tts = TextToSpeech(this, this)
+        showAuthScreen("Checking your BITTU account…")
+
+        networkExecutor.execute {
+            try {
+                val session = authRepository.restoreSession()
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (session != null) {
+                        bittuCore.setAccountId(session.userId)
+                        createAssistantDashboard()
+                    } else {
+                        showAuthScreen("Sign in to use AI chat and permanent cloud memory.")
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        showAuthScreen("Sign-in check needs internet. You can use local commands offline.")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showAuthScreen(message: String) {
+        dashboardCreated = false
+        authScreen = BittuAuthScreen(
+            this,
+            onSignIn = { email, password -> submitAuth(email, password, false) },
+            onSignUp = { email, password -> submitAuth(email, password, true) },
+            onOffline = {
+                bittuCore.setAccountId(null)
+                createAssistantDashboard()
+                status.text = "Guest offline mode — sign in for AI chat and cloud memory."
+            }
+        )
+        setContentView(authScreen!!.create())
+        authScreen?.showMessage(message)
+    }
+
+    private fun submitAuth(email: String, password: String, createAccount: Boolean) {
+        authScreen?.setBusy(true)
+        authScreen?.showMessage(if (createAccount) "Creating your BITTU account…" else "Signing in…")
+        networkExecutor.execute {
+            try {
+                val result = if (createAccount) authRepository.signUp(email, password)
+                    else authRepository.signIn(email, password)
+                runOnUiThread {
+                    authScreen?.setBusy(false)
+                    val session = result.session
+                    if (session != null) {
+                        bittuCore.setAccountId(session.userId)
+                        authScreen = null
+                        createAssistantDashboard()
+                        status.text = "Signed in. Cloud memory is ready."
+                    } else {
+                        authScreen?.showMessage(result.message)
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    authScreen?.setBusy(false)
+                    authScreen?.showMessage(error.message?.take(240)
+                        ?: "Sign in failed. Check internet and try again.")
+                }
+            }
+        }
+    }
+
+    private fun createAssistantDashboard() {
+        if (dashboardCreated) return
+        dashboardCreated = true
         phoneCommandRouter = PhoneCommandRouter(
             context = this,
             speak = { reply ->
@@ -77,8 +156,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             },
             requestContactPicker = { action -> launchContactPicker(action) }
         )
-        bittuCore = BittuV2Core(this)
-
         status = TextView(this)
         conversation = TextView(this).apply {
             text = "BITTU: Namaste! Mujhse kuch bhi poochhiye.\\n"
@@ -102,7 +179,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             },
             onLocation = { requestLocationPermission() },
             onNotifications = { requestOptionalNotificationPermission() },
-            onDiagnostics = { showDiagnostics() }
+            onDiagnostics = { showDiagnostics() },
+            onStopSpeech = { stopSpeech() },
+            onToggleMute = { toggleSpeechMute() },
+            onLogout = { confirmSignOut() }
         )
         setContentView(dashboard.create())
         registerNetworkMonitor()
@@ -111,12 +191,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (intent.getBooleanExtra(EXTRA_START_LISTENING, false)) {
             status.post { requestMicrophoneAndListen() }
         }
-
         intent.getStringExtra(EXTRA_PENDING_TORCH_COMMAND)?.let { command ->
             status.post {
                 pendingTorchCommand = command
-                if (checkSelfPermission(Manifest.permission.CAMERA) ==
-                    PackageManager.PERMISSION_GRANTED) {
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                     pendingTorchCommand = null
                     handleVoiceCommand(command)
                 } else {
@@ -124,6 +202,47 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+    }
+
+    private fun confirmSignOut() {
+        AlertDialog.Builder(this)
+            .setTitle("Sign out of BITTU?")
+            .setMessage("AI chat and cloud memory will require sign-in again. Local guest mode remains available.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Sign out") { _, _ -> signOut() }
+            .show()
+    }
+
+    private fun signOut() {
+        stopService(Intent(this, VoiceAssistantService::class.java))
+        stopService(Intent(this, WakeWordService::class.java))
+        stopService(Intent(this, FloatingBubbleService::class.java))
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+        stopSpeech()
+        networkExecutor.execute {
+            try { authRepository.signOut() } catch (_: Exception) { authRepository.clearSession() }
+            bittuCore.setAccountId(null)
+            runOnUiThread {
+                dashboardCreated = false
+                showAuthScreen("You have signed out. Sign in again for cloud chat.")
+            }
+        }
+    }
+
+    private fun stopSpeech() {
+        if (::tts.isInitialized) tts.stop()
+        statusOrNull("Speech stopped.")
+    }
+
+    private fun toggleSpeechMute() {
+        speechMuted = !speechMuted
+        if (speechMuted && ::tts.isInitialized) tts.stop()
+        statusOrNull(if (speechMuted) "Voice output muted." else "Voice output unmuted.")
+    }
+
+    private fun statusOrNull(message: String) {
+        if (dashboardCreated && ::status.isInitialized) status.text = message
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
