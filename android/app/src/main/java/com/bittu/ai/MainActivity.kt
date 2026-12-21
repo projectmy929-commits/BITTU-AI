@@ -76,6 +76,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         authRepository = SupabaseAuthRepository(this)
         tts = TextToSpeech(this, this)
         showAuthScreen("Checking your BITTU account…")
+        if (handlePasswordRecoveryIntent(intent)) return
 
         networkExecutor.execute {
             try {
@@ -108,6 +109,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             this,
             onSignIn = { email, password -> submitAuth(email, password, false) },
             onSignUp = { email, password -> submitAuth(email, password, true) },
+            onForgotPassword = { email -> requestPasswordReset(email) },
             onOffline = {
                 bittuCore.setAccountId(null)
                 createAssistantDashboard()
@@ -116,6 +118,137 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         setContentView(authScreen!!.create())
         authScreen?.showMessage(message)
+    }
+
+    private fun requestPasswordReset(email: String) {
+        authScreen?.setBusy(true)
+        authScreen?.showMessage("Password reset email request bhej rahe hain…")
+        networkExecutor.execute {
+            try {
+                val message = authRepository.requestPasswordReset(email)
+                runOnUiThread {
+                    authScreen?.setBusy(false)
+                    authScreen?.showMessage(
+                        "$message Agar email registered hai to reset instructions milengi."
+                    )
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    authScreen?.setBusy(false)
+                    authScreen?.showMessage(
+                        error.message?.take(240)
+                            ?: "Password reset request fail hui. Internet check karke retry karein."
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Consume Supabase's implicit-flow recovery redirect. The URI fragment is
+     * intentionally parsed locally because access tokens must not go to a server.
+     */
+    private fun handlePasswordRecoveryIntent(source: Intent?): Boolean {
+        val callback = source?.data ?: return false
+        if (callback.scheme != "com.bittu.ai" ||
+            callback.host != "auth" ||
+            callback.path != "/callback"
+        ) return false
+
+        val fragment = callback.encodedFragment.orEmpty()
+        val params = Uri.parse("https://bittu-auth.invalid/callback?$fragment")
+        val recoveryType = params.getQueryParameter("type")
+        if (recoveryType != "recovery") {
+            val reason = params.getQueryParameter("error_description")
+            showAuthScreen(
+                reason?.take(180) ?: "Password reset link valid nahi hai. Naya reset email mangayein."
+            )
+            return true
+        }
+
+        val accessToken = params.getQueryParameter("access_token")
+        if (accessToken.isNullOrBlank()) {
+            showAuthScreen("Password reset session missing hai. Naya reset email mangayein.")
+            return true
+        }
+
+        showAuthScreen("Email verified. Apna naya password set karein.")
+        showPasswordUpdateDialog(accessToken)
+        return true
+    }
+
+    private fun showPasswordUpdateDialog(accessToken: String) {
+        val newPassword = EditText(this).apply {
+            hint = "New password (minimum 6 characters)"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            transformationMethod =
+                android.text.method.PasswordTransformationMethod.getInstance()
+            setSingleLine(true)
+        }
+        val confirmPassword = EditText(this).apply {
+            hint = "Confirm new password"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            transformationMethod =
+                android.text.method.PasswordTransformationMethod.getInstance()
+            setSingleLine(true)
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 8, 48, 0)
+            addView(newPassword)
+            addView(confirmPassword)
+        }
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Set a new BITTU password")
+            .setMessage("Password reset complete karne ke liye naya password enter karein.")
+            .setView(form)
+            .setNegativeButton("Cancel") { _, _ ->
+                showAuthScreen("Password reset cancel hua. Aap baad mein dobara try kar sakte hain.")
+            }
+            .setPositiveButton("UPDATE PASSWORD", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val first = newPassword.text.toString()
+                val second = confirmPassword.text.toString()
+                when {
+                    first.length < 6 ->
+                        newPassword.error = "Password kam se kam 6 characters ka hona chahiye."
+                    first.length > 128 ->
+                        newPassword.error = "Password bahut lamba hai."
+                    first != second ->
+                        confirmPassword.error = "Dono password match nahi karte."
+                    else -> {
+                        val updateButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                        updateButton.isEnabled = false
+                        networkExecutor.execute {
+                            try {
+                                authRepository.updatePassword(accessToken, first)
+                                runOnUiThread {
+                                    if (!isFinishing && !isDestroyed) {
+                                        dialog.dismiss()
+                                        showAuthScreen("Password update ho gaya. Ab naye password se Sign In karein.")
+                                    }
+                                }
+                            } catch (error: Exception) {
+                                runOnUiThread {
+                                    if (!isFinishing && !isDestroyed) {
+                                        updateButton.isEnabled = true
+                                        confirmPassword.error = error.message?.take(180)
+                                            ?: "Password update fail hua. Reset link dobara request karein."
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun submitAuth(email: String, password: String, createAccount: Boolean) {
@@ -375,6 +508,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onNewIntent(intent)
         if (intent != null) {
             setIntent(intent)
+            if (handlePasswordRecoveryIntent(intent)) return
             if (dashboardCreated) handleContactPickerIntent(intent)
         }
     }

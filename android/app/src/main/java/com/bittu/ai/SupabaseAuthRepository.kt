@@ -64,6 +64,41 @@ class SupabaseAuthRepository(context: Context) {
     }
 
     @Synchronized
+    fun requestPasswordReset(email: String): String {
+        val cleanEmail = email.trim().lowercase()
+        validateEmail(cleanEmail)
+        // Supabase deliberately returns a generic success response to avoid
+        // revealing whether an email address has an account.
+        authRequest(
+            "POST",
+            "/auth/v1/recover?redirect_to=com.bittu.ai%3A%2F%2Fauth%2Fcallback",
+            JSONObject().put("email", cleanEmail),
+            null
+        )
+        return "Password reset email requested. Inbox aur Spam folder check karein."
+    }
+
+    @Synchronized
+    fun updatePassword(accessToken: String, newPassword: String) {
+        if (newPassword.length < 6) {
+            throw IllegalArgumentException("Password kam se kam 6 characters ka hona chahiye.")
+        }
+        if (newPassword.length > 128) {
+            throw IllegalArgumentException("Password bahut lamba hai.")
+        }
+        if (accessToken.isBlank()) {
+            throw IOException("Reset session missing hai. Email reset link dobara request karein.")
+        }
+        authRequest(
+            "PUT",
+            "/auth/v1/user",
+            JSONObject().put("password", newPassword),
+            accessToken
+        )
+        clearSession()
+    }
+
+    @Synchronized
     fun signIn(email: String, password: String): BittuAuthResult {
         val cleanEmail = email.trim().lowercase()
         validateCredentials(cleanEmail, password)
@@ -184,10 +219,14 @@ class SupabaseAuthRepository(context: Context) {
         return BittuAuthSession(access, refresh, userId, email, expiresAt)
     }
 
-    private fun validateCredentials(email: String, password: String) {
+    private fun validateEmail(email: String) {
         if (email.isBlank() || !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
             throw IllegalArgumentException("Valid email address enter karein.")
         }
+    }
+
+    private fun validateCredentials(email: String, password: String) {
+        validateEmail(email)
         if (password.length < 6) {
             throw IllegalArgumentException("Password kam se kam 6 characters ka hona chahiye.")
         }
@@ -229,10 +268,28 @@ class SupabaseAuthRepository(context: Context) {
             if (code !in 200..299) {
                 val detail = try {
                     val error = JSONObject(text)
-                    error.optString("msg")
+                    val code = error.optString("code")
+                        .ifBlank { error.optString("error_code") }
+                        .lowercase()
+                    val rawDetail = error.optString("msg")
                         .ifBlank { error.optString("message") }
                         .ifBlank { error.optString("error_description") }
                         .ifBlank { error.optString("error") }
+                    when {
+                        code == "invalid_credentials" ||
+                            rawDetail.contains("invalid login credentials", ignoreCase = true) ->
+                            "Email ya password galat hai. Password reset karein ya account create karein."
+                        code == "email_not_confirmed" ||
+                            rawDetail.contains("email not confirmed", ignoreCase = true) ->
+                            "Email verify nahi hua. Inbox/Spam mein verification link check karein."
+                        code == "user_already_exists" ||
+                            rawDetail.contains("already registered", ignoreCase = true) ->
+                            "Is email par account pehle se hai. Sign In ya Forgot Password use karein."
+                        code.contains("weak_password") ||
+                            rawDetail.contains("password should be", ignoreCase = true) ->
+                            "Password Supabase ki security requirements ko meet nahi karta."
+                        else -> rawDetail
+                    }
                 } catch (_: Exception) {
                     ""
                 }
