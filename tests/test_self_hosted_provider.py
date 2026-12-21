@@ -51,7 +51,7 @@ class TestSelfHostedProvider(unittest.TestCase):
         status = provider.get_status()
         self.assertNotIn("base_url", status)
         self.assertNotIn("top-secret", str(status))
-        self.assertNotIn("endpoint", status.get("error", ""))
+        self.assertNotIn("endpoint", status.get("error") or "")
 
 
 if __name__ == "__main__":
