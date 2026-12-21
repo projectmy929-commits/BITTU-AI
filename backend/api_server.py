@@ -45,6 +45,11 @@ class ChatResponse(BaseModel):
     request_id: str
 
 
+class MemoryUpdateRequest(BaseModel):
+    session_id: str = Field(..., min_length=40, max_length=100)
+    content: str = Field(default="", max_length=4000)
+
+
 def _bearer_token(authorization: Optional[str]) -> str:
     if not authorization:
         raise HTTPException(status_code=401, detail="Sign in to BITTU to continue.")
@@ -253,6 +258,58 @@ async def chat(
             status_code=500,
             detail="BITTU AI could not process the request.",
         ) from exc
+
+
+@app.get("/memory")
+async def get_memory(
+    session_id: str,
+    authorization: Optional[str] = Header(default=None),
+):
+    if not security.validate_session_id(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID.")
+    user_id, access_token = authenticate_supabase_user(authorization)
+    try:
+        content = cloud_memory.get_memory(user_id, session_id, access_token)
+        return {"content": content, "session_id": session_id}
+    except requests.RequestException as exc:
+        logger.exception("Cloud memory restore failed")
+        raise HTTPException(status_code=503, detail="BITTU could not restore cloud memory.") from exc
+
+
+@app.put("/memory")
+async def update_memory(
+    request: MemoryUpdateRequest,
+    authorization: Optional[str] = Header(default=None),
+):
+    if not security.validate_session_id(request.session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID.")
+    user_id, access_token = authenticate_supabase_user(authorization)
+    try:
+        content = request.content.strip()
+        if content:
+            cloud_memory.save_memory(user_id, request.session_id, access_token, content)
+        else:
+            cloud_memory.delete_memory(user_id, request.session_id, access_token)
+        return {"success": True, "session_id": request.session_id}
+    except requests.RequestException as exc:
+        logger.exception("Cloud memory update failed")
+        raise HTTPException(status_code=503, detail="BITTU could not update cloud memory.") from exc
+
+
+@app.delete("/memory")
+async def clear_memory(
+    session_id: str,
+    authorization: Optional[str] = Header(default=None),
+):
+    if not security.validate_session_id(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID.")
+    user_id, access_token = authenticate_supabase_user(authorization)
+    try:
+        cloud_memory.delete_memory(user_id, session_id, access_token)
+        return {"success": True, "session_id": session_id}
+    except requests.RequestException as exc:
+        logger.exception("Cloud memory deletion failed")
+        raise HTTPException(status_code=503, detail="BITTU could not delete cloud memory.") from exc
 
 
 @app.get("/status")
