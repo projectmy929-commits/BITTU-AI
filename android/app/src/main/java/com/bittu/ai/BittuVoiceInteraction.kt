@@ -12,7 +12,16 @@ import android.service.voice.VoiceInteractionSessionService
  * System entry point for BITTU when the user chooses it as the device assistant.
  * The service itself stays lightweight; the session launches the visible app UI.
  */
-class BittuVoiceInteractionService : VoiceInteractionService()
+class BittuVoiceInteractionService : VoiceInteractionService() {
+    override fun onReady() {
+        super.onReady()
+        // Do not receive foreground-app text or screenshots for this assistant.
+        setDisabledShowContext(
+            VoiceInteractionSession.SHOW_WITH_ASSIST or
+                VoiceInteractionSession.SHOW_WITH_SCREENSHOT
+        )
+    }
+}
 
 class BittuVoiceInteractionSessionService : VoiceInteractionSessionService() {
     override fun onNewSession(args: Bundle?): VoiceInteractionSession {
