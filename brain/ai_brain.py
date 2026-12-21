@@ -4,6 +4,7 @@ BITTU AI - Central AI Brain
 Connects Memory, OfflineBrain and AIRouter.
 """
 
+import re
 from typing import Optional, Dict, Any
 
 from brain.memory import Memory
@@ -70,7 +71,11 @@ class AIBrain:
             "standings", "fixtures", "forecast", "election result",
             "चुनाव परिणाम",
         )
-        return any(marker in text for marker in freshness_markers + live_topic_markers)
+        markers = freshness_markers + live_topic_markers
+        return any(
+            re.search(rf"(?<!\\w){re.escape(marker)}(?!\\w)", text)
+            for marker in markers
+        )
 
     def _build_prompt(
         self,
