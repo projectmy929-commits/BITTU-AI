@@ -16,6 +16,9 @@ BITTU AI is the existing Kotlin Android assistant with a Python FastAPI backend.
 - Text chat with conversation history loaded from the authenticated user's cloud session.
 - Optional self-hosted model connection through an OpenAI-compatible endpoint (for example, a private Ollama server).
 - Read-only CPU/GPU compute diagnostics through authenticated `GET /compute` and the `/status` payload.
+- Bounded local PDF text extraction at authenticated `POST /pdf/extract` (no OCR; scanned PDFs return little or no text).
+- Optional Cloudflare-hosted image analysis at authenticated `POST /vision/analyze` (requires accepting the model license and Cloudflare Workers AI credentials).
+- A guarded task planner at `POST /agent/plan` and allowlisted tools at `POST /agent/tool` (calculator, configured web search, PDF extraction; no shell or arbitrary code execution).
 - Freshness-aware web search: current-information questions use Tavily when configured; answers include validated source links. Broad educational questions about films/movies do not trigger a live-search dependency.
 - If live search is not configured or fails, BITTU clearly says it cannot verify current facts instead of presenting stale model knowledge as live information.
 - Account registration, sign-in, token refresh, and sign-out.
@@ -114,6 +117,17 @@ CLOUDFLARE_AI_MODEL=@cf/meta/llama-3.2-3b-instruct
 Cloudflare documents a 10,000-Neuron daily free allocation on Workers Free. When the daily allocation is exceeded, requests fail on the Free plan; this adapter does not try another provider or upgrade the account. Do not change the account to a Paid Workers plan or enable paid billing. The selected Llama model is a hosted open model; Cloudflare runs the inference, so this is **not self-hosting**. It lets BITTU own its API, router, security, memory, app, and tool orchestration while using a third-party free inference quota. Quotas and service availability can change.
 
 Use Cloudflare's OpenAI-compatible endpoint and create an API token with Workers AI permissions. Keep the token only in Render's server-side environment. No credential belongs in GitHub or the APK.
+
+### PDF, Vision, and Agent endpoints
+
+The backend exposes the following authenticated endpoints:
+
+- `POST /pdf/extract`: JSON body `{"pdf_base64":"..." }`. Files are limited to 8 MB and 100 pages. Text extraction is local with pypdf; this does not include OCR for scanned pages.
+- `POST /vision/analyze`: JSON body `{"image_base64":"data:image/png;base64,...","prompt":"..." }`. Supports JPEG, PNG, and WEBP up to 4 MB. It calls Cloudflare's Llama 3.2 11B Vision model and therefore uses the same Workers AI quota. The model requires the owner to accept Meta's license before first use; BITTU does not accept it automatically.
+- `POST /agent/plan`: produces a task plan without running tools.
+- `POST /agent/tool`: runs one allowlisted tool only: calculator, configured web search, or PDF extraction. It never exposes shell commands, eval, or arbitrary Python execution.
+
+These are backend APIs; the current Android UI does not yet have upload/picker screens for PDF and images. End-to-end mobile integration remains a separate QA step.
 
 ### Free-tier boundary
 
