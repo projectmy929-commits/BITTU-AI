@@ -395,8 +395,8 @@ class TestBITTUBrain(unittest.TestCase):
         answer = brain.ask("2 + 2")
 
         self.assertEqual(answer, "Calculation result: 4")
-        self.assertEqual(brain.last_result["mode"], "offline")
-        self.assertEqual(brain.last_result["provider"], None)
+        self.assertEqual(brain.last_result["mode"], "offline_fallback")
+        self.assertEqual(brain.last_result["provider"], "offline")
 
     def test_model_manager_creation(self):
         from brain.model_manager import ModelManager
