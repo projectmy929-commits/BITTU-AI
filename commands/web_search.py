@@ -1,13 +1,13 @@
-
 """
 BITTU AI - Web Search
-Searches the web using configurable search providers.
-"""
 
+Supports a self-hosted SearXNG JSON endpoint (no per-request search API key)
+and Tavily as an optional managed fallback.
+"""
 import logging
 import os
 from typing import Dict, Any, Optional
-from urllib.parse import quote_plus, urlsplit
+from urllib.parse import urlsplit
 
 import requests
 
@@ -16,147 +16,182 @@ logger = logging.getLogger("BITTU.WEB_SEARCH")
 
 
 class WebSearch:
-
-    def __init__(self, api_key: Optional[str] = None):
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        searxng_base_url: Optional[str] = None,
+    ):
         self.api_key = api_key or os.getenv("TAVILY_API_KEY")
-        self.base_url = "https://api.tavily.com/search"
+        self.searxng_base_url = (
+            searxng_base_url or os.getenv("SEARXNG_BASE_URL", "")
+        ).strip().rstrip("/")
+        self.tavily_url = "https://api.tavily.com/search"
         self.timeout = 15
 
-    def search(
-        self,
-        query: str,
-        max_results: int = 5
-    ) -> Dict[str, Any]:
-        """Search the internet using Tavily when configured."""
+    @staticmethod
+    def _safe_result_url(value: Any) -> bool:
+        parsed = urlsplit(str(value or "").strip())
+        return parsed.scheme in ("http", "https") and bool(parsed.netloc)
 
-        if not isinstance(query, str) or not query.strip():
+    def _search_searxng(self, query: str, max_results: int) -> Dict[str, Any]:
+        try:
+            response = requests.get(
+                self.searxng_base_url + "/search",
+                params={
+                    "q": query,
+                    "format": "json",
+                    "language": "auto",
+                    "safesearch": 1,
+                },
+                headers={"Accept": "application/json"},
+                timeout=self.timeout,
+            )
+            response.raise_for_status()
+            data = response.json()
+            results = []
+            for item in data.get("results", [])[:max_results]:
+                url = str(item.get("url") or "").strip()
+                if not self._safe_result_url(url):
+                    continue
+                results.append({
+                    "title": str(item.get("title") or "")[:300],
+                    "url": url,
+                    "content": str(item.get("content") or item.get("snippet") or "")[:3000],
+                    "score": item.get("score"),
+                })
+            if not results:
+                return {
+                    "success": False,
+                    "provider": "searxng",
+                    "error": "SearXNG returned no usable results. Check JSON format and enabled search engines.",
+                }
+            return {
+                "success": True,
+                "provider": "searxng",
+                "query": query,
+                "answer": "",
+                "results": results,
+                "result_count": len(results),
+            }
+        except requests.Timeout:
             return {
                 "success": False,
-                "error": "Search query cannot be empty."
+                "provider": "searxng",
+                "error": "SearXNG search request timed out.",
+            }
+        except (requests.RequestException, ValueError, TypeError) as exc:
+            logger.warning("SearXNG search failed: %s", type(exc).__name__)
+            return {
+                "success": False,
+                "provider": "searxng",
+                "error": "SearXNG search request failed.",
             }
 
+    def _search_tavily(self, query: str, max_results: int) -> Dict[str, Any]:
+        if not self.api_key:
+            return {
+                "success": False,
+                "provider": "none",
+                "error": "SEARXNG_BASE_URL is not configured and TAVILY_API_KEY is missing.",
+                "message": "Configure a private SearXNG endpoint or a Tavily key.",
+            }
+        payload = {
+            "api_key": self.api_key,
+            "query": query,
+            "search_depth": "basic",
+            "max_results": max_results,
+            "include_answer": True,
+        }
+        try:
+            response = requests.post(
+                self.tavily_url,
+                json=payload,
+                timeout=self.timeout,
+            )
+            response.raise_for_status()
+            data = response.json()
+            results = []
+            for item in data.get("results", []):
+                url = str(item.get("url") or "").strip()
+                if not self._safe_result_url(url):
+                    continue
+                results.append({
+                    "title": str(item.get("title") or "")[:300],
+                    "url": url,
+                    "content": str(item.get("content") or "")[:3000],
+                    "score": item.get("score"),
+                })
+            return {
+                "success": True,
+                "provider": "tavily",
+                "query": query,
+                "answer": str(data.get("answer") or ""),
+                "results": results,
+                "result_count": len(results),
+            }
+        except requests.Timeout:
+            return {"success": False, "provider": "tavily", "error": "Tavily search request timed out."}
+        except (requests.RequestException, ValueError, TypeError) as exc:
+            logger.warning("Tavily search failed: %s", type(exc).__name__)
+            return {"success": False, "provider": "tavily", "error": "Tavily search request failed."}
+
+    def search(self, query: str, max_results: int = 5) -> Dict[str, Any]:
+        """Use self-hosted SearXNG first, then Tavily only when configured."""
+        if not isinstance(query, str) or not query.strip():
+            return {"success": False, "error": "Search query cannot be empty."}
         try:
             max_results = max(1, min(10, int(max_results)))
         except (ValueError, TypeError):
             max_results = 5
 
-        if not self.api_key:
-            return {
-                "success": False,
-                "provider": "none",
-                "error": "TAVILY_API_KEY is not configured.",
-                "message": "Search provider setup is required."
-            }
-
-        payload = {
-            "api_key": self.api_key,
-            "query": query.strip(),
-            "search_depth": "basic",
-            "max_results": max_results,
-            "include_answer": True
-        }
-
-        try:
-            response = requests.post(
-                self.base_url,
-                json=payload,
-                timeout=self.timeout
-            )
-
-            response.raise_for_status()
-            data = response.json()
-
-            results = []
-
-            for item in data.get("results", []):
-                results.append({
-                    "title": item.get("title", ""),
-                    "url": item.get("url", ""),
-                    "content": item.get("content", ""),
-                    "score": item.get("score")
-                })
-
-            return {
-                "success": True,
-                "provider": "tavily",
-                "query": query.strip(),
-                "answer": data.get("answer", ""),
-                "results": results,
-                "result_count": len(results)
-            }
-
-        except requests.Timeout:
-            return {
-                "success": False,
-                "error": "Search request timed out."
-            }
-
-        except requests.RequestException as exc:
-            logger.error("Web search failed: %s", exc)
-
-            return {
-                "success": False,
-                "error": "Web search request failed."
-            }
-
-        except (ValueError, TypeError) as exc:
-            logger.error("Invalid search response: %s", exc)
-
-            return {
-                "success": False,
-                "error": "Invalid search response."
-            }
+        query = query.strip()
+        if self.searxng_base_url:
+            result = self._search_searxng(query, max_results)
+            if result.get("success") or not self.api_key:
+                return result
+        return self._search_tavily(query, max_results)
 
     def format_results(self, search_data: Dict[str, Any]) -> str:
-        """Format results for the AI Brain."""
-
+        """Format search results as untrusted reference context for the AI."""
         if not search_data.get("success"):
             return search_data.get("error", "Search failed.")
-
         output = []
-
         answer = search_data.get("answer")
-
         if answer:
             output.append("Search summary:\n" + answer)
-
-        for index, item in enumerate(
-            search_data.get("results", []),
-            start=1
-        ):
+        for index, item in enumerate(search_data.get("results", []), start=1):
             output.append(
                 f"{index}. {item.get('title', 'Untitled')}\n"
                 f"{item.get('content', '')}\n"
                 f"Source: {item.get('url', '')}"
             )
-
         return "\n\n".join(output)
 
     def format_sources(self, search_data: Dict[str, Any], limit: int = 5) -> str:
-        """Return a short, de-duplicated source list with safe web URLs."""
+        """Return a short, de-duplicated source list containing only HTTP(S) URLs."""
         if not search_data.get("success"):
             return ""
-
         lines = []
         seen = set()
         for item in search_data.get("results", [])[:max(1, min(10, limit))]:
             url = str(item.get("url") or "").strip()
-            parsed = urlsplit(url)
-            if parsed.scheme not in ("http", "https") or not parsed.netloc:
-                continue
-            if url in seen:
+            if not self._safe_result_url(url) or url in seen:
                 continue
             seen.add(url)
-            title = str(item.get("title") or parsed.netloc).strip()
-            title = title.replace("\n", " ").replace("\r", " ")[:180]
+            host = urlsplit(url).netloc
+            title = str(item.get("title") or host).replace("\n", " ").replace("\r", " ")[:180]
             lines.append(f"- {title} — {url}")
-
-        return "Sources:\\n" + "\\n".join(lines) if lines else ""
+        return "Sources:\n" + "\n".join(lines) if lines else ""
 
     def get_status(self):
         return {
-            "provider": "tavily",
-            "configured": bool(self.api_key),
-            "available": bool(self.api_key),
-            "timeout": self.timeout
+            "provider": (
+                "searxng" if self.searxng_base_url
+                else "tavily" if self.api_key
+                else "none"
+            ),
+            "searxng_configured": bool(self.searxng_base_url),
+            "tavily_configured": bool(self.api_key),
+            "available": bool(self.searxng_base_url or self.api_key),
+            "timeout": self.timeout,
         }
