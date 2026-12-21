@@ -77,8 +77,8 @@ class AIRouter:
             raise ValueError("Prompt cannot be empty.")
 
         selected = (provider or self.default_provider).lower().strip()
-        if self.free_only and selected not in {"openrouter", "self_hosted"}:
-            raise RuntimeError("AI_FREE_ONLY is enabled; only OpenRouter free or the configured self-hosted model is allowed.")
+        if self.free_only and selected not in {"openrouter", "self_hosted", "cloudflare"}:
+            raise RuntimeError("AI_FREE_ONLY is enabled; only OpenRouter free, Cloudflare Workers AI free tier, or the configured self-hosted model is allowed.")
         if self.single_provider_only and not self.free_only and selected != self.default_provider:
             raise RuntimeError("BITTU is locked to its configured single AI provider.")
 
@@ -112,7 +112,7 @@ class AIRouter:
         if self.free_only:
             # Keep the configured self-hosted model, or the existing free
             # OpenRouter route. Never silently use a different hosted provider.
-            preferred = "self_hosted" if self.default_provider == "self_hosted" else "openrouter"
+            preferred = self.default_provider if self.default_provider in {"self_hosted", "cloudflare"} else "openrouter"
             order = [preferred]
         elif self.single_provider_only:
             preferred = self.default_provider
@@ -161,7 +161,7 @@ class AIRouter:
             raise ValueError("Prompt cannot be empty.")
 
         if self.free_only:
-            selected = ["self_hosted" if self.default_provider == "self_hosted" else "openrouter"]
+            selected = [self.default_provider if self.default_provider in {"self_hosted", "cloudflare"} else "openrouter"]
         elif self.single_provider_only:
             selected = [self.default_provider]
         else:
