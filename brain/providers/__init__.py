@@ -12,6 +12,7 @@ from .deepseek import DeepSeekProvider
 from .grok import GrokProvider
 from .groq import GroqProvider
 from .openrouter import OpenRouterProvider
+from .self_hosted import SelfHostedProvider
 
 
 PROVIDER_CLASSES = {
@@ -22,6 +23,7 @@ PROVIDER_CLASSES = {
     "grok": GrokProvider,
     "groq": GroqProvider,
     "openrouter": OpenRouterProvider,
+    "self_hosted": SelfHostedProvider,
 }
 
 
@@ -77,6 +79,7 @@ __all__ = [
     "GrokProvider",
     "GroqProvider",
     "OpenRouterProvider",
+    "SelfHostedProvider",
     "PROVIDER_CLASSES",
     "SUPPORTED_PROVIDERS",
     "create_provider",
