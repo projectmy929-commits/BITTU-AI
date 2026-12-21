@@ -108,7 +108,7 @@ class BittuV2Core(context: Context) {
         return (0 until items.length())
             .mapNotNull { i -> items.optString(i).takeIf { it.isNotBlank() } }
             .joinToString("\n")
-            .take(4000)
+            .take(9600)
     }
 
 
