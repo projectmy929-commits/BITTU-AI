@@ -5,7 +5,7 @@ import java.util.Locale
 
 /**
  * Combines on-device notes with the authenticated cloud snapshot.
- * Local entries are kept first; unique cloud entries are appended in order.
+ * Cloud history is loaded first; local notes take priority when the item cap is reached.
  */
 internal object MemorySnapshotMerger {
     fun merge(
