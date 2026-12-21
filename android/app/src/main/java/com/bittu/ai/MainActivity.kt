@@ -108,6 +108,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             this,
             onSignIn = { email, password -> submitAuth(email, password, false) },
             onSignUp = { email, password -> submitAuth(email, password, true) },
+            onForgotPassword = { email -> requestPasswordReset(email) },
             onOffline = {
                 bittuCore.setAccountId(null)
                 createAssistantDashboard()
@@ -116,6 +117,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         setContentView(authScreen!!.create())
         authScreen?.showMessage(message)
+    }
+
+    private fun requestPasswordReset(email: String) {
+        authScreen?.setBusy(true)
+        authScreen?.showMessage("Password reset email request bhej rahe hain…")
+        networkExecutor.execute {
+            try {
+                val message = authRepository.requestPasswordReset(email)
+                runOnUiThread {
+                    authScreen?.setBusy(false)
+                    authScreen?.showMessage(
+                        "$message Agar email registered hai to reset instructions milengi."
+                    )
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    authScreen?.setBusy(false)
+                    authScreen?.showMessage(
+                        error.message?.take(240)
+                            ?: "Password reset request fail hui. Internet check karke retry karein."
+                    )
+                }
+            }
+        }
     }
 
     private fun submitAuth(email: String, password: String, createAccount: Boolean) {
