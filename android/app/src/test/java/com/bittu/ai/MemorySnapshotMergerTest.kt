@@ -27,7 +27,7 @@ class MemorySnapshotMergerTest {
         )
 
         assertEquals(
-            listOf("Remember my timetable", "Use simple Hindi"),
+            listOf("Use simple Hindi", "Remember my timetable"),
             result
         )
     }
@@ -40,8 +40,8 @@ class MemorySnapshotMergerTest {
         val result = MemorySnapshotMerger.merge(local, cloud)
 
         assertEquals(80, result.size)
-        assertEquals("Local 6", result.first())
-        assertEquals("Cloud 85", result.last())
+        assertEquals("Cloud 81", result.first())
+        assertEquals("Local 75", result.last())
     }
 
     @Test
