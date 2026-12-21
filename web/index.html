@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090d18">
+  <title>BITTU AI — Your personal assistant</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="BITTU AI home"><span class="mark">B</span><span>BITTU <small>AI</small></span></a>
+      <span id="connection" class="status">Connecting…</span>
+    </header>
+    <section id="authPanel" class="auth-card">
+      <p class="eyebrow">YOUR PERSONAL AI</p>
+      <h1>Welcome to <span>BITTU AI</span></h1>
+      <p class="muted">Sign in to continue your conversations securely.</p>
+      <form id="authForm">
+        <label for="email">Email address</label>
+        <input id="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" placeholder="At least 6 characters" required>
+        <div class="actions">
+          <button class="primary" type="submit" id="signIn">Sign in</button>
+          <button class="secondary" type="button" id="signUp">Create account</button>
+        </div>
+        <button class="text-button" type="button" id="forgot">Forgot password?</button>
+      </form>
+      <p id="authMessage" class="message" role="status" aria-live="polite"></p>
+      <form id="resetPanel" hidden>
+        <label for="newPassword">New password</label>
+        <input id="newPassword" type="password" minlength="6" maxlength="128" autocomplete="new-password" required>
+        <button class="primary" type="submit">Update password</button>
+      </form>
+    </section>
+    <section id="chatPanel" class="chat-card" hidden>
+      <div class="chat-heading">
+        <div><p class="eyebrow">BITTU IS READY</p><h1>Your assistant</h1></div>
+        <button id="signOut" class="secondary compact" type="button">Sign out</button>
+      </div>
+      <div id="messages" class="messages" aria-live="polite">
+        <div class="bubble assistant">Namaste! Main BITTU hoon. Aaj main aapki kya madad kar sakta hoon?</div>
+      </div>
+      <form id="chatForm" class="composer">
+        <textarea id="prompt" rows="2" maxlength="10000" placeholder="Message BITTU…" required></textarea>
+        <button id="send" class="primary send" type="submit">Send</button>
+      </form>
+      <p id="chatMessage" class="message" role="status" aria-live="polite"></p>
+      <p class="fineprint">Your chat is linked to your signed-in account. Avoid sharing passwords or sensitive information.</p>
+    </section>
+    <footer>BITTU AI · Secure account access · Hindi & English</footer>
+  </main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

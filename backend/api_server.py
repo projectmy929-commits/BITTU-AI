@@ -9,6 +9,7 @@ from typing import Optional
 
 import requests
 from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from backend.cloud_memory import CloudMemoryStore
@@ -23,6 +24,22 @@ app = FastAPI(
     description="Authenticated Hindi and English AI assistant API",
     version="1.2.0",
 )
+
+# Browser access is denied by default until the exact production web origin is configured.
+_allowed_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+if _allowed_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_allowed_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Accept"],
+        max_age=600,
+    )
 
 security = SecurityManager()
 ai_brain = AIBrain()
