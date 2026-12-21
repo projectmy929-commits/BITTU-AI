@@ -1,9 +1,11 @@
-
 """
-BITTU AI - AI Router
-Routes requests to configured AI providers.
-"""
+BITTU AI - Configurable AI Router.
 
+Default route order deliberately excludes Gemini:
+1. Owner-hosted custom model endpoint.
+2. OpenRouter's configured free model.
+Additional providers must be explicitly enabled with AI_PROVIDER_ORDER.
+"""
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import os
 from typing import Any, Dict, List, Optional
@@ -11,24 +13,41 @@ from typing import Any, Dict, List, Optional
 from brain.providers import create_provider, get_provider_names
 
 
+DEFAULT_PROVIDER_ORDER = ("custom", "openrouter")
+
+
 class AIRouter:
-    """Manage AI providers and route user requests."""
+    """Route prompts through only the explicitly enabled server-side providers."""
 
     def __init__(
         self,
-        default_provider: str = "gemini",
+        default_provider: Optional[str] = None,
         provider_settings: Optional[Dict[str, Dict[str, Any]]] = None,
+        provider_order: Optional[List[str]] = None,
     ):
-        self.default_provider = default_provider.lower().strip()
+        self.default_provider = (
+            default_provider or os.getenv("AI_DEFAULT_PROVIDER") or "custom"
+        ).lower().strip()
         self.provider_settings = provider_settings or {}
-        self.free_only = True  # BITTU production brain is one online free model only.
+        configured_order = provider_order
+        if configured_order is None:
+            configured_order = os.getenv(
+                "AI_PROVIDER_ORDER", ",".join(DEFAULT_PROVIDER_ORDER)
+            ).split(",")
+        supported = set(get_provider_names())
+        self.provider_order = tuple(dict.fromkeys(
+            name.strip().lower()
+            for name in configured_order
+            if isinstance(name, str) and name.strip().lower() in supported
+        ))
+        if not self.provider_order:
+            self.provider_order = DEFAULT_PROVIDER_ORDER
         self.providers: Dict[str, Any] = {}
         self.last_provider: Optional[str] = None
-
         self._load_providers()
 
     def _load_providers(self) -> None:
-        """Load provider instances without requiring API keys."""
+        """Load providers without requiring every provider key to be configured."""
         for name in get_provider_names():
             try:
                 settings = self.provider_settings.get(name, {})
@@ -36,63 +55,66 @@ class AIRouter:
             except Exception:
                 continue
 
-    def get_available_providers(self) -> List[str]:
-        """Return providers that are configured and ready."""
-        available = []
+    def _route_order(self, preferred_provider: Optional[str] = None) -> List[str]:
+        preferred = (preferred_provider or self.default_provider).lower().strip()
+        first = preferred if preferred in self.provider_order else self.provider_order[0]
+        return [first] + [name for name in self.provider_order if name != first]
 
-        for name, provider in self.providers.items():
+    def get_available_providers(self) -> List[str]:
+        """Return enabled providers that report themselves ready."""
+        available = []
+        for name in self.provider_order:
+            provider = self.providers.get(name)
+            if provider is None:
+                continue
             try:
-                status = provider.get_status()
-                if status.get("available", False):
+                if provider.get_status().get("available", False):
                     available.append(name)
             except Exception:
                 continue
-
         return available
 
     def get_provider_status(self) -> Dict[str, Any]:
-        """Return status information for every loaded provider."""
+        """Return provider readiness without exposing credentials."""
         result = {}
-
         for name, provider in self.providers.items():
             try:
-                result[name] = provider.get_status()
+                status = provider.get_status()
+                status["enabled_for_routing"] = name in self.provider_order
+                result[name] = status
             except Exception as exc:
                 result[name] = {
                     "provider": name,
                     "available": False,
-                    "error": str(exc),
+                    "enabled_for_routing": name in self.provider_order,
+                    "error": type(exc).__name__,
                 }
-
         return result
 
-    def generate(
-        self,
-        prompt: str,
-        provider: Optional[str] = None,
-    ) -> str:
-        """Generate an answer using the selected provider."""
+    def get_routing_status(self) -> Dict[str, Any]:
+        return {
+            "default_provider": self.default_provider,
+            "provider_order": list(self.provider_order),
+            "available_providers": self.get_available_providers(),
+            "gemini_enabled": "gemini" in self.provider_order,
+        }
+
+    def generate(self, prompt: str, provider: Optional[str] = None) -> str:
+        """Generate only through a provider allowed by AI_PROVIDER_ORDER."""
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt cannot be empty.")
-
         selected = (provider or self.default_provider).lower().strip()
-        if self.free_only and selected != "openrouter":
-            raise RuntimeError("AI_FREE_ONLY is enabled; only the OpenRouter free route is allowed.")
-
-        if selected not in self.providers:
+        if selected not in self.provider_order:
+            raise RuntimeError(f"{selected} is not enabled in AI_PROVIDER_ORDER.")
+        instance = self.providers.get(selected)
+        if instance is None:
             raise ValueError(f"Provider not loaded: {selected}")
-
-        instance = self.providers[selected]
         status = instance.get_status()
-
         if not status.get("available", False):
-            raise RuntimeError(f"{selected} is not configured or available.")
-
+            raise RuntimeError(status.get("error") or f"{selected} is not configured.")
         answer = instance.generate(prompt)
-
         if not isinstance(answer, str) or not answer.strip():
             raise RuntimeError(f"{selected} returned an empty response.")
-
         self.last_provider = selected
         return answer.strip()
 
@@ -101,42 +123,29 @@ class AIRouter:
         prompt: str,
         preferred_provider: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Use only the configured OpenRouter model; no second provider/model fallback."""
-        preferred = (
-            preferred_provider or self.default_provider
-        ).lower().strip()
-
-        if self.free_only:
-            # Free-only mode must never fall through to a paid provider such as
-            # Gemini, Claude, or another configured integration.
-            preferred = "openrouter"
-            order = ["openrouter"]
-        else:
-            order = [preferred]
-            order.extend(
-                name for name in self.get_available_providers()
-                if name != preferred
-            )
-
-        errors = {}
-
-        for name in order:
-            if name not in self.providers:
+        """Try enabled providers in priority order; never silently select Gemini."""
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("Prompt cannot be empty.")
+        errors: Dict[str, str] = {}
+        for name in self._route_order(preferred_provider):
+            instance = self.providers.get(name)
+            if instance is None:
+                errors[name] = "Provider is not loaded."
                 continue
-
             try:
+                status = instance.get_status()
+                if not status.get("available", False):
+                    errors[name] = status.get("error") or "Provider is not configured."
+                    continue
                 answer = self.generate(prompt, name)
-
                 return {
                     "success": True,
                     "provider": name,
                     "answer": answer,
                     "errors": errors,
                 }
-
             except Exception as exc:
                 errors[name] = str(exc)
-
         return {
             "success": False,
             "provider": None,
@@ -150,52 +159,38 @@ class AIRouter:
         providers: Optional[List[str]] = None,
         max_workers: int = 4,
     ) -> Dict[str, Any]:
-        """Generate answers from multiple providers concurrently."""
+        """Generate concurrently, restricted to the configured routing allow-list."""
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt cannot be empty.")
-
-        selected = ["openrouter"] if self.free_only else (providers or self.get_available_providers())
+        requested = providers or list(self.provider_order)
         selected = list(dict.fromkeys(
-            name.lower().strip() for name in selected
+            name.lower().strip()
+            for name in requested
+            if isinstance(name, str) and name.lower().strip() in self.provider_order
         ))
-
-        selected = [
-            name for name in selected
-            if name in self.providers
-        ]
-
+        selected = [name for name in selected if name in self.providers]
         if not selected:
             return {
                 "success": False,
                 "answers": {},
-                "errors": {"router": "No configured providers found."},
+                "errors": {"router": "No enabled providers were configured."},
             }
 
-        answers = {}
-        errors = {}
-
+        answers: Dict[str, str] = {}
+        errors: Dict[str, str] = {}
         worker_count = max(1, min(max_workers, len(selected)))
-
         with ThreadPoolExecutor(max_workers=worker_count) as executor:
             futures = {
                 executor.submit(self.generate, prompt, name): name
                 for name in selected
             }
-
             for future in as_completed(futures):
                 name = futures[future]
-
                 try:
                     answers[name] = future.result()
                 except Exception as exc:
                     errors[name] = str(exc)
-
-        return {
-            "success": bool(answers),
-            "answers": answers,
-            "errors": errors,
-        }
+        return {"success": bool(answers), "answers": answers, "errors": errors}
 
     def get_last_provider(self) -> Optional[str]:
-        """Return the provider used for the last successful request."""
         return self.last_provider
