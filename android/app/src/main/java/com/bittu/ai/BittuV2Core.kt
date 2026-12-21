@@ -28,10 +28,18 @@ class BittuV2Core(context: Context) {
     /** Local profile data is namespaced by the signed-in account. */
     fun setAccountId(userId: String?) {
         val safeId = userId?.trim()?.takeIf { it.isNotEmpty() } ?: "guest"
+        // Preserve notes captured in offline guest mode when the owner signs in.
+        // Notes from another authenticated account are never copied across accounts.
+        val guestSnapshot = if (accountScope == "guest" && safeId != "guest") {
+            memoryContext()
+        } else {
+            ""
+        }
         prefs.edit()
             .putString("active_account_id", safeId)
             .putString("active_profile", "owner")
             .apply()
+        if (guestSnapshot.isNotBlank()) restoreMemoryContext(guestSnapshot)
     }
 
     val sessionId: String
