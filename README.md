@@ -38,12 +38,15 @@ The migration adds authenticated ownership (`user_id` referencing `auth.users`),
 |---|---|
 | `OPENROUTER_API_KEY` | OpenRouter credential; server-side only |
 | `OPENROUTER_MODEL` | Defaults to `tencent/hy4-flash:free` |
-| `AI_DEFAULT_PROVIDER` | `openrouter` (default) or `self_hosted` |
+| `AI_DEFAULT_PROVIDER` | `openrouter` (default), `self_hosted`, or `cloudflare` |
 | `AI_FREE_ONLY` | Defaults to `true`; allows only OpenRouter free or the self-hosted provider |
 | `AI_SINGLE_PROVIDER_ONLY` | Defaults to `true`; disables silent provider fallback |
 | `SELF_HOSTED_AI_BASE_URL` | Self-hosted OpenAI-compatible endpoint ending in `/v1` |
 | `SELF_HOSTED_AI_MODEL` | Model name served by that endpoint; defaults to `qwen2.5:1.5b` |
 | `SELF_HOSTED_AI_API_KEY` | Required for remote self-hosted endpoints; server-side only |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID for the Workers AI free allocation |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare token with Workers AI permissions; server-side only |
+| `CLOUDFLARE_AI_MODEL` | Defaults to `@cf/meta/llama-3.2-3b-instruct` |
 | `GEMINI_API_KEY` | Optional legacy provider credential; server-side only |
 | `GEMINI_MODEL` | Optional legacy Gemini model selection |
 | `BITTU_SUPABASE_URL` | Dedicated BITTU Supabase project URL |
@@ -78,7 +81,7 @@ Optional AI provider keys are consumed only by the backend. `TAVILY_API_KEY` is 
 
 ### One online AI brain: OpenRouter or self-hosted
 
-BITTU routes a chat request to one configured provider only. The default configuration preserves the existing OpenRouter Hy4 Flash route. To use an AI model that runs on infrastructure you control, select `self_hosted`.
+BITTU routes a chat request to one configured provider only. The default configuration preserves the existing OpenRouter Hy4 Flash route. To use a model on infrastructure you control, select `self_hosted`. To use a no-cost-when-within-quota managed open-model option, select `cloudflare`.
 
 Self-hosted environment variables:
 
@@ -94,6 +97,23 @@ SELF_HOSTED_AI_API_KEY=<server-side-secret>
 The adapter is compatible with OpenAI-style chat-completions endpoints, including Ollama's local `/v1` interface. For a local development machine running Ollama, use `http://127.0.0.1:11434/v1` and `SELF_HOSTED_AI_MODEL=qwen2.5:1.5b`; the backend and Ollama must run on the same machine for that loopback URL to work. Remote endpoints must use HTTPS and an API key. Never expose a keyless Ollama port to the public internet.
 
 This change adds the connection layer; it does not create a GPU, host model weights, or provision a cloud server. A self-hosted model is only live after the owner deploys a reachable model runtime and configures the variables above. If the endpoint is absent or unavailable, online chat returns an error instead of silently using another provider. The Compute Engine reports resources visible to the backend process; it does not rent or turn on GPUs.
+
+### Free online inference option (Cloudflare Workers AI)
+
+For a strict ₹0 experiment, the owner can use the Cloudflare Workers Free plan:
+
+```env
+AI_DEFAULT_PROVIDER=cloudflare
+AI_FREE_ONLY=true
+AI_SINGLE_PROVIDER_ONLY=true
+CLOUDFLARE_ACCOUNT_ID=<account-id>
+CLOUDFLARE_API_TOKEN=<workers-ai-token>
+CLOUDFLARE_AI_MODEL=@cf/meta/llama-3.2-3b-instruct
+```
+
+Cloudflare documents a 10,000-Neuron daily free allocation on Workers Free. When the daily allocation is exceeded, requests fail on the Free plan; this adapter does not try another provider or upgrade the account. Do not change the account to a Paid Workers plan or enable paid billing. The selected Llama model is a hosted open model; Cloudflare runs the inference, so this is **not self-hosting**. It lets BITTU own its API, router, security, memory, app, and tool orchestration while using a third-party free inference quota. Quotas and service availability can change.
+
+Use Cloudflare's OpenAI-compatible endpoint and create an API token with Workers AI permissions. Keep the token only in Render's server-side environment. No credential belongs in GitHub or the APK.
 
 ### Free-tier boundary
 
