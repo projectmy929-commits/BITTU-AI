@@ -12,6 +12,7 @@ const authPanel = $("authPanel");
 const chatPanel = $("chatPanel");
 const authMessage = $("authMessage");
 const chatMessage = $("chatMessage");
+const resetPanel = $("resetPanel");
 const messages = $("messages");
 const sessionKey = "bittu_web_session_v1";
 
@@ -139,4 +140,27 @@ $("chatForm").addEventListener("submit", async (event) => {
   }
 });
 
-supabase.auth.onAuthStateChange((_event, session) => showSignedIn(session));
+supabase.auth.onAuthStateChange((event, session) => {
+  if (event === "PASSWORD_RECOVERY") {
+    authPanel.hidden = false;
+    $("authForm").hidden = true;
+    resetPanel.hidden = false;
+    $("connection").textContent = "Password recovery";
+    $("connection").classList.remove("online");
+    return;
+  }
+  showSignedIn(session);
+});
+
+resetPanel.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const password = $("newPassword").value;
+  if (password.length < 6) return showMessage(authMessage, "Password kam se kam 6 characters ka hona chahiye.");
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) return showMessage(authMessage, error.message);
+  resetPanel.hidden = true;
+  $("authForm").hidden = false;
+  showMessage(authMessage, "Password update ho gaya. Ab sign in karein.", false);
+  await supabase.auth.signOut();
+  showSignedIn(null);
+});
