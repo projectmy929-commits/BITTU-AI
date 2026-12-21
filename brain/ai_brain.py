@@ -73,7 +73,7 @@ class AIBrain:
         )
         markers = freshness_markers + live_topic_markers
         return any(
-            re.search(rf"(?<!\\w){re.escape(marker)}(?!\\w)", text)
+            re.search(rf"(?<!\w){re.escape(marker)}(?!\w)", text)
             for marker in markers
         )
 
