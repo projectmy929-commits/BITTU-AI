@@ -21,7 +21,7 @@ class AIBrain:
         offline_brain: Optional[OfflineBrain] = None,
         ai_router: Optional[AIRouter] = None,
         web_search: Optional[WebSearch] = None,
-        default_provider: str = "gemini",
+        default_provider: str = "custom",
         ai_mode: str = "hybrid",
     ):
         self.memory = memory or Memory()
