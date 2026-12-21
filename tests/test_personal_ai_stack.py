@@ -1,0 +1,111 @@
+"""Tests for BITTU owner-hosted model routing and personal search."""
+import os
+import unittest
+from unittest.mock import MagicMock, patch
+
+from brain.ai_router import AIRouter
+from brain.providers.custom import CustomProvider
+from commands.web_search import WebSearch
+
+
+class TestCustomProvider(unittest.TestCase):
+    def test_missing_endpoint_is_reported_as_unavailable(self):
+        provider = CustomProvider(base_url="", model="")
+        self.assertFalse(provider.get_status()["available"])
+        self.assertFalse(provider.get_status()["endpoint_configured"])
+
+    def test_remote_http_endpoint_is_rejected(self):
+        provider = CustomProvider(
+            base_url="http://model.example.com/v1",
+            model="local-model",
+        )
+        self.assertFalse(provider.get_status()["available"])
+        self.assertIn("HTTPS", provider.get_status()["error"])
+
+    def test_https_endpoint_uses_openai_compatible_client(self):
+        fake_response = MagicMock()
+        fake_response.choices = [MagicMock()]
+        fake_response.choices[0].message.content = " BITTU response "
+        with patch("openai.OpenAI") as openai_client:
+            client = openai_client.return_value
+            client.chat.completions.create.return_value = fake_response
+            provider = CustomProvider(
+                base_url="https://models.example.com/v1",
+                api_key="secret-for-test-only",
+                model="my-model",
+            )
+            self.assertTrue(provider.get_status()["available"])
+            self.assertEqual(provider.generate("hello"), "BITTU response")
+            client.chat.completions.create.assert_called_once()
+            self.assertEqual(
+                client.chat.completions.create.call_args.kwargs["model"],
+                "my-model",
+            )
+
+
+class TestProviderRouting(unittest.TestCase):
+    def test_default_route_excludes_gemini(self):
+        with patch.dict(os.environ, {}, clear=True):
+            router = AIRouter()
+        self.assertEqual(list(router.provider_order), ["custom", "openrouter"])
+        self.assertNotIn("gemini", router.provider_order)
+        self.assertFalse(router.get_routing_status()["gemini_enabled"])
+
+    def test_router_falls_back_from_custom_to_openrouter_not_gemini(self):
+        router = AIRouter(provider_order=["custom", "openrouter"])
+        custom = MagicMock()
+        custom.get_status.return_value = {"available": True}
+        custom.generate.side_effect = RuntimeError("custom endpoint offline")
+        openrouter = MagicMock()
+        openrouter.get_status.return_value = {"available": True}
+        openrouter.generate.return_value = "free fallback response"
+        gemini = MagicMock()
+        gemini.get_status.return_value = {"available": True}
+        gemini.generate.return_value = "must not be used"
+        router.providers = {
+            "custom": custom,
+            "openrouter": openrouter,
+            "gemini": gemini,
+        }
+
+        result = router.generate_with_fallback("hello")
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["provider"], "openrouter")
+        self.assertEqual(result["answer"], "free fallback response")
+        self.assertIn("custom", result["errors"])
+        gemini.generate.assert_not_called()
+
+
+class TestSearXNGSearch(unittest.TestCase):
+    def test_uses_searxng_without_tavily_key(self):
+        response = MagicMock()
+        response.json.return_value = {
+            "results": [
+                {
+                    "title": "Example result",
+                    "url": "https://example.com/article",
+                    "content": "Grounded search snippet",
+                    "score": 0.9,
+                },
+                {
+                    "title": "Unsafe result",
+                    "url": "javascript:alert(1)",
+                    "content": "Must be ignored",
+                },
+            ]
+        }
+        with patch("commands.web_search.requests.get", return_value=response) as get:
+            search = WebSearch(searxng_base_url="https://search.example.com")
+            result = search.search("BITTU AI", max_results=5)
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["provider"], "searxng")
+        self.assertEqual(result["result_count"], 1)
+        self.assertIn("https://example.com/article", search.format_sources(result))
+        self.assertNotIn("javascript:", search.format_sources(result))
+        get.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
