@@ -22,6 +22,8 @@ class BittuV2Core(context: Context) {
     private val accountScope: String
         get() = prefs.getString("active_account_id", "guest") ?: "guest"
 
+    fun isGuestAccount(): Boolean = accountScope == "guest"
+
     /** Local profile data is namespaced by the signed-in account. */
     fun setAccountId(userId: String?) {
         val safeId = userId?.trim()?.takeIf { it.isNotEmpty() } ?: "guest"
