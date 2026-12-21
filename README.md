@@ -1,113 +1,138 @@
 # BITTU AI
 
-BITTU AI is the existing Kotlin Android assistant with a Python FastAPI backend. It supports Hindi, Hinglish and English text/voice workflows, local phone commands, and authenticated online AI chat.
+BITTU AI is a Hindi/Hinglish personal Android assistant with its own authenticated API, cloud memory, configurable online model routing, offline commands, voice integration, and automated APK builds.
 
 ## Architecture
 
-- **Android:** Kotlin, Android SDK 35, min SDK 23, Gradle 8.11.1, Java/Kotlin 17.
-- **Backend:** FastAPI on Render at `https://bittu-ai.onrender.com`.
-- **AI:** Provider router with server-side credentials. BITTU production chat uses one online model only: Tencent Hy4 Flash through OpenRouter's free endpoint. It does not switch to a second model or a local/offline AI brain.
-- **Authentication:** Supabase Auth email/password. The Android client stores access/refresh tokens encrypted with AES-GCM using Android Keystore.
-- **Cloud data:** Supabase PostgreSQL. `bittu_messages`, `bittu_session_memories`, and `bittu_chat_requests` use user-scoped Row Level Security; the app's authenticated JWT is required.
-- **Local storage:** app-private preferences, separate by account and selected local profile.
+- **Android app:** Kotlin, Android SDK 35, min SDK 23, Gradle 8.11.1, Java/Kotlin 17.
+- **BITTU API:** FastAPI on Render. Android uses the existing authenticated `/chat` route; external clients can use the OpenAI-compatible `/v1/chat/completions` route.
+- **Online brain:** Owner-hosted OpenAI-compatible model endpoint first (`custom` provider), then the configured OpenRouter free model. Gemini is not in the default route order.
+- **Offline brain:** Local command handling and supported offline responses remain available.
+- **Authentication:** Supabase Auth email/password. Android stores access/refresh tokens encrypted with AES-GCM using Android Keystore.
+- **Cloud memory:** Supabase PostgreSQL. User-scoped Row Level Security protects `bittu_messages`, `bittu_session_memories`, and `bittu_chat_requests`.
+- **Search:** Self-hosted SearXNG JSON endpoint first; Tavily is an optional fallback.
+- **Voice:** Android speech recognition and text-to-speech services, subject to device language packs and permissions.
 
-## Features
+## Online model routing
 
-- Text chat with conversation history loaded from the authenticated user's cloud session.
-- Freshness-aware web search: current-information questions use Tavily when configured; answers include validated source links. Broad educational questions about films/movies do not trigger a live-search dependency.
-- If live search is not configured or fails, BITTU clearly says it cannot verify current facts instead of presenting stale model knowledge as live information.
-- Account registration, sign-in, token refresh, and sign-out.
-- Profile memory restore, update, and explicit clear across app reinstalls.
-- Idempotent chat request IDs to prevent duplicate turns when a client retries.
-- Hindi speech recognition and Hindi/English text-to-speech using Android speech services when available.
-- One bounded retry for speech no-match / speech-timeout errors and network/API transient errors.
-- Existing local actions: flashlight, contacts/dialer handoff, maps, notifications, floating bubble, accessibility screen reading, and optional on-device wake-word service.
-- Guest/offline mode for supported local commands. Cloud AI chat is available only after signing in.
+The default provider order is:
 
-## Supabase schema
+1. `custom` — a model endpoint controlled by the BITTU owner, compatible with the OpenAI Chat Completions API (for example, an HTTPS endpoint backed by Ollama or vLLM).
+2. `openrouter` — the configured free OpenRouter model (`tencent/hy4-flash:free`).
 
-The reproducible migration is `supabase/migrations/20261221080000_secure_bittu_memory_with_auth_and_idempotency.sql`.
+The router tries the next enabled provider when the current one is unavailable or returns an error. Gemini, Groq, DeepSeek, Claude, and other integrations are not selected unless explicitly added to `AI_PROVIDER_ORDER`.
 
-The migration adds authenticated ownership (`user_id` referencing `auth.users`), chat request IDs, an idempotency table, and `authenticated`-only RLS. Never expose a Supabase service-role key in Android or this repository.
+**Important:** BITTU's custom provider is the API connector, not an AI model or a GPU host. A working online brain still needs a running model server and a model. Render's existing free API service is not a GPU inference server. Until `BITTU_MODEL_BASE_URL` and `BITTU_MODEL_NAME` are configured for a reachable model endpoint (or an OpenRouter key is supplied), online model generation will remain unavailable. No model is silently invented or downloaded by the backend.
 
-## Required server environment
+## Render environment variables
 
-| Variable | Purpose |
-|---|---|
-| `OPENROUTER_API_KEY` | OpenRouter credential; server-side only |
-| `OPENROUTER_MODEL` | Defaults to `tencent/hy4-flash:free` |
-| `AI_DEFAULT_PROVIDER` | Set to `openrouter` to select the free model route |
-| `GEMINI_API_KEY` | Optional legacy provider credential; server-side only |
-| `GEMINI_MODEL` | Optional legacy Gemini model selection |
-| `BITTU_SUPABASE_URL` | Dedicated BITTU Supabase project URL |
-| `BITTU_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key for PostgREST |
+Configure these on the existing `BITTU-AI` web service. Keep all credentials in Render; never commit them or place them in the Android APK.
 
-Optional AI provider keys are consumed only by the backend. `TAVILY_API_KEY` is needed to enable live web search; web search is not available when that key is absent. Current-fact questions fail closed with a clear explanation rather than silently using stale model knowledge. Never add provider secrets to the APK or GitHub source.
+| Variable | Required | Purpose |
+|---|---:|---|
+| `AI_DEFAULT_PROVIDER` | Recommended | Defaults to `custom`. |
+| `AI_PROVIDER_ORDER` | Recommended | Defaults to `custom,openrouter`; the allow-list and fallback order. |
+| `AI_MODE` | Optional | Defaults to `online` for the API service. |
+| `BITTU_MODEL_BASE_URL` | For custom brain | HTTPS base URL ending in `/v1` for the owner-hosted OpenAI-compatible model service. |
+| `BITTU_MODEL_NAME` | For custom brain | Exact model identifier accepted by that service. |
+| `BITTU_MODEL_API_KEY` | When required by host | Server-side credential for the custom model service. May be omitted for a secured endpoint that does not require one. |
+| `BITTU_MODEL_TIMEOUT` | Optional | Request timeout in seconds; defaults to 60. |
+| `OPENROUTER_API_KEY` | Optional fallback | Server-side OpenRouter key. |
+| `OPENROUTER_MODEL` | Optional fallback | Defaults to `tencent/hy4-flash:free`. The provider rejects paid model IDs. |
+| `SEARXNG_BASE_URL` | For self-hosted search | HTTPS base URL of a private SearXNG instance with JSON format enabled. |
+| `TAVILY_API_KEY` | Optional search fallback | Used only if SearXNG is unavailable or not configured. |
+| `BITTU_SUPABASE_URL` | Required | Dedicated BITTU Supabase project URL. |
+| `BITTU_SUPABASE_PUBLISHABLE_KEY` | Required | Supabase publishable key for Auth/PostgREST. |
+| `CORS_ALLOWED_ORIGINS` | Optional | Exact allowed web origins, comma-separated. |
+
+Recommended routing values:
+
+```env
+AI_DEFAULT_PROVIDER=custom
+AI_PROVIDER_ORDER=custom,openrouter
+AI_MODE=online
+```
+
+To use a hosted custom model, also set `BITTU_MODEL_BASE_URL`, `BITTU_MODEL_NAME`, and (only when required) `BITTU_MODEL_API_KEY`. The custom model URL must use HTTPS; HTTP is permitted only for localhost development.
+
+To use only your own model and never use OpenRouter, set:
+
+```env
+AI_PROVIDER_ORDER=custom
+```
+
+A separate provider may incur charges depending on its host and usage. Do not add a paid provider to the routing order unless you have checked its pricing and limits.
+
+## Personal API
+
+Base URL: `https://bittu-ai.onrender.com`
+
+- `GET /v1/models` — authenticated list of the `bittu-auto` model alias.
+- `POST /v1/chat/completions` — OpenAI-compatible non-streaming chat endpoint.
+- `POST /chat` — existing Android app endpoint.
+- `GET /health` — public service health check.
+
+The personal API uses the signed-in user's Supabase access token:
+
+```http
+Authorization: Bearer <SUPABASE_ACCESS_TOKEN>
+Content-Type: application/json
+```
+
+Example body:
+
+```json
+{
+  "model": "bittu-auto",
+  "session_id": "<stable-random-session-id-at-least-40-characters>",
+  "messages": [
+    { "role": "user", "content": "Namaste BITTU" }
+  ],
+  "stream": false
+}
+```
+
+Keep the same `session_id` for a conversation to restore its Supabase chat history. If omitted, the API creates an isolated session for that request. Streaming is not implemented. API access requires an authenticated Supabase user; the app must not contain a shared server secret.
+
+## Search setup
+
+SearXNG is the self-hosted search service. It does not require a per-request Tavily key, but it must be deployed separately, reachable over HTTPS, configured to expose the `json` response format, and protected against public abuse. Set its base URL in Render as `SEARXNG_BASE_URL`. If SearXNG is not configured, the backend can use `TAVILY_API_KEY` as an optional managed fallback.
+
+If neither search source is configured, BITTU deliberately refuses to guess answers to current-fact questions.
+
+## Supabase schema and security
+
+The migration is `supabase/migrations/20261221080000_secure_bittu_memory_with_auth_and_idempotency.sql`.
+
+It adds authenticated ownership (`user_id` referencing `auth.users`), request IDs, an idempotency table, and authenticated-only RLS. Never expose a Supabase service-role key in Android or this repository. Enable leaked-password protection in Supabase Auth.
+
+## Android voice and device controls
+
+- Speech-to-text depends on the Android speech recognition provider, language packs, microphone permission, and device/network conditions.
+- Text-to-speech depends on Hindi/English voice data being installed in Android settings.
+- Wake-word and foreground voice services require user permission and can be affected by Android/OEM background and battery policies.
+- Local controls (such as flashlight, dialer handoff, maps, notifications, accessibility screen reading, and supported timers/alarms) must be verified on the actual phone. A successful CI build does not prove device behavior.
 
 ## GitHub Actions and APKs
 
-- `BITTU AI Quality Gate` runs Python dependency checks, syntax checks, automated tests, and Android build verification.
-- `BITTU AI Android APK` always builds a debug APK. On a trusted push/dispatch to `main`, it also builds a release APK signed with the stable app keystore.
-- Configure these repository Actions secrets for a stable signed release: `BITTU_KEYSTORE_BASE64`, `BITTU_KEYSTORE_PASSWORD`, `BITTU_KEY_ALIAS`, and `BITTU_KEY_PASSWORD`.
-- Pull-request builds do not receive signing secrets and are build-validation artifacts only. Do not distribute those debug APKs as production releases.
-
-## Current deployment
-
-- Render service: `https://bittu-ai.onrender.com`.
-- Health endpoint: `GET /health` (public).
-- Authenticated diagnostics: `GET /status` and `GET /providers` require a Supabase bearer access token.
-- Only Gemini was verified as configured in the last deployment audit. Other providers and Tavily search require their own server-side credentials.
-
-## Voice and device limitations
-
-- Speech-to-text uses the Android speech-recognition service and depends on the installed recognition provider, language packs, microphone permission, and device/network conditions.
-- Text-to-speech depends on available Hindi/English voice data in Android settings.
-- The foreground voice and wake-word services display a persistent notification and can be stopped by the user. Android/OEM battery and background-execution policies can still affect them.
-- Tavily result URLs are validated and de-duplicated under a **Sources** section. Android voice output skips that section so it does not read URLs aloud.
-- Synchronous Supabase/Gemini work runs through FastAPI's worker-thread route handling; each chat request owns its result metadata, and `/status` never exposes another user's last answer.
-- The wake-word feature must be tested on the target device; CI compilation does not prove microphone recognition accuracy.
-- No physical-device installation, account signup using a real user email, or on-device voice test is implied by a successful CI build.
-
-
-### Single online AI brain
-
-BITTU production chat uses only `tencent/hy4-flash:free` through OpenRouter. The backend is configured in online mode and does not fall back to another model or the local offline brain. If Hy4 Flash is unavailable or its free-tier quota is exhausted, BITTU returns an online-service error; it does not silently answer using a different model.
-
-Configure these variables in Render:
-
-```env
-OPENROUTER_API_KEY=<your OpenRouter API key>
-OPENROUTER_MODEL=tencent/hy4-flash:free
-AI_DEFAULT_PROVIDER=openrouter
-```
-
-The API key stays server-side and must never be committed to GitHub or included in the Android APK. OpenRouter free endpoints have shared rate limits and availability can change. Web search remains a separate service and requires its own configured search key.
-
-The Render environment must be updated manually by an account owner. Repository changes do not alter the live service until merged, deployed, and configured.
+- **BITTU AI Quality Gate** runs Python checks/tests and Android build verification.
+- **BITTU AI Android APK** builds a debug APK and, on trusted pushes/dispatches to `main`, a signed release APK when signing secrets are configured.
+- Required release secrets: `BITTU_KEYSTORE_BASE64`, `BITTU_KEYSTORE_PASSWORD`, `BITTU_KEY_ALIAS`, and `BITTU_KEY_PASSWORD`.
+- Pull-request builds do not receive release signing secrets. Do not distribute a debug APK as a production release.
 
 ## Development
 
-Run Python tests locally:
+Run Python tests:
 
 ```bash
 python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
 ```
 
-Build the debug Android APK:
+Build the Android debug APK:
 
 ```bash
 gradle -p android assembleDebug
 ```
 
-Build a signed release APK only after the stable keystore environment variables are configured:
-
-```bash
-gradle -p android assembleRelease
-```
-
-The project is actively maintained; check the latest GitHub Actions run for verified build/test status rather than relying on a static status label.
-
-## Repository
-
-https://github.com/projectmy929-commits/BITTU-AI
+Repository: https://github.com/projectmy929-commits/BITTU-AI
