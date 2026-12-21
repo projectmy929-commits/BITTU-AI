@@ -193,6 +193,10 @@ class PhoneCommandRouter(
             containsAny(command, "shaam", "sham", "evening", "raat", "रात", "शाम")
         val isAm = command.contains("am") ||
             containsAny(command, "subah", "morning", "सुबह", "सवेरे")
+        if (hour in 1..12 && !isPm && !isAm) {
+            speak("Subah ya shaam? AM ya PM confirm karke alarm lagaiye.")
+            return true
+        }
         if (hour in 1..12 && isPm && hour < 12) hour += 12
         if (hour == 12 && isAm) hour = 0
 
