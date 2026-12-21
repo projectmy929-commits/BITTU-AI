@@ -50,6 +50,49 @@
       <p id="chatMessage" class="message" role="status" aria-live="polite"></p>
       <p class="fineprint">Your chat is linked to your signed-in account. Avoid sharing passwords or sensitive information.</p>
     </section>
+    <section id="toolsPanel" class="tools-card" hidden>
+      <div class="chat-heading">
+        <div><p class="eyebrow">BITTU CONTROL CENTER</p><h1>Compute & Tools</h1></div>
+        <button id="refreshRuntime" class="secondary compact" type="button">Refresh status</button>
+      </div>
+      <section class="tool-block">
+        <h2>Runtime status</h2>
+        <p class="muted">CPU/GPU visible to BITTU's backend. This panel does not create or rent hardware.</p>
+        <pre id="runtimeOutput" class="tool-output">Tap Refresh status to inspect the server.</pre>
+      </section>
+      <div class="tool-grid">
+        <section class="tool-block">
+          <h2>PDF reader</h2>
+          <p class="muted">Extract selectable text locally. Scanned PDFs need OCR and may return no text.</p>
+          <input id="pdfFile" type="file" accept="application/pdf">
+          <button id="extractPdf" class="primary tool-button" type="button">Extract PDF text</button>
+          <pre id="pdfOutput" class="tool-output">No PDF selected.</pre>
+        </section>
+        <section class="tool-block">
+          <h2>Image understanding</h2>
+          <p class="muted">Uses Cloudflare's hosted vision model and its free daily quota. Requires model licence acceptance.</p>
+          <input id="visionFile" type="file" accept="image/jpeg,image/png,image/webp">
+          <label for="visionPrompt">Question about the image</label>
+          <input id="visionPrompt" type="text" maxlength="2000" value="Describe this image in clear, useful detail.">
+          <button id="analyzeImage" class="primary tool-button" type="button">Analyze image</button>
+          <pre id="visionOutput" class="tool-output">No image selected.</pre>
+        </section>
+        <section class="tool-block">
+          <h2>Agent planner</h2>
+          <p class="muted">Creates a plan; it does not automatically run actions.</p>
+          <textarea id="agentTask" rows="3" maxlength="5000" placeholder="What should BITTU help plan?"></textarea>
+          <button id="planTask" class="primary tool-button" type="button">Create plan</button>
+          <pre id="agentOutput" class="tool-output">No plan created.</pre>
+        </section>
+        <section class="tool-block">
+          <h2>Safe calculator tool</h2>
+          <p class="muted">Only basic numeric arithmetic is allowed; no code execution.</p>
+          <input id="calcExpression" type="text" maxlength="256" placeholder="(12 + 8) * 2">
+          <button id="runCalculator" class="primary tool-button" type="button">Calculate</button>
+          <pre id="calcOutput" class="tool-output">No calculation run.</pre>
+        </section>
+      </div>
+    </section>
     <footer>BITTU AI · Secure account access · Hindi & English</footer>
   </main>
   <script type="module" src="./app.js"></script>
