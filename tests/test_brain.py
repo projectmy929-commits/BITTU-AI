@@ -367,7 +367,7 @@ class TestBITTUBrain(unittest.TestCase):
         free_provider.generate.assert_called_once_with("hello")
         paid_provider.generate.assert_not_called()
 
-    def test_hybrid_brain_uses_offline_capability_after_online_failure(self):
+    def test_online_brain_does_not_switch_to_offline_after_model_failure(self):
         from brain.ai_brain import AIBrain
 
         memory = MagicMock()
@@ -384,19 +384,16 @@ class TestBITTUBrain(unittest.TestCase):
         }
 
         offline = MagicMock()
-        offline.respond.side_effect = [None, "Calculation result: 4"]
-
         brain = AIBrain(
             memory=memory,
             offline_brain=offline,
             ai_router=router,
-            ai_mode="hybrid",
+            ai_mode="online",
         )
-        answer = brain.ask("2 + 2")
+        answer = brain.ask("Explain this")
 
-        self.assertEqual(answer, "Calculation result: 4")
-        self.assertEqual(brain.last_result["mode"], "offline_fallback")
-        self.assertEqual(brain.last_result["provider"], "offline")
+        self.assertIn("online", answer.lower())
+        offline.respond.assert_not_called()
 
     def test_model_manager_creation(self):
         from brain.model_manager import ModelManager
