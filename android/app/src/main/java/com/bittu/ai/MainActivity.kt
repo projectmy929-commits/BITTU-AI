@@ -29,6 +29,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
@@ -39,6 +40,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var tts: TextToSpeech
     private lateinit var phoneCommandRouter: PhoneCommandRouter
     private lateinit var bittuCore: BittuV2Core
+    private lateinit var authRepository: SupabaseAuthRepository
+    private var authScreen: BittuAuthScreen? = null
+    private var dashboardCreated = false
+    private var speechMuted = false
+    private var speechGeneration = 0
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var pendingTorchCommand: String? = null
@@ -54,7 +60,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val LOCATION_REQUEST = 103
         private const val NOTIFICATION_REQUEST = 104
         private const val API_URL = "https://bittu-ai.onrender.com/chat"
-        private const val SESSION_ID = "bittu-android-session"
         const val EXTRA_START_LISTENING = "com.bittu.ai.EXTRA_START_LISTENING"
         const val EXTRA_PENDING_TORCH_COMMAND = "com.bittu.ai.EXTRA_PENDING_TORCH_COMMAND"
         const val EXTRA_CONTACT_ACTION = "com.bittu.ai.EXTRA_CONTACT_ACTION"
@@ -67,7 +72,87 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         pendingContactAction = savedInstanceState?.getString(STATE_PENDING_CONTACT_ACTION)
             ?: PhoneCommandRouter.ContactAction.CALL.name
 
+        bittuCore = BittuV2Core(this)
+        authRepository = SupabaseAuthRepository(this)
         tts = TextToSpeech(this, this)
+        showAuthScreen("Checking your BITTU account…")
+
+        networkExecutor.execute {
+            try {
+                val session = authRepository.restoreSession()
+                if (session != null) {
+                    bittuCore.setAccountId(session.userId)
+                    restoreCloudMemorySnapshot()
+                }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (session != null) {
+                        createAssistantDashboard()
+                    } else {
+                        showAuthScreen("Sign in to use AI chat and permanent cloud memory.")
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        showAuthScreen("Sign-in check needs internet. You can use local commands offline.")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showAuthScreen(message: String) {
+        dashboardCreated = false
+        authScreen = BittuAuthScreen(
+            this,
+            onSignIn = { email, password -> submitAuth(email, password, false) },
+            onSignUp = { email, password -> submitAuth(email, password, true) },
+            onOffline = {
+                bittuCore.setAccountId(null)
+                createAssistantDashboard()
+                status.text = "Guest offline mode — sign in for AI chat and cloud memory."
+            }
+        )
+        setContentView(authScreen!!.create())
+        authScreen?.showMessage(message)
+    }
+
+    private fun submitAuth(email: String, password: String, createAccount: Boolean) {
+        authScreen?.setBusy(true)
+        authScreen?.showMessage(if (createAccount) "Creating your BITTU account…" else "Signing in…")
+        networkExecutor.execute {
+            try {
+                val result = if (createAccount) authRepository.signUp(email, password)
+                    else authRepository.signIn(email, password)
+                if (result.session != null) {
+                    bittuCore.setAccountId(result.session.userId)
+                    restoreCloudMemorySnapshot()
+                }
+                runOnUiThread {
+                    authScreen?.setBusy(false)
+                    val session = result.session
+                    if (session != null) {
+                        authScreen = null
+                        createAssistantDashboard()
+                        status.text = "Signed in. Cloud memory is ready."
+                    } else {
+                        authScreen?.showMessage(result.message)
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    authScreen?.setBusy(false)
+                    authScreen?.showMessage(error.message?.take(240)
+                        ?: "Sign in failed. Check internet and try again.")
+                }
+            }
+        }
+    }
+
+    private fun createAssistantDashboard() {
+        if (dashboardCreated) return
+        dashboardCreated = true
         phoneCommandRouter = PhoneCommandRouter(
             context = this,
             speak = { reply ->
@@ -77,8 +162,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             },
             requestContactPicker = { action -> launchContactPicker(action) }
         )
-        bittuCore = BittuV2Core(this)
-
         status = TextView(this)
         conversation = TextView(this).apply {
             text = "BITTU: Namaste! Mujhse kuch bhi poochhiye.\\n"
@@ -102,7 +185,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             },
             onLocation = { requestLocationPermission() },
             onNotifications = { requestOptionalNotificationPermission() },
-            onDiagnostics = { showDiagnostics() }
+            onDiagnostics = { showDiagnostics() },
+            onStopListening = { stopListening() },
+            onStopSpeech = { stopSpeech() },
+            onToggleMute = { toggleSpeechMute() },
+            onLogout = { confirmSignOut() }
         )
         setContentView(dashboard.create())
         registerNetworkMonitor()
@@ -111,12 +198,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (intent.getBooleanExtra(EXTRA_START_LISTENING, false)) {
             status.post { requestMicrophoneAndListen() }
         }
-
         intent.getStringExtra(EXTRA_PENDING_TORCH_COMMAND)?.let { command ->
             status.post {
                 pendingTorchCommand = command
-                if (checkSelfPermission(Manifest.permission.CAMERA) ==
-                    PackageManager.PERMISSION_GRANTED) {
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                     pendingTorchCommand = null
                     handleVoiceCommand(command)
                 } else {
@@ -124,6 +209,161 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+    }
+
+
+    private fun restoreCloudMemorySnapshot() {
+        var connection: HttpURLConnection? = null
+        try {
+            val token = authRepository.validAccessToken()
+            val url = API_URL.substringBefore("/chat") +
+                "/memory?session_id=" + Uri.encode(bittuCore.sessionId)
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10000
+                readTimeout = 12000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+            if (connection.responseCode !in 200..299) return
+            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            val content = JSONObject(body).optString("content", "")
+            bittuCore.restoreMemoryContext(content)
+        } catch (_: Exception) {
+            // Cloud chat remains available; local memory is retained if restore is offline.
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun syncCloudMemorySnapshot() {
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) return
+        val sessionId = bittuCore.sessionId
+        val content = bittuCore.memoryContext()
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                val token = authRepository.validAccessToken()
+                val url = API_URL.substringBefore("/chat") + "/memory"
+                connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "PUT"
+                    connectTimeout = 10000
+                    readTimeout = 12000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                val payload = JSONObject()
+                    .put("session_id", sessionId)
+                    .put("content", content)
+                    .toString()
+                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                if (connection.responseCode !in 200..299) {
+                    runOnUiThread { statusOrNull("Cloud memory sync failed. Check your connection.") }
+                }
+            } catch (_: Exception) {
+                runOnUiThread { statusOrNull("Cloud memory is not synced yet. Try again online.") }
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    private fun clearCloudMemorySnapshot() {
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) return
+        val sessionId = bittuCore.sessionId
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                val token = authRepository.validAccessToken()
+                val url = API_URL.substringBefore("/chat") +
+                    "/memory?session_id=" + Uri.encode(sessionId)
+                connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "DELETE"
+                    connectTimeout = 10000
+                    readTimeout = 12000
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                if (connection.responseCode !in 200..299) {
+                    runOnUiThread { statusOrNull("Cloud memory could not be cleared. Retry while online.") }
+                }
+            } catch (_: Exception) {
+                runOnUiThread { statusOrNull("Cloud memory clear is waiting for internet.") }
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    private fun isMemoryClearCommand(message: String): Boolean {
+        val text = message.lowercase(Locale.ROOT)
+        return listOf(
+            "sab bhool jao", "memory clear", "clear my memory",
+            "forget everything", "meri memory mita", "यादें मिटा", "सब भूल जाओ"
+        ).any { text.contains(it) }
+    }
+
+    private fun isMemorySaveCommand(message: String): Boolean {
+        val text = message.lowercase(Locale.ROOT).trim()
+        return listOf(
+            "bittu yaad rakhna", "bittu yaad rakh lo",
+            "please remember that", "remember this", "remember that",
+            "yaad rakhna", "yaad rakh lo", "ye baat yaad rakhna",
+            "इसे याद रखना", "यह याद रखना", "याद रखना", "याद रख लो"
+        ).any { text.startsWith(it) }
+    }
+
+    private fun confirmSignOut() {
+        AlertDialog.Builder(this)
+            .setTitle("Sign out of BITTU?")
+            .setMessage("AI chat and cloud memory will require sign-in again. Local guest mode remains available.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Sign out") { _, _ -> signOut() }
+            .show()
+    }
+
+    private fun signOut() {
+        stopService(Intent(this, VoiceAssistantService::class.java))
+        stopService(Intent(this, WakeWordService::class.java))
+        stopService(Intent(this, FloatingBubbleService::class.java))
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+        stopSpeech()
+        networkExecutor.execute {
+            try { authRepository.signOut() } catch (_: Exception) { authRepository.clearSession() }
+            bittuCore.setAccountId(null)
+            runOnUiThread {
+                dashboardCreated = false
+                showAuthScreen("You have signed out. Sign in again for cloud chat.")
+            }
+        }
+    }
+
+    private fun stopListening() {
+        speechGeneration++
+        try { speechRecognizer?.stopListening() } catch (_: Exception) {}
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+        stopService(Intent(this, VoiceAssistantService::class.java))
+        stopService(Intent(this, WakeWordService::class.java))
+        statusOrNull("Listening stopped. Microphone released.")
+    }
+
+    private fun stopSpeech() {
+        if (::tts.isInitialized) tts.stop()
+        sendBroadcast(Intent(VoiceAssistantService.ACTION_STOP_SPEECH).setPackage(packageName))
+        statusOrNull("Speech stopped.")
+    }
+
+    private fun toggleSpeechMute() {
+        speechMuted = !speechMuted
+        if (speechMuted && ::tts.isInitialized) tts.stop()
+        sendBroadcast(Intent(VoiceAssistantService.ACTION_TOGGLE_MUTE).setPackage(packageName))
+        statusOrNull(if (speechMuted) "Voice output muted." else "Voice output unmuted.")
+    }
+
+    private fun statusOrNull(message: String) {
+        if (dashboardCreated && ::status.isInitialized) status.text = message
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -135,7 +375,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onNewIntent(intent)
         if (intent != null) {
             setIntent(intent)
-            handleContactPickerIntent(intent)
+            if (dashboardCreated) handleContactPickerIntent(intent)
         }
     }
 
@@ -312,7 +552,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun startListening() {
+    private fun startListening(retryAttempt: Int = 0) {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             status.text = "Speech recognition available nahi hai."
             return
@@ -320,29 +560,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         speechRecognizer?.destroy()
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        val generation = ++speechGeneration
 
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
         }
 
         speechRecognizer?.setRecognitionListener(
             object : android.speech.RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
-                    status.text = "BITTU sun raha hai..."
+                    if (generation == speechGeneration) status.text = "BITTU sun raha hai..."
                 }
 
                 override fun onResults(results: Bundle?) {
+                    if (generation != speechGeneration) return
                     val message = results?.getStringArrayList(
                         SpeechRecognizer.RESULTS_RECOGNITION
-                    )?.firstOrNull() ?: ""
+                    )?.firstOrNull().orEmpty().trim()
                     if (message.isNotBlank()) handleVoiceCommand(message)
-                    else status.text = "Awaaz samajh nahi aayi."
+                    else status.text = "Awaaz samajh nahi aayi. Dobara boliye."
                 }
 
                 override fun onError(error: Int) {
+                    if (generation != speechGeneration) return
+                    val retryable = error == SpeechRecognizer.ERROR_NO_MATCH ||
+                        error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                    if (retryable && retryAttempt == 0) {
+                        status.text = "Awaaz clear nahi mili. Ek baar phir sun raha hoon…"
+                        status.postDelayed({
+                            if (!isFinishing && !isDestroyed && generation == speechGeneration) {
+                                startListening(retryAttempt = 1)
+                            }
+                        }, 650L)
+                        return
+                    }
                     val message = speechErrorMessage(error)
                     status.text = "Voice input: $message"
                     Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
@@ -356,7 +612,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             }
         )
-        speechRecognizer?.startListening(intent)
+        try {
+            speechRecognizer?.startListening(intent)
+        } catch (_: Exception) {
+            if (retryAttempt == 0 && !isFinishing && !isDestroyed) {
+                status.postDelayed({ if (!isFinishing && !isDestroyed) startListening(1) }, 650L)
+            } else {
+                status.text = "Speech service error. Tap Listen and try again."
+            }
+        }
     }
 
     private fun requestLocationPermission() {
@@ -471,6 +735,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val offlineReply = bittuCore.handleOffline(message)
         if (offlineReply != null) {
+            if (isMemoryClearCommand(message)) {
+                clearCloudMemorySnapshot()
+            } else if (isMemorySaveCommand(message)) {
+                syncCloudMemorySnapshot()
+            }
             appendChat("BITTU: $offlineReply")
             status.text = "BITTU offline ready hai."
             speak(offlineReply)
@@ -482,6 +751,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             appendChat("BITTU: $notice")
             status.text = "Offline — phone commands only."
             speak(notice)
+            return
+        }
+
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            val notice = "AI chat aur cloud memory ke liye pehle BITTU mein Sign In karein."
+            appendChat("BITTU: $notice")
+            status.text = "Sign in required."
+            speak(notice)
+            showAuthScreen(notice)
             return
         }
 
@@ -525,6 +803,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 updateNetworkStatus()
             }
         }
+        try {
+            networkCallback?.let { manager.unregisterNetworkCallback(it) }
+        } catch (_: Exception) {
+            // The previous callback may already have been removed by Android.
+        }
         networkCallback = callback
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -553,73 +836,102 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun askBittuAI(message: String) {
+        // Keep one request ID across bounded retries so the server can deduplicate.
+        val requestId = UUID.randomUUID().toString()
         networkExecutor.execute {
-            var connection: HttpURLConnection? = null
+            var lastError: Exception? = null
             try {
-                connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 30000
-                    // Gemini may recover from a transient 503 but take over a minute to answer.
-                    // Keep the client connected long enough to receive the retried response.
-                    readTimeout = 180000
-                    doOutput = true
-                    useCaches = false
-                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    setRequestProperty("Accept", "application/json")
-                    setRequestProperty("Connection", "close")
-                }
+                val token = authRepository.validAccessToken()
+                for (attempt in 0..2) {
+                    var connection: HttpURLConnection? = null
+                    try {
+                        connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            connectTimeout = 20000
+                            readTimeout = 180000
+                            doOutput = true
+                            useCaches = false
+                            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                            setRequestProperty("Accept", "application/json")
+                            setRequestProperty("Authorization", "Bearer $token")
+                            setRequestProperty("Connection", "close")
+                        }
+                        val payload = JSONObject().apply {
+                            put("message", message)
+                            put("session_id", bittuCore.sessionId)
+                            put("request_id", requestId)
+                            put("memory_context", bittuCore.memoryContext())
+                        }.toString()
+                        connection.outputStream.use {
+                            it.write(payload.toByteArray(Charsets.UTF_8))
+                        }
+                        val code = connection.responseCode
+                        val stream = if (code in 200..299) connection.inputStream
+                            else connection.errorStream
+                        val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
 
-                val payload = JSONObject().apply {
-                    put("message", message)
-                    put("session_id", bittuCore.sessionId)
-                    put("memory_context", bittuCore.memoryContext())
-                }.toString()
+                        if (code == 401) {
+                            throw SecurityException("BITTU sign-in expired. Sign in again.")
+                        }
+                        if (code == 409 || code == 429 || code in 500..599) {
+                            lastError = java.io.IOException("Temporary server response HTTP $code")
+                            if (attempt < 2) {
+                                Thread.sleep(if (code == 409) 1800L else 900L * (attempt + 1))
+                                continue
+                            }
+                            throw lastError!!
+                        }
+                        if (code !in 200..299) {
+                            throw java.io.IOException("BITTU server returned HTTP $code")
+                        }
 
-                connection.outputStream.use {
-                    it.write(payload.toByteArray(Charsets.UTF_8))
-                }
-
-                val code = connection.responseCode
-                val stream = if (code in 200..299) connection.inputStream
-                    else connection.errorStream
-                val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-
-                if (code !in 200..299) {
-                    throw IllegalStateException("Server error $code: ${body.take(300)}")
-                }
-
-                val response = JSONObject(body)
-                val answer = response.optString("answer", "")
-                    .ifBlank { "Mujhe jawab nahi mila. Dobara poochhiye." }
-                val success = response.optBoolean("success", true)
-                val provider = response.optString("provider", "").ifBlank { "unknown" }
-
-                runOnUiThread {
-                    appendChat("BITTU: $answer")
-                    status.text = if (success) {
-                        "BITTU online ($provider) ready hai."
-                    } else {
-                        "Online AI provider unavailable — server fallback response shown."
+                        val response = JSONObject(body)
+                        val answer = response.optString("answer", "")
+                            .ifBlank { "Mujhe jawab nahi mila. Dobara poochhiye." }
+                        val success = response.optBoolean("success", false)
+                        val provider = response.optString("provider", "").ifBlank { "unknown" }
+                        runOnUiThread {
+                            appendChat("BITTU: $answer")
+                            status.text = if (success) {
+                                "BITTU online ($provider) ready hai."
+                            } else {
+                                "AI provider unavailable; server returned a fallback response."
+                            }
+                            speak(answer)
+                        }
+                        return@execute
+                    } catch (error: java.io.IOException) {
+                        lastError = error
+                        if (attempt < 2) {
+                            Thread.sleep(700L * (attempt + 1))
+                            continue
+                        }
+                        throw error
+                    } finally {
+                        connection?.disconnect()
                     }
-                    speak(answer)
                 }
-            } catch (e: Exception) {
+                throw lastError ?: java.io.IOException("BITTU AI request failed.")
+            } catch (error: SecurityException) {
+                authRepository.clearSession()
+                bittuCore.setAccountId(null)
                 runOnUiThread {
-                    val detail = networkErrorMessage(e)
+                    appendChat("BITTU: Your sign-in session expired. Please sign in again.")
+                    showAuthScreen("Session expired. Sign in again for cloud AI and memory.")
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    val detail = networkErrorMessage(error)
                     if (!hasInternetNetwork()) {
-                        val notice = "Internet connection chala gaya. AI chat ke liye Wi-Fi ya mobile data dobara ON karein. Phone commands available hain."
+                        val notice = "Internet connection chala gaya. Wi-Fi ya mobile data dobara ON karein."
                         appendChat("BITTU: $notice")
                         status.text = "Offline — phone commands only."
                         speak(notice)
                     } else {
-                        // Internet is present: report the real API/server error.
-                        // Never substitute a local conversational AI response.
                         appendChat("BITTU: AI server se response nahi mila. $detail")
                         status.text = "Internet connected; AI server/API error: $detail"
                     }
                 }
-            } finally {
-                connection?.disconnect()
             }
         }
     }
@@ -655,9 +967,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun speak(message: String) {
-        if (::tts.isInitialized) {
-            tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "bittu_reply")
+        if (!::tts.isInitialized || speechMuted || message.isBlank()) return
+        val language = if (message.any { it in '\u0900'..'\u097F' }) {
+            Locale("hi", "IN")
+        } else {
+            Locale("en", "IN")
         }
+        if (tts.isLanguageAvailable(language) >= TextToSpeech.LANG_AVAILABLE) {
+            tts.language = language
+        }
+        tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "bittu_reply")
     }
 
     override fun onInit(statusCode: Int) {
@@ -748,10 +1067,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             // Android may already have unregistered the callback.
         }
         networkCallback = null
+        speechGeneration++
         speechRecognizer?.destroy()
         networkExecutor.shutdownNow()
-        tts.stop()
-        tts.shutdown()
+        if (::tts.isInitialized) {
+            tts.stop()
+            tts.shutdown()
+        }
         super.onDestroy()
     }
 }

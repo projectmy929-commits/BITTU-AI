@@ -1,50 +1,329 @@
-"""BITTU cloud conversation and profile-memory persistence."""
+"""Authenticated Supabase persistence for BITTU chat and profile memory."""
+
+from __future__ import annotations
+
 import os
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
+
 import requests
 
+
 class CloudMemoryStore:
-    """Supabase REST adapter using a publishable key and session-scoped RLS."""
-    def __init__(self, base_url: Optional[str] = None, api_key: Optional[str] = None, timeout: float = 8.0):
+    """Supabase REST adapter; user JWT + RLS enforce account ownership."""
+
+    def __init__(
+        self,
+        base_url: Optional[str] = None,
+        api_key: Optional[str] = None,
+        timeout: float = 8.0,
+    ) -> None:
         self.base_url = (base_url or os.getenv("BITTU_SUPABASE_URL", "")).rstrip("/")
         self.api_key = api_key or os.getenv("BITTU_SUPABASE_PUBLISHABLE_KEY", "")
-        self.timeout = timeout
+        self.timeout = max(2.0, float(timeout))
         self.enabled = bool(self.base_url and self.api_key)
 
-    def _request(self, method: str, path: str, session_id: str, body: Any = None, prefer: Optional[str] = None):
+    def _request(
+        self,
+        method: str,
+        path: str,
+        user_id: str,
+        session_id: str,
+        access_token: str,
+        body: Any = None,
+        prefer: Optional[str] = None,
+        *,
+        allow_conflict: bool = False,
+    ) -> requests.Response:
         if not self.enabled:
             raise RuntimeError("Cloud memory is not configured")
-        headers = {"apikey": self.api_key, "Authorization": "Bearer " + self.api_key,
-                   "Content-Type": "application/json", "x-bittu-session": session_id}
+        if not access_token or not user_id:
+            raise PermissionError("A verified Supabase user session is required.")
+
+        headers = {
+            "apikey": self.api_key,
+            "Authorization": "Bearer " + access_token,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "x-bittu-session": session_id,
+        }
         if prefer:
             headers["Prefer"] = prefer
-        response = requests.request(method, self.base_url + "/rest/v1/" + path,
-                                    headers=headers, json=body, timeout=self.timeout)
+
+        response = requests.request(
+            method,
+            self.base_url + "/rest/v1/" + path,
+            headers=headers,
+            json=body,
+            timeout=self.timeout,
+        )
+        if allow_conflict and response.status_code == 409:
+            return response
         response.raise_for_status()
         return response
 
-    def get_history(self, session_id: str, limit: int = 12) -> List[Dict[str, Any]]:
-        path = ("bittu_messages?select=role,content&session_id=eq." + quote(session_id, safe="")
-                + "&order=id.desc&limit=" + str(max(1, min(limit, 50))))
-        rows = self._request("GET", path, session_id).json()
-        return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)
-                if r.get("role") in ("user", "assistant")]
+    @staticmethod
+    def _session_filter(session_id: str) -> str:
+        return quote(session_id, safe="")
 
-    def append_message(self, session_id: str, role: str, content: str) -> None:
-        if role not in ("user", "assistant"):
-            raise ValueError("Invalid message role")
-        self._request("POST", "bittu_messages", session_id,
-                      {"session_id": session_id, "role": role, "content": content},
-                      "return=minimal")
+    def get_history(
+        self,
+        user_id: str,
+        session_id: str,
+        access_token: str,
+        limit: int = 12,
+    ) -> List[Dict[str, Any]]:
+        safe_limit = max(1, min(int(limit), 50))
+        path = (
+            "bittu_messages?select=role,content&user_id=eq."
+            + quote(user_id, safe="")
+            + "&session_id=eq."
+            + self._session_filter(session_id)
+            + "&order=id.desc&limit="
+            + str(safe_limit)
+        )
+        rows = self._request(
+            "GET", path, user_id, session_id, access_token
+        ).json()
+        return [
+            {"role": row["role"], "content": row["content"]}
+            for row in reversed(rows)
+            if row.get("role") in ("user", "assistant")
+        ]
 
-    def get_memory(self, session_id: str) -> str:
-        path = ("bittu_session_memories?select=content&session_id=eq."
-                + quote(session_id, safe="") + "&limit=1")
-        rows = self._request("GET", path, session_id).json()
+    def get_memory(
+        self, user_id: str, session_id: str, access_token: str
+    ) -> str:
+        path = (
+            "bittu_session_memories?select=content&user_id=eq."
+            + quote(user_id, safe="")
+            + "&session_id=eq."
+            + self._session_filter(session_id)
+            + "&limit=1"
+        )
+        rows = self._request(
+            "GET", path, user_id, session_id, access_token
+        ).json()
         return rows[0]["content"] if rows else ""
 
-    def save_memory(self, session_id: str, content: str) -> None:
-        self._request("POST", "bittu_session_memories?on_conflict=session_id", session_id,
-                      {"session_id": session_id, "content": content[:4000]},
-                      "resolution=merge-duplicates,return=minimal")
+    def save_memory(
+        self,
+        user_id: str,
+        session_id: str,
+        access_token: str,
+        content: str,
+    ) -> None:
+        clean = (content or "").strip()[:4000]
+        if not clean:
+            return
+        self._request(
+            "POST",
+            "bittu_session_memories?on_conflict=session_id",
+            user_id,
+            session_id,
+            access_token,
+            {
+                "user_id": user_id,
+                "session_id": session_id,
+                "content": clean,
+            },
+            "resolution=merge-duplicates,return=minimal",
+        )
+
+    def get_request(
+        self,
+        user_id: str,
+        session_id: str,
+        request_id: str,
+        access_token: str,
+    ) -> Optional[Dict[str, Any]]:
+        path = (
+            "bittu_chat_requests?select=status,answer,provider,success,updated_at"
+            + "&user_id=eq."
+            + quote(user_id, safe="")
+            + "&request_id=eq."
+            + quote(request_id, safe="")
+            + "&session_id=eq."
+            + self._session_filter(session_id)
+            + "&limit=1"
+        )
+        rows = self._request(
+            "GET", path, user_id, session_id, access_token
+        ).json()
+        return rows[0] if rows else None
+
+    def claim_request(
+        self,
+        user_id: str,
+        session_id: str,
+        request_id: str,
+        access_token: str,
+    ) -> Dict[str, Any]:
+        """Atomically reserve an idempotency key or return its saved result."""
+        path = "bittu_chat_requests"
+        response = self._request(
+            "POST",
+            path,
+            user_id,
+            session_id,
+            access_token,
+            {
+                "user_id": user_id,
+                "session_id": session_id,
+                "request_id": request_id,
+                "status": "processing",
+            },
+            "return=minimal",
+            allow_conflict=True,
+        )
+        if response.status_code != 409:
+            return {"status": "claimed"}
+
+        existing = self.get_request(
+            user_id, session_id, request_id, access_token
+        )
+        if not existing:
+            raise RuntimeError("Duplicate request exists but could not be read.")
+
+        if existing.get("status") == "completed":
+            return {"status": "completed", **existing}
+
+        if existing.get("status") == "failed":
+            retry_path = (
+                "bittu_chat_requests?user_id=eq."
+                + quote(user_id, safe="")
+                + "&request_id=eq."
+                + quote(request_id, safe="")
+                + "&session_id=eq."
+                + self._session_filter(session_id)
+                + "&status=eq.failed"
+            )
+            retry = self._request(
+                "PATCH",
+                retry_path,
+                user_id,
+                session_id,
+                access_token,
+                {"status": "processing", "answer": None, "provider": None, "success": None},
+                "return=representation",
+            ).json()
+            if retry:
+                return {"status": "claimed"}
+
+            existing = self.get_request(
+                user_id, session_id, request_id, access_token
+            ) or existing
+            if existing.get("status") == "completed":
+                return {"status": "completed", **existing}
+
+        return {"status": "processing"}
+
+    def append_turn(
+        self,
+        user_id: str,
+        session_id: str,
+        request_id: str,
+        access_token: str,
+        user_message: str,
+        assistant_message: str,
+    ) -> None:
+        """Insert both sides of a turn in one PostgREST transaction."""
+        payload = [
+            {
+                "user_id": user_id,
+                "session_id": session_id,
+                "request_id": request_id,
+                "role": "user",
+                "content": user_message,
+            },
+            {
+                "user_id": user_id,
+                "session_id": session_id,
+                "request_id": request_id,
+                "role": "assistant",
+                "content": assistant_message,
+            },
+        ]
+        self._request(
+            "POST",
+            "bittu_messages",
+            user_id,
+            session_id,
+            access_token,
+            payload,
+            "return=minimal",
+        )
+
+    def complete_request(
+        self,
+        user_id: str,
+        session_id: str,
+        request_id: str,
+        access_token: str,
+        answer: str,
+        provider: str,
+        success: bool,
+    ) -> None:
+        path = (
+            "bittu_chat_requests?user_id=eq."
+            + quote(user_id, safe="")
+            + "&request_id=eq."
+            + quote(request_id, safe="")
+            + "&session_id=eq."
+            + self._session_filter(session_id)
+        )
+        self._request(
+            "PATCH",
+            path,
+            user_id,
+            session_id,
+            access_token,
+            {
+                "status": "completed",
+                "answer": answer[:10000],
+                "provider": provider[:50],
+                "success": bool(success),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            },
+            "return=minimal",
+        )
+
+    def fail_request(
+        self,
+        user_id: str,
+        session_id: str,
+        request_id: str,
+        access_token: str,
+    ) -> None:
+        path = (
+            "bittu_chat_requests?user_id=eq."
+            + quote(user_id, safe="")
+            + "&request_id=eq."
+            + quote(request_id, safe="")
+            + "&session_id=eq."
+            + self._session_filter(session_id)
+            + "&status=eq.processing"
+        )
+        self._request(
+            "PATCH",
+            path,
+            user_id,
+            session_id,
+            access_token,
+            {"status": "failed"},
+            "return=minimal",
+        )
+
+    def delete_memory(
+        self, user_id: str, session_id: str, access_token: str
+    ) -> None:
+        path = (
+            "bittu_session_memories?user_id=eq."
+            + quote(user_id, safe="")
+            + "&session_id=eq."
+            + self._session_filter(session_id)
+        )
+        self._request(
+            "DELETE", path, user_id, session_id, access_token, prefer="return=minimal"
+        )

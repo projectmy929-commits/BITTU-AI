@@ -50,6 +50,12 @@ android {
                 signingConfigs.getByName("debug")
             }
         }
+        getByName("release") {
+            isMinifyEnabled = false
+            if (hasStableSigning) {
+                signingConfig = signingConfigs.getByName("bittuStable")
+            }
+        }
     }
 
     compileOptions {

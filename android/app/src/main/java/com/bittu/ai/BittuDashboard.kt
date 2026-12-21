@@ -27,7 +27,11 @@ class BittuDashboard(
     private val onProfile: () -> Unit,
     private val onLocation: () -> Unit,
     private val onNotifications: () -> Unit,
-    private val onDiagnostics: () -> Unit
+    private val onDiagnostics: () -> Unit,
+    private val onStopListening: () -> Unit,
+    private val onStopSpeech: () -> Unit,
+    private val onToggleMute: () -> Unit,
+    private val onLogout: () -> Unit
 ) {
     private val blue = Color.rgb(58, 94, 255)
     private val cyan = Color.rgb(69, 231, 245)
@@ -149,7 +153,11 @@ class BittuDashboard(
             "⌖  Location / Maps" to onLocation,
             "♧  Notifications" to onNotifications,
             "▦  Installed Apps · bolo 'Apps dikhao'" to { onSend("installed apps dikhao") },
-            "🧪  BITTU Self Check" to onDiagnostics
+            "🧪  BITTU Self Check" to onDiagnostics,
+            "⏹  Stop listening" to onStopListening,
+            "◼  Stop speaking" to onStopSpeech,
+            "🔇  Mute / unmute voice" to onToggleMute,
+            "↪  Sign out" to onLogout
         )
         actions.forEach { (name, action) ->
             pageBody.addView(actionCard(name, action), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply {
@@ -218,6 +226,15 @@ class BittuDashboard(
             topMargin = dp(24)
         })
         pageBody.addView(actionCard("Hey Bittu · Wake word", onWakeWord), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply {
+            topMargin = dp(8)
+        })
+        pageBody.addView(actionCard("⏹  Stop listening", onStopListening), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply {
+            topMargin = dp(8)
+        })
+        pageBody.addView(actionCard("◼  Stop speaking", onStopSpeech), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply {
+            topMargin = dp(8)
+        })
+        pageBody.addView(actionCard("🔇  Mute / unmute voice", onToggleMute), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply {
             topMargin = dp(8)
         })
     }

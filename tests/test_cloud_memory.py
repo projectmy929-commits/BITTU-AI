@@ -1,4 +1,4 @@
-"""Unit tests for BITTU's Supabase cloud-memory adapter."""
+"""Unit tests for authenticated BITTU Supabase persistence."""
 
 import unittest
 from unittest.mock import MagicMock, patch
@@ -13,23 +13,34 @@ class TestCloudMemoryStore(unittest.TestCase):
             api_key="sb_publishable_test",
             timeout=3,
         )
+        self.user_id = "123e4567-e89b-12d3-a456-426614174000"
         self.session_id = "bittu-v2-owner-123e4567-e89b-12d3-a456-426614174000"
+        self.token = "user-access-token"
+        self.request_id = "123e4567-e89b-12d3-a456-426614174001"
 
     @patch("backend.cloud_memory.requests.request")
-    def test_save_memory_upserts_profile_memory(self, request):
+    def test_save_memory_upserts_authenticated_user_memory(self, request):
         response = MagicMock()
         response.raise_for_status.return_value = None
         request.return_value = response
 
-        self.store.save_memory(self.session_id, "remembered preference")
+        self.store.save_memory(
+            self.user_id, self.session_id, self.token, "remembered preference"
+        )
 
         args, kwargs = request.call_args
-        self.assertEqual(args[:2], ("POST", "https://example.supabase.co/rest/v1/bittu_session_memories?on_conflict=session_id"))
+        self.assertEqual(args[:2], (
+            "POST",
+            "https://example.supabase.co/rest/v1/bittu_session_memories?on_conflict=session_id",
+        ))
         self.assertEqual(kwargs["json"], {
+            "user_id": self.user_id,
             "session_id": self.session_id,
             "content": "remembered preference",
         })
         self.assertEqual(kwargs["headers"]["x-bittu-session"], self.session_id)
+        self.assertEqual(kwargs["headers"]["Authorization"], "Bearer " + self.token)
+        self.assertEqual(kwargs["headers"]["apikey"], "sb_publishable_test")
         self.assertEqual(
             kwargs["headers"]["Prefer"],
             "resolution=merge-duplicates,return=minimal",
@@ -37,23 +48,89 @@ class TestCloudMemoryStore(unittest.TestCase):
         response.raise_for_status.assert_called_once()
 
     @patch("backend.cloud_memory.requests.request")
-    def test_get_memory_reads_only_current_profile(self, request):
+    def test_get_memory_scopes_by_user_and_session(self, request):
         response = MagicMock()
         response.raise_for_status.return_value = None
         response.json.return_value = [{"content": "cloud note"}]
         request.return_value = response
 
-        self.assertEqual(self.store.get_memory(self.session_id), "cloud note")
+        self.assertEqual(
+            self.store.get_memory(self.user_id, self.session_id, self.token),
+            "cloud note",
+        )
         args, kwargs = request.call_args
         self.assertEqual(args[0], "GET")
+        self.assertIn("user_id=eq." + self.user_id, args[1])
         self.assertIn("session_id=eq.", args[1])
         self.assertEqual(kwargs["headers"]["x-bittu-session"], self.session_id)
 
     @patch("backend.cloud_memory.requests.request")
-    def test_append_message_rejects_invalid_role(self, request):
-        with self.assertRaises(ValueError):
-            self.store.append_message(self.session_id, "system", "not allowed")
-        request.assert_not_called()
+    def test_append_turn_inserts_user_and_assistant_as_one_request(self, request):
+        response = MagicMock()
+        response.raise_for_status.return_value = None
+        request.return_value = response
+
+        self.store.append_turn(
+            self.user_id,
+            self.session_id,
+            self.request_id,
+            self.token,
+            "Namaste",
+            "Namaste! Kaise madad karun?",
+        )
+
+        args, kwargs = request.call_args
+        self.assertEqual(args[0], "POST")
+        self.assertEqual(args[1], "https://example.supabase.co/rest/v1/bittu_messages")
+        self.assertEqual([row["role"] for row in kwargs["json"]], ["user", "assistant"])
+        self.assertTrue(all(row["user_id"] == self.user_id for row in kwargs["json"]))
+        self.assertTrue(all(row["request_id"] == self.request_id for row in kwargs["json"]))
+        response.raise_for_status.assert_called_once()
+
+    @patch("backend.cloud_memory.requests.request")
+    def test_claim_request_returns_claimed_when_new(self, request):
+        response = MagicMock()
+        response.status_code = 201
+        response.raise_for_status.return_value = None
+        request.return_value = response
+
+        result = self.store.claim_request(
+            self.user_id, self.session_id, self.request_id, self.token
+        )
+
+        self.assertEqual(result, {"status": "claimed"})
+        self.assertEqual(request.call_count, 1)
+
+    @patch("backend.cloud_memory.requests.request")
+    def test_claim_request_returns_completed_duplicate(self, request):
+        conflict = MagicMock()
+        conflict.status_code = 409
+        completed = MagicMock()
+        completed.status_code = 200
+        completed.raise_for_status.return_value = None
+        completed.json.return_value = [{
+            "status": "completed",
+            "answer": "saved answer",
+            "provider": "Gemini",
+            "success": True,
+            "updated_at": "2026-12-21T08:00:00Z",
+        }]
+        request.side_effect = [conflict, completed]
+
+        result = self.store.claim_request(
+            self.user_id, self.session_id, self.request_id, self.token
+        )
+
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["answer"], "saved answer")
+        self.assertEqual(request.call_count, 2)
+
+    def test_cloud_memory_requires_config_and_token(self):
+        unconfigured = CloudMemoryStore(base_url="", api_key="")
+        with self.assertRaises(RuntimeError):
+            unconfigured.get_history(self.user_id, self.session_id, self.token)
+        with self.assertRaises(PermissionError):
+            self.store.get_memory(self.user_id, self.session_id, "")
 
 
 if __name__ == "__main__":
