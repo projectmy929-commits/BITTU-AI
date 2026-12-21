@@ -10,14 +10,15 @@ import java.util.UUID
 
 /**
  * Free on-device assistant core.
- * Memory is stored in app-private storage and separated by the selected profile.
+ * Memory is stored in app-private storage and scoped to the signed-in account's owner profile.
  * The local rule engine is a fallback, not a claim of sentience or full language understanding.
  */
 class BittuV2Core(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("bittu_v2_private", Context.MODE_PRIVATE)
 
+    /** BITTU Personal Mode intentionally exposes one profile on this device. */
     val profileId: String
-        get() = prefs.getString("active_profile", "owner") ?: "owner"
+        get() = "owner"
 
     private val accountScope: String
         get() = prefs.getString("active_account_id", "guest") ?: "guest"
@@ -27,7 +28,10 @@ class BittuV2Core(context: Context) {
     /** Local profile data is namespaced by the signed-in account. */
     fun setAccountId(userId: String?) {
         val safeId = userId?.trim()?.takeIf { it.isNotEmpty() } ?: "guest"
-        prefs.edit().putString("active_account_id", safeId).apply()
+        prefs.edit()
+            .putString("active_account_id", safeId)
+            .putString("active_profile", "owner")
+            .apply()
     }
 
     val sessionId: String
@@ -43,17 +47,28 @@ class BittuV2Core(context: Context) {
             return created
         }
 
+    /** Read-only Personal Mode and privacy details; profile switching is disabled. */
     fun showProfilePicker(context: Context, onChanged: (String) -> Unit) {
-        val labels = arrayOf("Owner profile", "Second user profile")
-        val ids = arrayOf("owner", "second")
+        val details = """
+            One owner profile is enabled in this BITTU build.
+
+            MEMORY
+            Local memory stays in this app's private storage and is scoped to the signed-in account. Cloud AI and memory requests use your active Supabase session.
+
+            MICROPHONE
+            Listen starts when you tap it. Hey Bittu starts only after you enable it and displays an ongoing notification with a Stop control.
+
+            SCREEN READING
+            BITTU reads visible text only after your request. Banking, UPI, wallet, authenticator and password apps are blocked.
+
+            CALLS AND SMS
+            BITTU opens the contact picker, dialer or SMS composer. You review the number and place the call or press Send yourself.
+        """.trimIndent()
         AlertDialog.Builder(context)
-            .setTitle("BITTU profile")
-            .setSingleChoiceItems(labels, if (profileId == "second") 1 else 0) { dialog, which ->
-                prefs.edit().putString("active_profile", ids[which]).apply()
-                dialog.dismiss()
-                onChanged(labels[which])
-            }
-            .setNegativeButton("Cancel", null)
+            .setTitle("BITTU Personal Mode & Privacy")
+            .setMessage(details)
+            .setPositiveButton("OK") { _, _ -> onChanged("Personal owner profile") }
+            .setNegativeButton("Close", null)
             .show()
     }
 
@@ -77,7 +92,7 @@ class BittuV2Core(context: Context) {
         items.put(clean)
         while (items.length() > 40) items.remove(0)
         prefs.edit().putString(memoryKey(), items.toString()).apply()
-        return "Theek hai, is profile mein yaad rakh liya: $clean"
+        return "Theek hai, aapki personal profile mein yaad rakh liya: $clean"
     }
 
     fun memoryContext(): String {
@@ -171,8 +186,8 @@ class BittuV2Core(context: Context) {
                 "what do you remember", "show my memory", "मेरी यादें बताओ", "क्या याद है"
             ))) {
             val saved = memoryContext()
-            return if (saved.isBlank()) "Is profile mein abhi koi personal memory save nahi hai."
-            else "Is profile ki saved baatein:\n$saved"
+            return if (saved.isBlank()) "Aapki personal profile mein abhi koi memory save nahi hai."
+            else "Aapki personal profile ki saved baatein:\n$saved"
         }
 
         if (containsAny(q, listOf(
