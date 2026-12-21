@@ -84,14 +84,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         networkExecutor.execute {
             try {
                 val session = authRepository.restoreSession()
+                var cloudMemorySynced = false
                 if (session != null) {
                     bittuCore.setAccountId(session.userId)
-                    restoreCloudMemorySnapshot()
+                    cloudMemorySynced = restoreCloudMemorySnapshot()
                 }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     if (session != null) {
                         createAssistantDashboard()
+                        status.text = if (cloudMemorySynced) {
+                            "BITTU signed in. Personal memory synced."
+                        } else {
+                            "BITTU signed in. Local memory kept; cloud sync pending."
+                        }
                     } else {
                         showAuthScreen("Sign in to use AI chat and permanent cloud memory.")
                     }
@@ -261,9 +267,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 val result = if (createAccount) authRepository.signUp(email, password)
                     else authRepository.signIn(email, password)
+                var cloudMemorySynced = false
                 if (result.session != null) {
                     bittuCore.setAccountId(result.session.userId)
-                    restoreCloudMemorySnapshot()
+                    cloudMemorySynced = restoreCloudMemorySnapshot()
                 }
                 runOnUiThread {
                     authScreen?.setBusy(false)
@@ -271,7 +278,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (session != null) {
                         authScreen = null
                         createAssistantDashboard()
-                        status.text = "Signed in. Cloud memory is ready."
+                        status.text = if (cloudMemorySynced) {
+                            "Signed in. Personal memory synced."
+                        } else {
+                            "Signed in. Local memory kept; cloud sync pending."
+                        }
                     } else {
                         authScreen?.showMessage(result.message)
                     }
@@ -351,12 +362,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
 
-    private fun restoreCloudMemorySnapshot() {
+    private fun restoreCloudMemorySnapshot(): Boolean {
         var connection: HttpURLConnection? = null
-        try {
+        return try {
             val token = authRepository.validAccessToken()
-            val url = API_URL.substringBefore("/chat") +
-                "/memory?session_id=" + Uri.encode(bittuCore.sessionId)
+            val sessionId = bittuCore.sessionId
+            val url = API_URL.substringBefore("/chat") + "/memory?session_id=" + Uri.encode(sessionId)
             connection = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 10000
@@ -364,12 +375,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("Authorization", "Bearer $token")
             }
-            if (connection.responseCode !in 200..299) return
+            if (connection.responseCode !in 200..299) return false
             val body = connection.inputStream.bufferedReader().use { it.readText() }
-            val content = JSONObject(body).optString("content", "")
-            bittuCore.restoreMemoryContext(content)
+            val cloudContent = JSONObject(body).optString("content", "")
+            bittuCore.restoreMemoryContext(cloudContent)
+
+            // Upload a merged snapshot when the device contains notes the cloud lacks.
+            val mergedContent = bittuCore.memoryContext()
+            if (mergedContent.isNotBlank() && mergedContent != cloudContent) {
+                connection.disconnect()
+                connection = (URL(API_URL.substringBefore("/chat") + "/memory")
+                    .openConnection() as HttpURLConnection).apply {
+                    requestMethod = "PUT"
+                    connectTimeout = 10000
+                    readTimeout = 12000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                val payload = JSONObject()
+                    .put("session_id", sessionId)
+                    .put("content", mergedContent)
+                    .toString()
+                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                return connection.responseCode in 200..299
+            }
+            true
         } catch (_: Exception) {
-            // Cloud chat remains available; local memory is retained if restore is offline.
+            // Local memory is preserved and the dashboard reports cloud sync as pending.
+            false
         } finally {
             connection?.disconnect()
         }
