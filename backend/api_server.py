@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from backend.cloud_memory import CloudMemoryStore
+from backend.compute_engine import ComputeEngine
 from backend.security import SecurityManager
 from brain.ai_brain import AIBrain
 
@@ -42,9 +43,12 @@ if _allowed_origins:
     )
 
 security = SecurityManager()
-# BITTU uses one online AI brain: OpenRouter-hosted Tencent Hy4 Flash.
-ai_brain = AIBrain(default_provider="openrouter", ai_mode="online")
+# The default preserves the currently deployed OpenRouter route. A repository
+# owner may switch to self_hosted through Render environment variables.
+_default_ai_provider = os.getenv("AI_DEFAULT_PROVIDER", "openrouter").strip().lower()
+ai_brain = AIBrain(default_provider=_default_ai_provider, ai_mode="online")
 cloud_memory = CloudMemoryStore()
+compute_engine = ComputeEngine()
 
 
 class ChatRequest(BaseModel):
@@ -156,6 +160,13 @@ async def health():
 def providers(authorization: Optional[str] = Header(default=None)):
     authenticate_supabase_user(authorization)
     return {"providers": ai_brain.router.get_provider_status()}
+
+
+@app.get("/compute")
+def compute_status(authorization: Optional[str] = Header(default=None)):
+    """Show CPU/GPU resources visible to this process; does not provision hardware."""
+    authenticate_supabase_user(authorization)
+    return compute_engine.get_status(ai_brain.router.get_provider_status())
 
 
 @app.post("/chat", response_model=ChatResponse)
@@ -367,6 +378,7 @@ def status(authorization: Optional[str] = Header(default=None)):
             "enabled": cloud_memory.enabled,
             "provider": "supabase" if cloud_memory.enabled else "unavailable",
         },
+        "compute": compute_engine.get_status(ai_brain.router.get_provider_status()),
     }
 
 
