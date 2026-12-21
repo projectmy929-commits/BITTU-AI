@@ -13,6 +13,7 @@ from .grok import GrokProvider
 from .groq import GroqProvider
 from .openrouter import OpenRouterProvider
 from .self_hosted import SelfHostedProvider
+from .cloudflare_workers_ai import CloudflareWorkersAIProvider
 
 
 PROVIDER_CLASSES = {
@@ -24,6 +25,7 @@ PROVIDER_CLASSES = {
     "groq": GroqProvider,
     "openrouter": OpenRouterProvider,
     "self_hosted": SelfHostedProvider,
+    "cloudflare": CloudflareWorkersAIProvider,
 }
 
 
@@ -80,6 +82,7 @@ __all__ = [
     "GroqProvider",
     "OpenRouterProvider",
     "SelfHostedProvider",
+    "CloudflareWorkersAIProvider",
     "PROVIDER_CLASSES",
     "SUPPORTED_PROVIDERS",
     "create_provider",
