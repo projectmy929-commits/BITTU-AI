@@ -5,7 +5,8 @@ BITTU AI API: authenticated chat, secure cloud memory and idempotent turns.
 import logging
 import os
 import uuid
-from typing import Optional
+from typing import Literal, Optional
+import time
 
 import requests
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -43,7 +44,7 @@ if _allowed_origins:
 
 security = SecurityManager()
 # BITTU uses one online AI brain: OpenRouter-hosted Tencent Hy4 Flash.
-ai_brain = AIBrain(default_provider="openrouter", ai_mode="online")
+ai_brain = AIBrain(\n    default_provider=os.getenv("AI_DEFAULT_PROVIDER", "custom"),\n    ai_mode=os.getenv("AI_MODE", "online"),\n)
 cloud_memory = CloudMemoryStore()
 
 
@@ -53,6 +54,19 @@ class ChatRequest(BaseModel):
     request_id: Optional[str] = Field(default=None, min_length=36, max_length=36)
     provider: Optional[str] = Field(default=None, max_length=50)
     memory_context: Optional[str] = Field(default="", max_length=20000)
+
+
+class OpenAIMessage(BaseModel):
+    role: Literal["system", "developer", "user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=10000)
+
+
+class OpenAIChatCompletionRequest(BaseModel):
+    model: str = Field(default="bittu-auto", max_length=100)
+    messages: list[OpenAIMessage] = Field(..., min_length=1, max_length=40)
+    session_id: Optional[str] = Field(default=None, min_length=40, max_length=100)
+    request_id: Optional[str] = Field(default=None, min_length=36, max_length=36)
+    stream: bool = False
 
 
 class ChatResponse(BaseModel):
@@ -347,6 +361,8 @@ def clear_memory(
 def status(authorization: Optional[str] = Header(default=None)):
     authenticate_supabase_user(authorization)
     ai_status = ai_brain.get_status()
+    ai_status["routing"] = ai_brain.router.get_routing_status()
+    ai_status["web_search"] = ai_brain.web_search.get_status()
     # Chat answers are request-scoped; never expose one user's last answer through
     # the shared diagnostics endpoint.
     ai_status.pop("last_result", None)
@@ -366,6 +382,82 @@ def status(authorization: Optional[str] = Header(default=None)):
         "cloud_memory": {
             "enabled": cloud_memory.enabled,
             "provider": "supabase" if cloud_memory.enabled else "unavailable",
+        },
+    }
+
+
+@app.get("/v1/models")
+def personal_api_models(authorization: Optional[str] = Header(default=None)):
+    """List the single BITTU-managed model alias for authenticated API clients."""
+    authenticate_supabase_user(authorization)
+    return {
+        "object": "list",
+        "data": [
+            {
+                "id": "bittu-auto",
+                "object": "model",
+                "created": int(time.time()),
+                "owned_by": "bittu-ai",
+            }
+        ],
+    }
+
+
+@app.post("/v1/chat/completions")
+def personal_api_chat_completions(
+    request: OpenAIChatCompletionRequest,
+    http_request: Request,
+    authorization: Optional[str] = Header(default=None),
+):
+    """OpenAI-compatible, Supabase-authenticated entry point for the BITTU API."""
+    if request.stream:
+        raise HTTPException(
+            status_code=400,
+            detail="Streaming is not enabled yet. Set stream=false.",
+        )
+    if request.model not in ("bittu-auto", "auto"):
+        raise HTTPException(
+            status_code=400,
+            detail="Use the BITTU model alias 'bittu-auto'.",
+        )
+
+    user_message = next(
+        (item for item in reversed(request.messages) if item.role == "user"),
+        None,
+    )
+    if user_message is None:
+        raise HTTPException(status_code=400, detail="At least one user message is required.")
+
+    # A stable session_id supplied by the client preserves cloud chat history.
+    # Generate a valid isolated session when a client does not provide one.
+    session_id = request.session_id or (uuid.uuid4().hex + uuid.uuid4().hex)
+    chat_request = ChatRequest(
+        message=user_message.content,
+        session_id=session_id,
+        request_id=request.request_id or str(uuid.uuid4()),
+    )
+    result = chat(chat_request, http_request, authorization)
+
+    return {
+        "id": "chatcmpl-" + uuid.uuid4().hex,
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": "bittu-auto",
+        "choices": [
+            {
+                "index": 0,
+                "message": {
+                    "role": "assistant",
+                    "content": result.answer,
+                },
+                "finish_reason": "stop",
+            }
+        ],
+        "bittu": {
+            "success": result.success,
+            "provider": result.provider,
+            "session_id": result.session_id,
+            "request_id": result.request_id,
         },
     }
 
