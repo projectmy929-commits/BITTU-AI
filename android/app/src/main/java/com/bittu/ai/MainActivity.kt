@@ -80,10 +80,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         networkExecutor.execute {
             try {
                 val session = authRepository.restoreSession()
+                if (session != null) {
+                    bittuCore.setAccountId(session.userId)
+                    restoreCloudMemorySnapshot()
+                }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     if (session != null) {
-                        bittuCore.setAccountId(session.userId)
                         createAssistantDashboard()
                     } else {
                         showAuthScreen("Sign in to use AI chat and permanent cloud memory.")
@@ -122,11 +125,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 val result = if (createAccount) authRepository.signUp(email, password)
                     else authRepository.signIn(email, password)
+                if (result.session != null) {
+                    bittuCore.setAccountId(result.session.userId)
+                    restoreCloudMemorySnapshot()
+                }
                 runOnUiThread {
                     authScreen?.setBusy(false)
                     val session = result.session
                     if (session != null) {
-                        bittuCore.setAccountId(session.userId)
                         authScreen = null
                         createAssistantDashboard()
                         status.text = "Signed in. Cloud memory is ready."
@@ -202,6 +208,108 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+    }
+
+
+    private fun restoreCloudMemorySnapshot() {
+        var connection: HttpURLConnection? = null
+        try {
+            val token = authRepository.validAccessToken()
+            val url = API_URL.substringBefore("/chat") +
+                "/memory?session_id=" + Uri.encode(bittuCore.sessionId)
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10000
+                readTimeout = 12000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Authorization", "Bearer $token")
+            }
+            if (connection.responseCode !in 200..299) return
+            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            val content = JSONObject(body).optString("content", "")
+            bittuCore.restoreMemoryContext(content)
+        } catch (_: Exception) {
+            // Cloud chat remains available; local memory is retained if restore is offline.
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun syncCloudMemorySnapshot() {
+        val userId = authRepository.currentUserId() ?: return
+        val sessionId = bittuCore.sessionId
+        val content = bittuCore.memoryContext()
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                val token = authRepository.validAccessToken()
+                val url = API_URL.substringBefore("/chat") + "/memory"
+                connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "PUT"
+                    connectTimeout = 10000
+                    readTimeout = 12000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                val payload = JSONObject()
+                    .put("session_id", sessionId)
+                    .put("content", content)
+                    .toString()
+                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                if (connection.responseCode !in 200..299) {
+                    runOnUiThread { statusOrNull("Cloud memory sync failed. Check your connection.") }
+                }
+            } catch (_: Exception) {
+                runOnUiThread { statusOrNull("Cloud memory is not synced yet. Try again online.") }
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    private fun clearCloudMemorySnapshot() {
+        if (authRepository.currentUserId().isNullOrBlank()) return
+        val sessionId = bittuCore.sessionId
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                val token = authRepository.validAccessToken()
+                val url = API_URL.substringBefore("/chat") +
+                    "/memory?session_id=" + Uri.encode(sessionId)
+                connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "DELETE"
+                    connectTimeout = 10000
+                    readTimeout = 12000
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                if (connection.responseCode !in 200..299) {
+                    runOnUiThread { statusOrNull("Cloud memory could not be cleared. Retry while online.") }
+                }
+            } catch (_: Exception) {
+                runOnUiThread { statusOrNull("Cloud memory clear is waiting for internet.") }
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    private fun isMemoryClearCommand(message: String): Boolean {
+        val text = message.lowercase(Locale.ROOT)
+        return listOf(
+            "sab bhool jao", "memory clear", "clear my memory",
+            "forget everything", "meri memory mita", "यादें मिटा", "सब भूल जाओ"
+        ).any { text.contains(it) }
+    }
+
+    private fun isMemorySaveCommand(message: String): Boolean {
+        val text = message.lowercase(Locale.ROOT).trim()
+        return listOf(
+            "bittu yaad rakhna", "bittu yaad rakh lo",
+            "please remember that", "remember this", "remember that",
+            "yaad rakhna", "yaad rakh lo", "ye baat yaad rakhna",
+            "इसे याद रखना", "यह याद रखना", "याद रखना", "याद रख लो"
+        ).any { text.startsWith(it) }
     }
 
     private fun confirmSignOut() {
@@ -614,6 +722,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val offlineReply = bittuCore.handleOffline(message)
         if (offlineReply != null) {
+            if (isMemoryClearCommand(message)) {
+                clearCloudMemorySnapshot()
+            } else if (isMemorySaveCommand(message)) {
+                syncCloudMemorySnapshot()
+            }
             appendChat("BITTU: $offlineReply")
             status.text = "BITTU offline ready hai."
             speak(offlineReply)
