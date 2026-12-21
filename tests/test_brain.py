@@ -417,6 +417,32 @@ class TestBITTUBrain(unittest.TestCase):
         self_hosted.generate.assert_called_once_with("hello")
         external.generate.assert_not_called()
 
+
+    def test_free_only_router_uses_cloudflare_without_paid_fallback(self):
+        from brain.ai_router import AIRouter
+
+        router = AIRouter(default_provider="cloudflare")
+        router.free_only = True
+        cloudflare = MagicMock()
+        cloudflare.get_status.return_value = {"available": True}
+        cloudflare.generate.side_effect = RuntimeError("daily free quota exhausted")
+        paid_provider = MagicMock()
+        paid_provider.get_status.return_value = {"available": True}
+        router.providers = {
+            "cloudflare": cloudflare,
+            "gemini": paid_provider,
+            "openrouter": paid_provider,
+        }
+
+        result = router.generate_with_fallback(
+            "hello",
+            preferred_provider="gemini",
+        )
+
+        self.assertFalse(result["success"])
+        cloudflare.generate.assert_called_once_with("hello")
+        paid_provider.generate.assert_not_called()
+
     def test_online_brain_does_not_switch_to_offline_after_model_failure(self):
         from brain.ai_brain import AIBrain
 
