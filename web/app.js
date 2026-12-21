@@ -1,0 +1,142 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const SUPABASE_URL = "https://pwxnrkaqgqpktyflmvxq.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_s0cWWKgXsXUBzcNKjLnxoA_9Z__-qlN";
+const API_BASE = "https://bittu-ai.onrender.com";
+const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+});
+
+const $ = (id) => document.getElementById(id);
+const authPanel = $("authPanel");
+const chatPanel = $("chatPanel");
+const authMessage = $("authMessage");
+const chatMessage = $("chatMessage");
+const messages = $("messages");
+const sessionKey = "bittu_web_session_v1";
+
+function getSessionId() {
+  let id = localStorage.getItem(sessionKey);
+  if (!id) {
+    id = "bittu-v2-owner-" + crypto.randomUUID();
+    localStorage.setItem(sessionKey, id);
+  }
+  return id;
+}
+
+function showMessage(target, text, isError = true) {
+  target.textContent = text;
+  target.style.color = isError ? "#ffbd91" : "#8fe0b8";
+}
+
+function showSignedIn(session) {
+  authPanel.hidden = Boolean(session);
+  chatPanel.hidden = !session;
+  $("connection").textContent = session ? "Signed in" : "Account required";
+  $("connection").classList.toggle("online", Boolean(session));
+}
+
+function addBubble(text, role) {
+  const node = document.createElement("div");
+  node.className = "bubble " + role;
+  node.textContent = text;
+  messages.appendChild(node);
+  messages.scrollTop = messages.scrollHeight;
+  return node;
+}
+
+async function syncSession() {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) showMessage(authMessage, error.message);
+  showSignedIn(data.session);
+}
+await syncSession();
+
+$("authForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const email = $("email").value.trim().toLowerCase();
+  const password = $("password").value;
+  $("signIn").disabled = true;
+  showMessage(authMessage, "Signing in…", false);
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  $("signIn").disabled = false;
+  if (error) return showMessage(authMessage, error.message);
+  showSignedIn(data.session);
+  showMessage(authMessage, "Signed in successfully.", false);
+});
+
+$("signUp").addEventListener("click", async () => {
+  const email = $("email").value.trim().toLowerCase();
+  const password = $("password").value;
+  if (!email || password.length < 6) return showMessage(authMessage, "Email aur kam se kam 6-character password enter karein.");
+  const { data, error } = await supabase.auth.signUp({
+    email, password,
+    options: { emailRedirectTo: window.location.origin + window.location.pathname }
+  });
+  if (error) return showMessage(authMessage, error.message);
+  if (data.session) {
+    showSignedIn(data.session);
+    showMessage(authMessage, "Account created. BITTU ready hai.", false);
+  } else {
+    showMessage(authMessage, "Account created. Email inbox/Spam se verify karke sign in karein.", false);
+  }
+});
+
+$("forgot").addEventListener("click", async () => {
+  const email = $("email").value.trim().toLowerCase();
+  if (!email) return showMessage(authMessage, "Pehle email address enter karein.");
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: window.location.origin + window.location.pathname + "#reset"
+  });
+  if (error) return showMessage(authMessage, error.message);
+  showMessage(authMessage, "Agar account maujood hai, password reset email bhej diya gaya hai.", false);
+});
+
+$("signOut").addEventListener("click", async () => {
+  const { error } = await supabase.auth.signOut();
+  if (error) showMessage(chatMessage, error.message);
+  showSignedIn(null);
+});
+
+$("chatForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const message = $("prompt").value.trim();
+  if (!message) return;
+  const { data } = await supabase.auth.getSession();
+  const accessToken = data.session?.access_token;
+  if (!accessToken) {
+    showSignedIn(null);
+    return showMessage(chatMessage, "Session expire ho gaya. Dobara sign in karein.");
+  }
+  addBubble(message, "user");
+  $("prompt").value = "";
+  const pending = addBubble("BITTU soch raha hai…", "assistant");
+  $("send").disabled = true;
+  showMessage(chatMessage, "", false);
+  try {
+    const response = await fetch(API_BASE + "/chat", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + accessToken,
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify({
+        message,
+        session_id: getSessionId(),
+        request_id: crypto.randomUUID()
+      })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.detail || "Server error (" + response.status + ")");
+    pending.textContent = payload.answer || "BITTU se response nahi mila.";
+  } catch (error) {
+    pending.textContent = "Message send nahi hua.";
+    showMessage(chatMessage, error.message || "Network error. Please try again.");
+  } finally {
+    $("send").disabled = false;
+    messages.scrollTop = messages.scrollHeight;
+  }
+});
+
+supabase.auth.onAuthStateChange((_event, session) => showSignedIn(session));
