@@ -55,7 +55,7 @@ The migration adds authenticated ownership (`user_id` referencing `auth.users`),
 | `BITTU_SUPABASE_URL` | Dedicated BITTU Supabase project URL |
 | `BITTU_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key for PostgREST |
 
-Optional AI provider keys are consumed only by the backend. `TAVILY_API_KEY` is needed to enable live web search; web search is not available when that key is absent. Current-fact questions fail closed with a clear explanation rather than silently using stale model knowledge. Never add provider secrets to the APK or GitHub source.
+Optional AI provider keys are consumed only by the backend. `TAVILY_API_KEY` is needed to enable live web search; web search is not available when that key is absent. Tavily's Researcher Free plan currently includes 1,000 API credits per month without a credit card. Keep the account on the Free plan; when credits are exhausted, search requests stop until reset unless the account owner upgrades. Current-fact questions fail closed with a clear explanation rather than silently using stale model knowledge. Never add provider secrets to the APK or GitHub source.
 
 ## GitHub Actions and APKs
 
