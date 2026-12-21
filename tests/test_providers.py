@@ -123,7 +123,7 @@ class TestBITTUProviders(unittest.TestCase):
             "tencent/hy4-flash:free",
         )
 
-    def test_openrouter_uses_free_primary_and_free_router_backup(self):
+    def test_openrouter_uses_only_hy4_flash_free_model(self):
         from brain.providers.openrouter import OpenRouterProvider
 
         provider = OpenRouterProvider(api_key="test-key")
@@ -140,36 +140,21 @@ class TestBITTUProviders(unittest.TestCase):
         self.assertEqual(answer, "Free model response")
         call = provider.client.chat.completions.create.call_args
         self.assertEqual(call.kwargs["model"], "tencent/hy4-flash:free")
-        self.assertEqual(
-            call.kwargs["extra_body"],
-            {"models": ["openrouter/free"]},
-        )
         self.assertEqual(provider.get_status()["last_model"], response.model)
         self.assertTrue(provider.get_status()["free_only"])
 
-    def test_openrouter_rejects_paid_primary_or_backup_models(self):
+    def test_openrouter_rejects_paid_primary_model(self):
         from brain.providers.openrouter import OpenRouterProvider
 
         with self.assertRaisesRegex(ValueError, "must be a verified free model"):
             OpenRouterProvider(api_key="test-key", model="vendor/paid-model")
 
-        with self.assertRaisesRegex(ValueError, "must be a verified free model"):
-            OpenRouterProvider(
-                api_key="test-key",
-                model="tencent/hy4-flash:free",
-                backup_model="vendor/paid-model",
-            )
-
-    def test_openrouter_accepts_free_model_ids_only(self):
+    def test_openrouter_accepts_hy4_flash_free_model(self):
         from brain.providers.openrouter import OpenRouterProvider
 
-        provider = OpenRouterProvider(
-            api_key="test-key",
-            model="tencent/hy4-flash:free",
-            backup_model="openrouter/free",
-        )
+        provider = OpenRouterProvider(api_key="test-key", model="tencent/hy4-flash:free")
         self.assertEqual(provider.model, "tencent/hy4-flash:free")
-        self.assertEqual(provider.backup_model, "openrouter/free")
+        self.assertNotIn("backup_model", provider.get_status())
 
     def test_provider_status_has_availability(self):
         for name, provider_class in PROVIDER_CLASSES.items():
