@@ -5,6 +5,7 @@ Main communication layer between the app and AI brain.
 
 import os
 import logging
+import requests
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Header, Request
@@ -13,6 +14,7 @@ from pydantic import BaseModel, Field
 from brain.ai_brain import AIBrain
 from backend.security import SecurityManager
 from backend.session_manager import SessionManager
+from backend.cloud_memory import CloudMemoryStore
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("BITTU_API")
@@ -28,6 +30,7 @@ API_SECRET = os.getenv("BITTU_API_SECRET", "")
 security = SecurityManager()
 ai_brain = AIBrain()
 session_manager = SessionManager()
+cloud_memory = CloudMemoryStore()
 
 
 class ChatRequest(BaseModel):
@@ -128,19 +131,31 @@ async def chat(
         )
 
     try:
-        # Keep the caller's stable session ID as the actual storage key.
-        if session_manager.get_session(session_id) is None:
-            session_manager.create_session(session_id=session_id)
+        if cloud_memory.enabled:
+            try:
+                conversation_history = cloud_memory.get_history(session_id, limit=12)
+                incoming_memory = (request.memory_context or "").strip()
+                if incoming_memory:
+                    # Sync the app's profile-scoped local memory to cloud storage.
+                    cloud_memory.save_memory(session_id, incoming_memory)
+                    cloud_profile_memory = incoming_memory
+                else:
+                    # Restore cloud memory when the device has no local copy.
+                    cloud_profile_memory = cloud_memory.get_memory(session_id)
+            except requests.RequestException:
+                logger.exception("Cloud memory read/write failed")
+                raise HTTPException(status_code=503, detail="BITTU cloud memory is temporarily unavailable.")
+        else:
+            if session_manager.get_session(session_id) is None:
+                session_manager.create_session(session_id=session_id)
+            conversation_history = session_manager.get_history(session_id, limit=12)
+            cloud_profile_memory = request.memory_context or ""
 
-        # Read earlier turns before adding the current message.
-        conversation_history = session_manager.get_history(
-            session_id,
-            limit=12,
-        )
+        merged_memory = cloud_profile_memory
         answer = ai_brain.ask(
             message,
             provider=request.provider,
-            memory_context=request.memory_context or "",
+            memory_context=merged_memory,
             conversation_history=conversation_history,
             persist_memory=False,
         )
@@ -148,19 +163,18 @@ async def chat(
         if not isinstance(answer, str) or not answer.strip():
             raise RuntimeError("AI returned an empty answer.")
 
-        user_saved = session_manager.add_message(
-            session_id,
-            "user",
-            message,
-        )
-        assistant_saved = session_manager.add_message(
-            session_id,
-            "assistant",
-            answer,
-        )
-
-        if not user_saved or not assistant_saved:
-            raise RuntimeError("Conversation history could not be saved.")
+        if cloud_memory.enabled:
+            try:
+                cloud_memory.append_message(session_id, "user", message)
+                cloud_memory.append_message(session_id, "assistant", answer)
+            except requests.RequestException:
+                logger.exception("Cloud memory write failed")
+                raise HTTPException(status_code=503, detail="BITTU could not save this conversation.")
+        else:
+            user_saved = session_manager.add_message(session_id, "user", message)
+            assistant_saved = session_manager.add_message(session_id, "assistant", answer)
+            if not user_saved or not assistant_saved:
+                raise RuntimeError("Conversation history could not be saved.")
 
         last_result = ai_brain.last_result
         provider_name = last_result.get("provider") or "offline"
@@ -196,6 +210,7 @@ async def status(
         "ai": ai_brain.get_status(),
         "security": security.get_security_status(),
         "sessions": session_manager.get_status(),
+        "cloud_memory": {"enabled": cloud_memory.enabled, "provider": "supabase" if cloud_memory.enabled else "in_memory_fallback"},
     }
 
 
