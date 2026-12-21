@@ -299,12 +299,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         }
 
         // Device actions must be routed before the offline/online AI fallback.
-        if (router.handleCommand(message)) {
-            if (!singleCommandMode && !stopping) {
-                handler.postDelayed({ if (!stopping) startRecognition() }, 1800)
-            }
-            return
-        }
+        if (router.handleCommand(message)) return
         val offlineReply = bittuCore.handleOffline(message)
         if (offlineReply != null) {
             if (isMemoryClearCommand(message)) {
@@ -530,7 +525,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         if (engine.isLanguageAvailable(language) >= TextToSpeech.LANG_AVAILABLE) {
             engine.language = language
         }
-        val utteranceId = "bittu_voice_reply_\${++speechGeneration}"
+        val utteranceId = "bittu_voice_reply_" + (++speechGeneration)
         activeUtteranceId = utteranceId
         broadcastTalking(true)
         val result = engine.speak(spokenText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
