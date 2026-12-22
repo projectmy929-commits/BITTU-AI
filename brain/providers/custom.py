@@ -76,16 +76,29 @@ class CustomProvider:
         except Exception as exc:
             self.last_error = type(exc).__name__
 
-    def generate(self, prompt: str) -> str:
+    def generate(
+        self,
+        prompt: str,
+        system_prompt: Optional[str] = None,
+    ) -> str:
         if not self.available or self.client is None:
             raise RuntimeError(self.last_error or "Custom model endpoint is unavailable.")
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt cannot be empty.")
 
         try:
+            messages = []
+            if system_prompt and system_prompt.strip():
+                messages.append({
+                    "role": "system",
+                    "content": system_prompt.strip(),
+                })
+            messages.append({"role": "user", "content": prompt})
+
             response = self.client.chat.completions.create(
                 model=self.model,
-                messages=[{"role": "user", "content": prompt}],
+                messages=messages,
+                max_tokens=384,
                 stream=False,
             )
             choices = getattr(response, "choices", None) or []
