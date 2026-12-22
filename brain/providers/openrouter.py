@@ -1,16 +1,16 @@
 """
 BITTU AI - OpenRouter Free Provider
-Hy4 Flash is the single online AI model.
+BITTU uses OpenRouter's free-only model router.
 """
 import os
 from typing import Optional
 
 
 class OpenRouterProvider:
-    """Single-model OpenRouter provider for BITTU online AI brain."""
+    """Free-only OpenRouter provider for BITTU online AI brain."""
 
     BASE_URL = "https://openrouter.ai/api/v1"
-    DEFAULT_MODEL = "tencent/hy4-flash:free"
+    DEFAULT_MODEL = "openrouter/free"
 
     def __init__(
         self,
@@ -61,7 +61,7 @@ class OpenRouterProvider:
             self.last_error = type(exc).__name__
 
     def generate(self, prompt: str) -> str:
-        """Generate using the one configured Hy4 Flash online model."""
+        """Generate using the free-only OpenRouter router."""
         if not self.available or self.client is None:
             raise RuntimeError(self.last_error or "OpenRouter is unavailable.")
 
