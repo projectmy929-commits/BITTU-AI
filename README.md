@@ -18,7 +18,7 @@ BITTU AI is a Hindi/Hinglish personal Android assistant with its own authenticat
 The default provider order is:
 
 1. `custom` — a model endpoint controlled by the BITTU owner, compatible with the OpenAI Chat Completions API (for example, an HTTPS endpoint backed by Ollama or vLLM).
-2. `openrouter` — the configured free OpenRouter model (`tencent/hy4-flash:free`).
+2. `openrouter` — OpenRouter's free-only router (`openrouter/free`), which selects an available free model.
 
 The router tries the next enabled provider when the current one is unavailable or returns an error. Gemini, Groq, DeepSeek, Claude, and other integrations are not selected unless explicitly added to `AI_PROVIDER_ORDER`.
 
@@ -38,7 +38,7 @@ Configure these on the existing `BITTU-AI` web service. Keep all credentials in 
 | `BITTU_MODEL_API_KEY` | When required by host | Server-side credential for the custom model service. May be omitted for a secured endpoint that does not require one. |
 | `BITTU_MODEL_TIMEOUT` | Optional | Request timeout in seconds; defaults to 60. |
 | `OPENROUTER_API_KEY` | Optional fallback | Server-side OpenRouter key. |
-| `OPENROUTER_MODEL` | Optional fallback | Defaults to `tencent/hy4-flash:free`. The provider rejects paid model IDs. |
+| `OPENROUTER_MODEL` | Optional fallback | Defaults to `openrouter/free`. The provider rejects paid model IDs and the free router only selects free models. |
 | `SEARXNG_BASE_URL` | For self-hosted search | HTTPS base URL of a private SearXNG instance with JSON format enabled. |
 | `TAVILY_API_KEY` | Optional search fallback | Used only if SearXNG is unavailable or not configured. |
 | `BITTU_SUPABASE_URL` | Required | Dedicated BITTU Supabase project URL. |
