@@ -1,4 +1,8 @@
-use_default_settings: true
+use_default_settings:
+  engines:
+    remove:
+      - ahmia
+      - torch
 
 general:
   debug: false
@@ -13,6 +17,15 @@ search:
 server:
   # Overridden by the Render environment variable SEARXNG_SECRET.
   secret_key: "replace-this-through-environment"
-  # Enable only after a Valkey URL is configured.
-  limiter: false
+  # The limiter uses the Valkey URL configured in Render.
+  limiter: true
   image_proxy: false
+
+valkey:
+  # Overridden by the Render environment variable SEARXNG_VALKEY_URL.
+  url: false
+
+plugins:
+  # Avoid unnecessary location-lookup failures on ordinary search queries.
+  searx.plugins.time_zone.SXNGPlugin:
+    active: false
