@@ -3,6 +3,8 @@ use_default_settings:
     remove:
       - ahmia
       - torch
+      # This upstream endpoint returned HTTP 403 from the free-hosted Render instance.
+      - duckduckgo
 
 general:
   debug: false
@@ -26,6 +28,6 @@ valkey:
   url: false
 
 plugins:
-  # Avoid unnecessary location-lookup failures on ordinary search queries.
+  # Avoid location-lookup failures on ordinary non-location queries.
   searx.plugins.time_zone.SXNGPlugin:
     active: false
