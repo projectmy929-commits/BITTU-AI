@@ -118,5 +118,50 @@ class TestSearXNGProvenance(unittest.TestCase):
         self.assertLessEqual(status["timeout"], 20.0)
 
 
+    def test_categories_route_news_weather_currency_and_technical_queries(self):
+        self.assertEqual(
+            WebSearch._categories_for_query("latest technology news today"),
+            "general,news",
+        )
+        self.assertEqual(
+            WebSearch._categories_for_query("weather forecast in Amethi"),
+            "general,weather",
+        )
+        self.assertEqual(
+            WebSearch._categories_for_query("USD to INR exchange rate"),
+            "general,currency",
+        )
+        self.assertEqual(
+            WebSearch._categories_for_query("Python programming API documentation"),
+            "general,it,q&a,software wikis,packages",
+        )
+        self.assertEqual(
+            WebSearch._categories_for_query("ordinary knowledge question"),
+            "general",
+        )
+
+    def test_search_sends_selected_categories_to_searxng(self):
+        response = MagicMock()
+        response.json.return_value = {
+            "results": [{
+                "title": "Example news",
+                "url": "https://example.com/news",
+                "content": "News result",
+                "engine": "google news",
+                "category": "news",
+            }]
+        }
+        with patch("commands.web_search.requests.get", return_value=response) as get:
+            search = WebSearch(searxng_base_url="https://search.example.com")
+            result = search.search("latest news today", max_results=5)
+
+        self.assertTrue(result["success"])
+        self.assertEqual(
+            get.call_args.kwargs["params"]["categories"],
+            "general,news",
+        )
+        self.assertEqual(result["categories"], "general,news")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
