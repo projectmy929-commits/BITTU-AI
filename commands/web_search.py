@@ -26,7 +26,10 @@ class WebSearch:
             searxng_base_url or os.getenv("SEARXNG_BASE_URL", "")
         ).strip().rstrip("/")
         self.tavily_url = "https://api.tavily.com/search"
-        self.timeout = 15
+        try:
+            self.timeout = max(3.0, min(20.0, float(os.getenv("BITTU_SEARCH_TIMEOUT", "10"))))
+        except (TypeError, ValueError):
+            self.timeout = 10.0
 
     @staticmethod
     def _safe_result_url(value: Any) -> bool:
@@ -49,16 +52,30 @@ class WebSearch:
             response.raise_for_status()
             data = response.json()
             results = []
-            for item in data.get("results", [])[:max_results]:
+            seen_urls = set()
+            engines = set()
+            for item in data.get("results", []):
                 url = str(item.get("url") or "").strip()
-                if not self._safe_result_url(url):
+                if not self._safe_result_url(url) or url in seen_urls:
                     continue
+                seen_urls.add(url)
+                item_engines = item.get("engines") or ([item.get("engine")] if item.get("engine") else [])
+                clean_engines = [
+                    str(engine).strip()[:80]
+                    for engine in item_engines
+                    if isinstance(engine, str) and engine.strip()
+                ]
+                engines.update(clean_engines)
                 results.append({
                     "title": str(item.get("title") or "")[:300],
                     "url": url,
                     "content": str(item.get("content") or item.get("snippet") or "")[:3000],
                     "score": item.get("score"),
+                    "engines": clean_engines,
+                    "category": str(item.get("category") or "")[:80],
                 })
+                if len(results) >= max_results:
+                    break
             if not results:
                 return {
                     "success": False,
@@ -72,6 +89,7 @@ class WebSearch:
                 "answer": "",
                 "results": results,
                 "result_count": len(results),
+                "engines": sorted(engines),
             }
         except requests.Timeout:
             return {
@@ -160,8 +178,11 @@ class WebSearch:
         if answer:
             output.append("Search summary:\n" + answer)
         for index, item in enumerate(search_data.get("results", []), start=1):
+            engine_names = ", ".join(item.get("engines") or []) or "search index"
+            category = item.get("category") or "web"
             output.append(
                 f"{index}. {item.get('title', 'Untitled')}\n"
+                f"Category: {category} · Engine: {engine_names}\n"
                 f"{item.get('content', '')}\n"
                 f"Source: {item.get('url', '')}"
             )
@@ -180,7 +201,9 @@ class WebSearch:
             seen.add(url)
             host = urlsplit(url).netloc
             title = str(item.get("title") or host).replace("\n", " ").replace("\r", " ")[:180]
-            lines.append(f"- {title} — {url}")
+            engine_names = ", ".join(item.get("engines") or [])
+            via = f" · via {engine_names}" if engine_names else ""
+            lines.append(f"- {title} ({host}{via}) — {url}")
         return "Sources:\n" + "\n".join(lines) if lines else ""
 
     def get_status(self):
@@ -195,4 +218,5 @@ class WebSearch:
             "configured": bool(self.searxng_base_url or self.api_key),
             "available": bool(self.searxng_base_url or self.api_key),
             "timeout": self.timeout,
+            "availability_is_configuration_only": True,
         }
