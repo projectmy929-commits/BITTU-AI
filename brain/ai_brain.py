@@ -75,10 +75,12 @@ class AIBrain:
         text = (message or "").lower().strip()
         markers = (
             "search", "web search", "search online", "search the web",
-            "google it", "google karo", "look it up", "find online",
+            "google it", "google karo", "google par", "google pe", "google se",
+            "look it up", "look online", "find online", "find out",
             "internet par", "internet pe", "net par", "net pe",
             "web par", "web pe", "online dhundo", "online dhoondo",
-            "search karke", "internet se dhundo", "internet se dhoondo",
+            "search karke", "internet se search", "web par search",
+            "internet se dhundo", "internet se dhoondo",
             "khoj ke batao", "गूगल पर खोज", "इंटरनेट पर खोज",
             "वेब पर खोज", "ऑनलाइन ढूंढ", "ऑनलाइन ढूँढ",
             "सर्च करो", "सर्च करके", "खोज कर बताओ", "खोजो",
@@ -122,7 +124,8 @@ class AIBrain:
             return True
 
         lookup_markers = (
-            "who is", "who was", "what is", "what are", "where is",
+            "who is", "who was", "who wrote", "who authored",
+            "what is", "what are", "where is",
             "where are", "when is", "when was", "how many", "how much",
             "meaning of", "define ", "difference between", "compare ",
             "official website", "official site", "price of", "cost of",
