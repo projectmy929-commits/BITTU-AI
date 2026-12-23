@@ -257,6 +257,9 @@ def chat(
         last_result = request_brain.last_result or {}
         provider_name = last_result.get("provider") or "offline"
         success = bool(last_result.get("success", False))
+        ai_timings = last_result.get("timings") or {}
+        search_ms = int(ai_timings.get("search_ms") or 0)
+        generation_ms = int(ai_timings.get("generation_ms") or max(0, model_ms - search_ms))
 
         # Both rows are inserted together so a partial chat turn is not stored.
         persist_started = time.perf_counter()
@@ -280,8 +283,10 @@ def chat(
         persist_ms = int((time.perf_counter() - persist_started) * 1000)
         total_ms = int((time.perf_counter() - request_started) * 1000)
         logger.info(
-            "chat_timing auth_ms=%d model_ms=%d persist_ms=%d total_ms=%d provider=%s success=%s",
+            "chat_timing auth_ms=%d search_ms=%d generation_ms=%d model_ms=%d persist_ms=%d total_ms=%d provider=%s success=%s",
             auth_ms,
+            search_ms,
+            generation_ms,
             model_ms,
             persist_ms,
             total_ms,
