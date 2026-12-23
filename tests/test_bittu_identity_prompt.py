@@ -26,8 +26,10 @@ class TestBittuIdentityPrompt(unittest.TestCase):
         self.assertEqual(answer, "Main BITTU AI hoon.")
         kwargs = router.generate_with_fallback.call_args.kwargs
         self.assertEqual(kwargs["system_prompt"], BITTU_SYSTEM_PROMPT)
-        self.assertIn("Your public assistant name is BITTU AI", kwargs["system_prompt"])
-        self.assertIn("Do not invent the", kwargs["system_prompt"])
+        self.assertIn("Your assistant name is always BITTU AI", kwargs["system_prompt"])
+        self.assertIn("Hariom Ojha", kwargs["system_prompt"])
+        self.assertIn("project was created and", kwargs["system_prompt"])
+        self.assertIn("Do not invent details", kwargs["system_prompt"])
         self.assertNotIn("Nemotron", router.generate_with_fallback.call_args.args[0])
         self.assertIn("User: Who created you?", router.generate_with_fallback.call_args.args[0])
 
@@ -96,10 +98,10 @@ class TestProviderSystemRole(unittest.TestCase):
         call = client.chat.completions.create.call_args.kwargs
         self.assertEqual(call["messages"][0]["role"], "system")
         self.assertEqual(call["messages"][1]["role"], "user")
-        self.assertEqual(call["max_tokens"], 512)
+        self.assertEqual(call["max_tokens"], 768)
         self.assertEqual(
             call["extra_body"],
-            {"reasoning": {"effort": "low", "exclude": True}},
+            {"reasoning": {"effort": "none", "exclude": True}},
         )
 
 

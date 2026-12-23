@@ -1,38 +1,55 @@
 """
-BITTU AI - OpenRouter Free Provider
-Hy4 Flash is the single online AI model.
+BITTU AI - OpenRouter provider with a free-model failover.
+Primary: Tencent Hy4 Flash free. Fallback: OpenRouter's free-model router.
 """
 import os
 from typing import Optional
 
 
 class OpenRouterProvider:
-    """Single-model OpenRouter provider for BITTU online AI brain."""
+    """OpenRouter chat provider. All configured routes must remain free."""
 
     BASE_URL = "https://openrouter.ai/api/v1"
     DEFAULT_MODEL = "tencent/hy4-flash:free"
+    DEFAULT_FALLBACK_MODEL = "openrouter/free"
 
     def __init__(
         self,
         api_key: Optional[str] = None,
         model: Optional[str] = None,
+        fallback_model: Optional[str] = None,
     ):
         self.api_key = api_key or os.getenv("OPENROUTER_API_KEY")
         self.model = (
             model or os.getenv("OPENROUTER_MODEL") or self.DEFAULT_MODEL
         ).strip()
+        self.fallback_model = (
+            fallback_model
+            or os.getenv("OPENROUTER_FALLBACK_MODEL")
+            or self.DEFAULT_FALLBACK_MODEL
+        ).strip()
         self.client = None
         self.available = False
         self.last_error = None
         self.last_model = None
+        self.last_response_metadata = {}
 
         self._validate_free_model(self.model, "primary")
-
+        self._validate_free_model(self.fallback_model, "fallback")
         self._initialize()
 
     @staticmethod
+    def _validate_free_model(model: str, role: str) -> None:
+        """Do not allow a paid model to enter either OpenRouter route."""
+        if model != "openrouter/free" and not model.endswith(":free"):
+            raise ValueError(
+                f"OpenRouter {role} model must be a verified free model "
+                "(:free suffix or openrouter/free)."
+            )
+
+    @staticmethod
     def _extract_text_content(message) -> str:
-        """Handle both string and structured text-block completion content."""
+        """Extract user-visible text from string or structured OpenAI content."""
         content = getattr(message, "content", None)
         if isinstance(content, str):
             return content.strip()
@@ -51,19 +68,30 @@ class OpenRouterProvider:
         return ""
 
     @staticmethod
-    def _validate_free_model(model: str, role: str) -> None:
-        """Prevent a configuration mistake from silently routing to a paid model."""
-        if model != "openrouter/free" and not model.endswith(":free"):
-            raise ValueError(
-                f"OpenRouter {role} model must be a verified free model "
-                "(:free suffix or openrouter/free)."
-            )
+    def _response_metadata(response, choice, message, requested_model, fallback_used):
+        usage = getattr(response, "usage", None)
+        details = getattr(usage, "completion_tokens_details", None)
+        served_model = getattr(response, "model", None)
+        return {
+            "requested_model": requested_model,
+            "served_model": (
+                served_model.strip()
+                if isinstance(served_model, str) and served_model.strip()
+                else requested_model
+            ),
+            "fallback_used": bool(fallback_used),
+            "finish_reason": str(getattr(choice, "finish_reason", None) or "unknown"),
+            "prompt_tokens": getattr(usage, "prompt_tokens", None),
+            "completion_tokens": getattr(usage, "completion_tokens", None),
+            "reasoning_tokens": getattr(details, "reasoning_tokens", None),
+            "content_chars": len(OpenRouterProvider._extract_text_content(message)),
+            "refusal": bool(getattr(message, "refusal", None)),
+        }
 
     def _initialize(self):
         if not self.api_key:
             self.last_error = "OPENROUTER_API_KEY is not configured."
             return
-
         try:
             from openai import OpenAI
 
@@ -80,82 +108,102 @@ class OpenRouterProvider:
         except Exception as exc:
             self.last_error = type(exc).__name__
 
+    def _request(self, model: str, messages: list, max_tokens: int):
+        return self.client.chat.completions.create(
+            model=model,
+            messages=messages,
+            max_tokens=max_tokens,
+            extra_body={
+                "reasoning": {
+                    "effort": "none",
+                    "exclude": True,
+                }
+            },
+            stream=False,
+        )
+
     def generate(
         self,
         prompt: str,
         system_prompt: Optional[str] = None,
     ) -> str:
-        """Generate using the one configured Hy4 Flash online model."""
+        """Use the pinned free model, then the free-model router if it yields no text."""
         if not self.available or self.client is None:
             raise RuntimeError(self.last_error or "OpenRouter is unavailable.")
-
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt cannot be empty.")
 
-        try:
-            messages = []
-            if system_prompt and system_prompt.strip():
-                messages.append({
-                    "role": "system",
-                    "content": system_prompt.strip(),
-                })
-            messages.append({"role": "user", "content": prompt})
+        messages = []
+        if system_prompt and system_prompt.strip():
+            messages.append({"role": "system", "content": system_prompt.strip()})
+        messages.append({"role": "user", "content": prompt})
 
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=messages,
-                max_tokens=512,
-                extra_body={
-                    "reasoning": {
-                        "effort": "low",
-                        "exclude": True,
+        routes = [(self.model, False, 768)]
+        if self.fallback_model != self.model:
+            routes.append((self.fallback_model, True, 1024))
+
+        failures = []
+        for requested_model, fallback_used, max_tokens in routes:
+            try:
+                response = self._request(requested_model, messages, max_tokens)
+                choices = getattr(response, "choices", None) or []
+                if not choices:
+                    reason = "no_choices"
+                    self.last_response_metadata = {
+                        "requested_model": requested_model,
+                        "fallback_used": fallback_used,
+                        "finish_reason": reason,
                     }
-                },
-                stream=False,
-            )
+                    failures.append(f"{requested_model}: no completion choices")
+                    continue
 
-            choices = getattr(response, "choices", None) or []
-            if not choices:
-                raise RuntimeError("OpenRouter returned no completion choices.")
-
-            choice = choices[0]
-            message = getattr(choice, "message", None)
-            answer = self._extract_text_content(message) if message is not None else ""
-            if not answer:
-                finish_reason = str(getattr(choice, "finish_reason", None) or "unknown")
-                refusal = getattr(message, "refusal", None) if message is not None else None
-                if refusal:
-                    raise RuntimeError("OpenRouter refused this request.")
-                raise RuntimeError(
-                    "OpenRouter returned no usable text "
-                    f"(finish_reason={finish_reason})."
+                choice = choices[0]
+                message = getattr(choice, "message", None)
+                answer = self._extract_text_content(message) if message is not None else ""
+                metadata = self._response_metadata(
+                    response, choice, message, requested_model, fallback_used
                 )
+                self.last_response_metadata = metadata
 
-            served_model = getattr(response, "model", None)
-            self.last_model = (
-                served_model.strip()
-                if isinstance(served_model, str) and served_model.strip()
-                else self.model
-            )
-            self.last_error = None
-            return answer.strip()
+                if answer:
+                    self.last_model = metadata["served_model"]
+                    self.last_error = None
+                    return answer
 
-        except RuntimeError as exc:
-            # These messages are generated locally and contain no response body or secret.
-            self.last_error = str(exc)[:120]
-            raise
-        except Exception as exc:
-            # Preserve only safe HTTP status/type metadata, never the response body.
-            status_code = getattr(exc, "status_code", None)
-            safe_reason = f"HTTP_{status_code}" if isinstance(status_code, int) else type(exc).__name__
-            self.last_error = safe_reason
-            raise RuntimeError(f"OpenRouter request failed ({safe_reason}).") from exc
+                finish_reason = metadata["finish_reason"]
+                if metadata["refusal"] or finish_reason in {"content_filter", "safety"}:
+                    raise RuntimeError("OpenRouter refused this request.")
+                failures.append(
+                    f"{requested_model}: empty text (finish_reason={finish_reason})"
+                )
+                self.last_error = failures[-1]
+            except RuntimeError as exc:
+                if str(exc) == "OpenRouter refused this request.":
+                    self.last_error = str(exc)
+                    raise
+                failures.append(f"{requested_model}: {str(exc)[:120]}")
+                self.last_error = failures[-1]
+            except Exception as exc:
+                status_code = getattr(exc, "status_code", None)
+                safe_reason = (
+                    f"HTTP_{status_code}"
+                    if isinstance(status_code, int)
+                    else type(exc).__name__
+                )
+                failures.append(f"{requested_model}: {safe_reason}")
+                self.last_error = failures[-1]
+                if status_code in (401, 402, 403):
+                    break
+
+        raise RuntimeError("OpenRouter routes returned no usable text: " + "; ".join(failures))
 
     def get_status(self) -> dict:
         return {
             "provider": "OpenRouter",
             "model": self.model,
+            "fallback_model": self.fallback_model,
             "last_model": self.last_model,
+            "last_response": dict(self.last_response_metadata),
             "free_only": True,
             "available": self.available,
             "error": self.last_error,

@@ -4,6 +4,7 @@ BITTU AI API: authenticated chat, secure cloud memory and idempotent turns.
 
 import logging
 import os
+import re
 import uuid
 from typing import Literal, Optional
 import time
@@ -278,19 +279,31 @@ def chat(
         provider_name = last_result.get("provider") or ("unavailable" if not success else "unknown")
         error_code = None if success else _provider_failure_code(last_result.get("errors") or {})
         ai_timings = last_result.get("timings") or {}
+        provider_metadata = last_result.get("provider_metadata") or {}
         search_ms = int(ai_timings.get("search_ms") or 0)
         generation_ms = int(ai_timings.get("generation_ms") or max(0, model_ms - search_ms))
+        provider_finish_reason = str(provider_metadata.get("finish_reason") or "")
+        if not provider_finish_reason:
+            failure_text = " ".join(
+                str(value) for value in (last_result.get("errors") or {}).values()
+            )
+            finish_match = re.search(r"finish_reason=([a-z_]+)", failure_text)
+            provider_finish_reason = finish_match.group(1) if finish_match else "unknown"
+        served_model = str(provider_metadata.get("served_model") or "")[:100]
+        fallback_used = bool(provider_metadata.get("fallback_used", False))
 
-        # Both rows are inserted together so a partial chat turn is not stored.
+        # Persist only successful turns in the conversation history. Failed
+        # provider placeholders remain in the idempotency record, not the prompt.
         persist_started = time.perf_counter()
-        cloud_memory.append_turn(
-            user_id,
-            session_id,
-            request_id,
-            access_token,
-            message,
-            answer,
-        )
+        if success:
+            cloud_memory.append_turn(
+                user_id,
+                session_id,
+                request_id,
+                access_token,
+                message,
+                answer,
+            )
         cloud_memory.complete_request(
             user_id,
             session_id,
@@ -303,7 +316,7 @@ def chat(
         persist_ms = int((time.perf_counter() - persist_started) * 1000)
         total_ms = int((time.perf_counter() - request_started) * 1000)
         logger.info(
-            "chat_timing auth_ms=%d search_ms=%d generation_ms=%d model_ms=%d persist_ms=%d total_ms=%d provider=%s success=%s error_code=%s",
+            "chat_timing auth_ms=%d search_ms=%d generation_ms=%d model_ms=%d persist_ms=%d total_ms=%d provider=%s success=%s error_code=%s finish_reason=%s fallback_used=%s served_model=%s",
             auth_ms,
             search_ms,
             generation_ms,
@@ -313,6 +326,9 @@ def chat(
             provider_name,
             success,
             error_code or "none",
+            provider_finish_reason,
+            fallback_used,
+            served_model or "unknown",
         )
 
         return ChatResponse(

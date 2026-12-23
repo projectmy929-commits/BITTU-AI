@@ -141,11 +141,13 @@ class TestBITTUProviders(unittest.TestCase):
         self.assertEqual(answer, "Free model response")
         call = provider.client.chat.completions.create.call_args
         self.assertEqual(call.kwargs["model"], "tencent/hy4-flash:free")
-        self.assertEqual(call.kwargs["max_tokens"], 512)
+        self.assertEqual(call.kwargs["max_tokens"], 768)
         self.assertEqual(
             call.kwargs["extra_body"],
-            {"reasoning": {"effort": "low", "exclude": True}},
+            {"reasoning": {"effort": "none", "exclude": True}},
         )
+        self.assertEqual(provider.client.chat.completions.create.call_count, 1)
+        self.assertEqual(provider.get_status()["fallback_model"], "openrouter/free")
         self.assertEqual(provider.get_status()["last_model"], response.model)
         self.assertTrue(provider.get_status()["free_only"])
 
@@ -167,22 +169,71 @@ class TestBITTUProviders(unittest.TestCase):
 
         self.assertEqual(provider.generate("hello"), "Namaste\nBITTU")
 
-    def test_openrouter_reports_empty_completion_with_finish_reason(self):
+    def test_openrouter_retries_empty_primary_on_free_router(self):
         from brain.providers.openrouter import OpenRouterProvider
 
         provider = OpenRouterProvider(api_key="test-key")
         provider.available = True
         provider.client = MagicMock()
-        response = MagicMock()
-        response.choices = [MagicMock()]
-        response.choices[0].message.content = None
-        response.choices[0].message.refusal = None
-        response.choices[0].finish_reason = "length"
-        provider.client.chat.completions.create.return_value = response
+
+        empty = MagicMock()
+        empty.choices = [MagicMock()]
+        empty.choices[0].message.content = None
+        empty.choices[0].message.refusal = None
+        empty.choices[0].finish_reason = "length"
+        empty.usage = None
+        empty.model = "tencent/hy4-flash:free"
+
+        recovered = MagicMock()
+        recovered.choices = [MagicMock()]
+        recovered.choices[0].message.content = "भारत विविधताओं वाला देश है।"
+        recovered.choices[0].message.refusal = None
+        recovered.choices[0].finish_reason = "stop"
+        recovered.usage = None
+        recovered.model = "google/gemma-4-31b-it:free"
+
+        provider.client.chat.completions.create.side_effect = [empty, recovered]
+
+        answer = provider.generate("Mujhe Bharat ke baare mein batao")
+
+        self.assertIn("भारत", answer)
+        calls = provider.client.chat.completions.create.call_args_list
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0].kwargs["model"], "tencent/hy4-flash:free")
+        self.assertEqual(calls[1].kwargs["model"], "openrouter/free")
+        self.assertEqual(
+            calls[0].kwargs["extra_body"],
+            {"reasoning": {"effort": "none", "exclude": True}},
+        )
+        self.assertTrue(provider.get_status()["last_response"]["fallback_used"])
+        self.assertEqual(provider.get_status()["last_model"], "google/gemma-4-31b-it:free")
+
+    def test_openrouter_reports_finish_reason_when_both_free_routes_return_empty(self):
+        from brain.providers.openrouter import OpenRouterProvider
+
+        provider = OpenRouterProvider(api_key="test-key")
+        provider.available = True
+        provider.client = MagicMock()
+
+        def empty_response(model):
+            response = MagicMock()
+            response.choices = [MagicMock()]
+            response.choices[0].message.content = None
+            response.choices[0].message.refusal = None
+            response.choices[0].finish_reason = "length"
+            response.usage = None
+            response.model = model
+            return response
+
+        provider.client.chat.completions.create.side_effect = [
+            empty_response("tencent/hy4-flash:free"),
+            empty_response("google/gemma-4-31b-it:free"),
+        ]
 
         with self.assertRaisesRegex(RuntimeError, "finish_reason=length"):
             provider.generate("hello")
         self.assertIn("finish_reason=length", provider.last_error)
+        self.assertEqual(provider.client.chat.completions.create.call_count, 2)
 
     def test_openrouter_rejects_paid_primary_model(self):
         from brain.providers.openrouter import OpenRouterProvider
