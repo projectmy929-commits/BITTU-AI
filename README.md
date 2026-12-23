@@ -100,6 +100,14 @@ SearXNG is the self-hosted search service. It does not require a per-request Tav
 
 BITTU searches the web for explicit search requests, freshness-sensitive questions, and common factual lookups (for example, Who is ... or PM name). If an explicit/current search fails, BITTU says so instead of inventing live facts. A stable lookup may still receive a clearly labelled, unverified general-knowledge answer. Search status means configured, not that every upstream engine is currently healthy. Free Render services can sleep and cause a cold-start delay; this is a hosting limitation, not an Android microphone fault.
 
+## Assistant and search behaviour
+
+- Say "Search the web for ..." or "Internet par ... khojo" for an explicit web search.
+- Factual lookups such as "Who is ...", "official website of ...", and "Indian PM name" are routed through search when available.
+- Greetings, supported offline phone commands, and broad concept explanations stay on their normal assistant path.
+- For explicit or freshness-sensitive searches, if live search is unavailable BITTU reports the outage instead of guessing. Stable lookups may fall back to general model knowledge with an explicit unverified note.
+- Search responses preserve the source URL and the upstream engine names returned by SearXNG. A configured SearXNG instance does not mean every upstream engine is healthy or returns results.
+
 ## Supabase schema and security
 
 The migration is `supabase/migrations/20261221080000_secure_bittu_memory_with_auth_and_idempotency.sql`.
