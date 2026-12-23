@@ -160,7 +160,7 @@ class TestBITTUProviders(unittest.TestCase):
         response.model = "tencent/hy4-flash:free"
         provider.client.chat.completions.create.return_value = response
 
-        self.assertEqual(provider.generate("hello"), "Namaste\\nBITTU")
+        self.assertEqual(provider.generate("hello"), "Namaste\nBITTU")
 
     def test_openrouter_reports_empty_completion_with_finish_reason(self):
         from brain.providers.openrouter import OpenRouterProvider
