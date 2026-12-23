@@ -51,7 +51,7 @@ class TestSearchFailurePolicy(unittest.TestCase):
             ai_mode="online",
         )
 
-        answer = brain.ask("Who wrote Hamlet?", persist_memory=False)
+        answer = brain.ask("Who is William Shakespeare?", persist_memory=False)
 
         self.assertIn("A general answer.", answer)
         self.assertIn("Live web verification was unavailable", answer)
