@@ -206,6 +206,10 @@ class TestBITTUBrain(unittest.TestCase):
         self.assertFalse(AIBrain.needs_web_search("movie kya hoti hai?"))
         self.assertFalse(AIBrain.needs_web_search("explain film history"))
         self.assertTrue(AIBrain.needs_web_search("What is the weather in Delhi?"))
+        self.assertTrue(AIBrain.needs_web_search("Search for free Python courses"))
+        self.assertTrue(AIBrain.needs_web_search("Google pe BITTU AI ka latest update dhundo"))
+        self.assertTrue(AIBrain.needs_web_search("internet par best Hindi typing tools khojo"))
+        self.assertFalse(AIBrain.needs_web_search("Explain how search algorithms work"))
 
     def test_live_search_context_is_sent_to_online_provider(self):
         from brain.ai_brain import AIBrain
