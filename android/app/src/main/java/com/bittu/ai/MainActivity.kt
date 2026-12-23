@@ -681,7 +681,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun appendChat(line: String) {
-        val readable = line.replace("**", "").replace("`", "")
+        // Normalize escaped newlines returned by old chat history/API strings.
+        val readable = line
+            .replace("\\n", "\n")
+            .replace("**", "")
+            .replace("`", "")
         conversation.append("\n$readable\n")
     }
 
