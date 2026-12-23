@@ -96,7 +96,11 @@ class TestProviderSystemRole(unittest.TestCase):
         call = client.chat.completions.create.call_args.kwargs
         self.assertEqual(call["messages"][0]["role"], "system")
         self.assertEqual(call["messages"][1]["role"], "user")
-        self.assertEqual(call["max_tokens"], 384)
+        self.assertEqual(call["max_tokens"], 512)
+        self.assertEqual(
+            call["extra_body"],
+            {"reasoning": {"effort": "low", "exclude": True}},
+        )
 
 
 if __name__ == "__main__":
