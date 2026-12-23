@@ -147,10 +147,12 @@ class AIRouter:
                     errors[name] = status.get("error") or "Provider is not configured."
                     continue
                 answer = self.generate(prompt, name, system_prompt=system_prompt)
+                provider_status = instance.get_status()
                 return {
                     "success": True,
                     "provider": name,
                     "answer": answer,
+                    "provider_metadata": provider_status.get("last_response", {}),
                     "errors": errors,
                 }
             except Exception as exc:
