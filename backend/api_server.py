@@ -194,7 +194,10 @@ def chat(
     except (ValueError, TypeError, AttributeError):
         raise HTTPException(status_code=400, detail="Invalid request ID.")
 
+    request_started = time.perf_counter()
+    auth_started = time.perf_counter()
     user_id, access_token = authenticate_supabase_user(authorization)
+    auth_ms = int((time.perf_counter() - auth_started) * 1000)
     client_id = f"{user_id}:{get_client_id(http_request)}"
     if security.is_rate_limited(client_id):
         raise HTTPException(
@@ -239,6 +242,7 @@ def chat(
             )
 
         request_brain = _new_request_brain()
+        model_started = time.perf_counter()
         answer = request_brain.ask(
             message,
             provider=request.provider,
@@ -246,6 +250,7 @@ def chat(
             conversation_history=conversation_history,
             persist_memory=False,
         )
+        model_ms = int((time.perf_counter() - model_started) * 1000)
         if not isinstance(answer, str) or not answer.strip():
             raise RuntimeError("AI returned an empty answer.")
 
@@ -254,6 +259,7 @@ def chat(
         success = bool(last_result.get("success", False))
 
         # Both rows are inserted together so a partial chat turn is not stored.
+        persist_started = time.perf_counter()
         cloud_memory.append_turn(
             user_id,
             session_id,
@@ -268,6 +274,17 @@ def chat(
             request_id,
             access_token,
             answer,
+            provider_name,
+            success,
+        )
+        persist_ms = int((time.perf_counter() - persist_started) * 1000)
+        total_ms = int((time.perf_counter() - request_started) * 1000)
+        logger.info(
+            "chat_timing auth_ms=%d model_ms=%d persist_ms=%d total_ms=%d provider=%s success=%s",
+            auth_ms,
+            model_ms,
+            persist_ms,
+            total_ms,
             provider_name,
             success,
         )

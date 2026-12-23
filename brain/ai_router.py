@@ -99,7 +99,12 @@ class AIRouter:
             "gemini_enabled": "gemini" in self.provider_order,
         }
 
-    def generate(self, prompt: str, provider: Optional[str] = None) -> str:
+    def generate(
+        self,
+        prompt: str,
+        provider: Optional[str] = None,
+        system_prompt: Optional[str] = None,
+    ) -> str:
         """Generate only through a provider allowed by AI_PROVIDER_ORDER."""
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt cannot be empty.")
@@ -112,7 +117,10 @@ class AIRouter:
         status = instance.get_status()
         if not status.get("available", False):
             raise RuntimeError(status.get("error") or f"{selected} is not configured.")
-        answer = instance.generate(prompt)
+        if system_prompt and selected in {"custom", "openrouter"}:
+            answer = instance.generate(prompt, system_prompt=system_prompt)
+        else:
+            answer = instance.generate(prompt)
         if not isinstance(answer, str) or not answer.strip():
             raise RuntimeError(f"{selected} returned an empty response.")
         self.last_provider = selected
@@ -122,6 +130,7 @@ class AIRouter:
         self,
         prompt: str,
         preferred_provider: Optional[str] = None,
+        system_prompt: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Try enabled providers in priority order; never silently select Gemini."""
         if not isinstance(prompt, str) or not prompt.strip():
@@ -137,7 +146,7 @@ class AIRouter:
                 if not status.get("available", False):
                     errors[name] = status.get("error") or "Provider is not configured."
                     continue
-                answer = self.generate(prompt, name)
+                answer = self.generate(prompt, name, system_prompt=system_prompt)
                 return {
                     "success": True,
                     "provider": name,
