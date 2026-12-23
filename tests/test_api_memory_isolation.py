@@ -68,7 +68,7 @@ class TestAPIMemoryIsolation(unittest.TestCase):
         self.assertEqual(len(chat.memory_context), 19500)
         self.assertEqual(len(update.content), 19500)
 
-    def test_prompt_keeps_full_memory_context_above_legacy_limit(self):
+    def test_prompt_bounds_large_memory_context_and_skips_old_error_placeholders(self):
         memory = MagicMock()
         offline = MagicMock()
         long_note = "x" * 19500
@@ -82,10 +82,18 @@ class TestAPIMemoryIsolation(unittest.TestCase):
         prompt = brain._build_prompt(
             "What do you remember?",
             memory_context=long_note,
+            conversation_history=[
+                {"role": "assistant", "content": "AI model se text jawab nahi mila."},
+                {"role": "user", "content": "Mera naam Hariom hai."},
+                {"role": "assistant", "content": "Namaste Hariom."},
+            ],
             include_global_memory=False,
         )
 
-        self.assertIn(long_note, prompt)
+        self.assertIn("x" * 4000, prompt)
+        self.assertNotIn("x" * 4001, prompt)
+        self.assertNotIn("AI model se text jawab nahi mila", prompt)
+        self.assertIn("Mera naam Hariom hai.", prompt)
         memory.get_history.assert_not_called()
 
     def test_profile_memory_merge_supports_full_snapshot_size(self):
