@@ -104,7 +104,13 @@ class OpenRouterProvider:
             response = self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,
-                max_tokens=256,
+                max_tokens=512,
+                extra_body={
+                    "reasoning": {
+                        "effort": "low",
+                        "exclude": True,
+                    }
+                },
                 stream=False,
             )
 
