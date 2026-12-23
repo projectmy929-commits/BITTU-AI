@@ -106,7 +106,7 @@ BITTU searches the web for explicit search requests, freshness-sensitive questio
 - Factual lookups such as "Who is ...", "official website of ...", and "Indian PM name" are routed through search when available.
 - Greetings, supported offline phone commands, and broad concept explanations stay on their normal assistant path.
 - For explicit or freshness-sensitive searches, if live search is unavailable BITTU reports the outage instead of guessing. Stable lookups may fall back to general model knowledge with an explicit unverified note.
-- Search responses preserve the source URL and the upstream engine names returned by SearXNG. A configured SearXNG instance does not mean every upstream engine is healthy or returns results.
+- Search responses preserve the source URL and the upstream engine names returned by SearXNG. Queries are routed to relevant news, weather, currency, science, developer, image, or video categories when appropriate. A configured SearXNG instance does not mean every upstream engine is healthy or returns results.
 
 ## Supabase schema and security
 
