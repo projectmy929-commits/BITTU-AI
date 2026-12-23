@@ -118,9 +118,6 @@ class TestSearXNGProvenance(unittest.TestCase):
         self.assertLessEqual(status["timeout"], 20.0)
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
-
     def test_categories_route_news_weather_currency_and_technical_queries(self):
         self.assertEqual(
             WebSearch._categories_for_query("latest technology news today"),
@@ -164,3 +161,7 @@ if __name__ == "__main__":
             "general,news",
         )
         self.assertEqual(result["categories"], "general,news")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
