@@ -36,12 +36,66 @@ class WebSearch:
         parsed = urlsplit(str(value or "").strip())
         return parsed.scheme in ("http", "https") and bool(parsed.netloc)
 
-    def _search_searxng(self, query: str, max_results: int) -> Dict[str, Any]:
+    @staticmethod
+    def _categories_for_query(query: str) -> str:
+        """Route a search to relevant SearXNG categories, retaining general results."""
+        text = (query or "").lower()
+
+        if any(marker in text for marker in (
+            "weather", "forecast", "mausam", "मौसम", "तापमान", "बारिश"
+        )):
+            return "general,weather"
+
+        if any(marker in text for marker in (
+            "exchange rate", "currency", "forex", "rupee to", "dollar to",
+            "usd to", "inr to", "मुद्रा", "विनिमय दर"
+        )):
+            return "general,currency"
+
+        if any(marker in text for marker in (
+            "news", "breaking", "headlines", "khabar", "खबर", "समाचार",
+            "this week", "today's news", "aaj ki"
+        )):
+            return "general,news"
+
+        if any(marker in text for marker in (
+            "research paper", "scientific", "academic paper", "journal article",
+            "arxiv", "pubmed", "शोध पत्र", "शोधपत्र"
+        )):
+            return "general,science,scientific publications"
+
+        if any(marker in text for marker in (
+            "programming", "source code", "github", "stackoverflow",
+            "software", "developer docs", "api documentation",
+            "python", "kotlin", "java code", "javascript"
+        )):
+            return "general,it,q&a,software wikis,packages"
+
+        if any(marker in text for marker in (
+            "image of", "images of", "picture of", "pictures of",
+            "photo of", "photos of", "तस्वीर", "फोटो"
+        )):
+            return "images"
+
+        if any(marker in text for marker in (
+            "video of", "videos of", "watch video", "वीडियो"
+        )):
+            return "videos"
+
+        return "general"
+
+    def _search_searxng(
+        self,
+        query: str,
+        max_results: int,
+        categories: Optional[str] = None,
+    ) -> Dict[str, Any]:
         try:
             response = requests.get(
                 self.searxng_base_url + "/search",
                 params={
                     "q": query,
+                    "categories": categories or self._categories_for_query(query),
                     "format": "json",
                     "language": "auto",
                     "safesearch": 1,
@@ -86,6 +140,7 @@ class WebSearch:
                 "success": True,
                 "provider": "searxng",
                 "query": query,
+                "categories": categories or self._categories_for_query(query),
                 "answer": "",
                 "results": results,
                 "result_count": len(results),
@@ -163,8 +218,9 @@ class WebSearch:
             max_results = 5
 
         query = query.strip()
+        categories = self._categories_for_query(query)
         if self.searxng_base_url:
-            result = self._search_searxng(query, max_results)
+            result = self._search_searxng(query, max_results, categories=categories)
             if result.get("success") or not self.api_key:
                 return result
         return self._search_tavily(query, max_results)
