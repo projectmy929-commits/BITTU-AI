@@ -92,10 +92,10 @@ def _provider_failure_code(errors: dict) -> str:
         return "provider_auth_failed"
     if any(term in descriptions for term in ("timeout", "timed out")):
         return "provider_timeout"
-    if any(term in descriptions for term in ("not configured", "missing", "not enabled")):
-        return "provider_not_configured"
     if any(term in descriptions for term in ("empty", "no usable text", "no completion choices")):
         return "model_empty_response"
+    if any(term in descriptions for term in ("not configured", "missing", "not enabled")):
+        return "provider_not_configured"
     return "provider_unavailable"
 
 
