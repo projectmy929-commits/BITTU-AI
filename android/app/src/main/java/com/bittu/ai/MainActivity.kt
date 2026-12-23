@@ -34,6 +34,7 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
@@ -56,6 +57,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingGhostStart = false
     private val networkExecutor = Executors.newSingleThreadExecutor()
     private val pendingAiMessages = ConcurrentHashMap.newKeySet<String>()
+    private val serverHealthCheckInFlight = AtomicBoolean(false)
+    @Volatile private var lastServerHealthCheckAt = 0L
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     companion object {
@@ -64,7 +67,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val LOCATION_REQUEST = 103
         private const val NOTIFICATION_REQUEST = 104
         private const val ASSISTANT_ROLE_REQUEST = 106
-        private const val API_URL = "https://bittu-ai.onrender.com/chat"
+        private const val API_BASE_URL = "https://bittu-ai.onrender.com"
+        private const val API_URL = "$API_BASE_URL/chat"
         const val EXTRA_START_LISTENING = "com.bittu.ai.EXTRA_START_LISTENING"
         const val EXTRA_PENDING_TORCH_COMMAND = "com.bittu.ai.EXTRA_PENDING_TORCH_COMMAND"
         const val EXTRA_CONTACT_ACTION = "com.bittu.ai.EXTRA_CONTACT_ACTION"
@@ -677,7 +681,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun appendChat(line: String) {
-        conversation.append("\n$line\n")
+        val readable = line.replace("**", "").replace("`", "")
+        conversation.append("\n$readable\n")
     }
 
     private fun requestAssistantRole() {
@@ -1086,12 +1091,67 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun updateNetworkStatus() {
-        val connected = hasInternetNetwork()
+        if (!hasInternetNetwork()) {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed && pendingAiMessages.isEmpty()) {
+                    status.text = "Offline — no internet connection detected."
+                }
+            }
+            return
+        }
+
         runOnUiThread {
-            status.text = if (connected) {
-                "Internet network available — BITTU AI server will be checked when you send a message."
-            } else {
-                "Offline mode active — no internet network detected."
+            if (!isFinishing && !isDestroyed && pendingAiMessages.isEmpty()) {
+                status.text = "Internet available — checking BITTU server..."
+            }
+        }
+        checkBittuServerHealth()
+    }
+
+    private fun checkBittuServerHealth() {
+        if (!hasInternetNetwork()) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastServerHealthCheckAt < 15000L) return
+        if (!serverHealthCheckInFlight.compareAndSet(false, true)) return
+        lastServerHealthCheckAt = now
+
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL("$API_BASE_URL/health").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 7000
+                    readTimeout = 7000
+                    useCaches = false
+                    setRequestProperty("Accept", "application/json")
+                }
+                val code = connection.responseCode
+                val body = if (code in 200..299) {
+                    connection.inputStream.bufferedReader().use { it.readText() }
+                } else {
+                    connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                }
+                val healthy = code == 200 &&
+                    JSONObject(body).optString("status") == "healthy"
+
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && pendingAiMessages.isEmpty()) {
+                        status.text = if (healthy) {
+                            "BITTU server connected · AI model checked on each message."
+                        } else {
+                            "BITTU server is starting or unavailable (HTTP $code). Retry shortly."
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && pendingAiMessages.isEmpty()) {
+                        status.text = "Internet available, but BITTU server is not reachable yet."
+                    }
+                }
+            } finally {
+                connection?.disconnect()
+                serverHealthCheckInFlight.set(false)
             }
         }
     }
@@ -1219,7 +1279,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         "provider_not_configured" ->
             "BITTU server par online AI provider configure nahi hai."
         "model_empty_response" ->
-            "AI model se text jawab nahi mila. Provider response format check ho raha hai."
+            "Primary free model ne blank reply diya. BITTU ne alternate free model bhi try kiya, lekin text nahi mila. Ek baar dobara poochhein."
         else ->
             "BITTU online AI abhi jawab generate nahi kar paaya. Server diagnostics mein failure reason record hua hai."
     }
