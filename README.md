@@ -10,8 +10,8 @@ BITTU AI is a Hindi/Hinglish personal Android assistant with its own authenticat
 - **Offline brain:** Local command handling and supported offline responses remain available.
 - **Authentication:** Supabase Auth email/password. Android stores access/refresh tokens encrypted with AES-GCM using Android Keystore.
 - **Cloud memory:** Supabase PostgreSQL. User-scoped Row Level Security protects `bittu_messages`, `bittu_session_memories`, and `bittu_chat_requests`.
-- **Search:** Self-hosted SearXNG JSON endpoint first; Tavily is an optional fallback.
-- **Voice:** Android speech recognition and text-to-speech services, subject to device language packs and permissions.
+- **Search:** Self-hosted SearXNG JSON endpoint first; Tavily is an optional managed fallback when a server-side key is configured. Actual upstream engines vary by deployment and may be unavailable or rate-limited; each result records the engines that returned it.
+- **Voice:** Android speech recognition and text-to-speech services, subject to device language packs and permissions. Tap-to-speak supports Hindi/English language switching on Android 14+ when the selected speech provider supports it; persistent wake-word mode is on-device and foreground-notified.
 
 ## Online model routing
 
@@ -98,7 +98,15 @@ Keep the same `session_id` for a conversation to restore its Supabase chat histo
 
 SearXNG is the self-hosted search service. It does not require a per-request Tavily key, but it must be deployed separately, reachable over HTTPS, configured to expose the `json` response format, and protected against public abuse. Set its base URL in Render as `SEARXNG_BASE_URL`. If SearXNG is not configured, the backend can use `TAVILY_API_KEY` as an optional managed fallback.
 
-If neither search source is configured, BITTU deliberately refuses to guess answers to current-fact questions.
+BITTU searches the web for explicit search requests, freshness-sensitive questions, and common factual lookups (for example, Who is ... or PM name). If an explicit/current search fails, BITTU says so instead of inventing live facts. A stable lookup may still receive a clearly labelled, unverified general-knowledge answer. Search status means configured, not that every upstream engine is currently healthy. Free Render services can sleep and cause a cold-start delay; this is a hosting limitation, not an Android microphone fault.
+
+## Assistant and search behaviour
+
+- Say "Search the web for ..." or "Internet par ... khojo" for an explicit web search.
+- Factual lookups such as "Who is ...", "official website of ...", and "Indian PM name" are routed through search when available.
+- Greetings, supported offline phone commands, and broad concept explanations stay on their normal assistant path.
+- For explicit or freshness-sensitive searches, if live search is unavailable BITTU reports the outage instead of guessing. Stable lookups may fall back to general model knowledge with an explicit unverified note.
+- Search responses preserve the source URL and the upstream engine names returned by SearXNG. A configured SearXNG instance does not mean every upstream engine is healthy or returns results.
 
 ## Supabase schema and security
 

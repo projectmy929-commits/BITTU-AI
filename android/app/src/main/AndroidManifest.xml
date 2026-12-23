@@ -53,19 +53,6 @@
         </service>
 
         <service
-            android:name=".BittuRecognitionService"
-            android:permission="android.permission.BIND_RECOGNITION_SERVICE"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.speech.RecognitionService" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-            <meta-data
-                android:name="android.speech"
-                android:resource="@xml/bittu_recognition_service" />
-        </service>
-
-        <service
             android:name=".BittuVoiceInteractionSessionService"
             android:permission="android.permission.BIND_VOICE_INTERACTION"
             android:exported="true" />

@@ -207,6 +207,24 @@ class TestBITTUBrain(unittest.TestCase):
         self.assertFalse(AIBrain.needs_web_search("explain film history"))
         self.assertTrue(AIBrain.needs_web_search("What is the weather in Delhi?"))
 
+    def test_explicit_search_and_factual_lookup_trigger_search(self):
+        from brain.ai_brain import AIBrain
+
+        self.assertTrue(AIBrain.is_explicit_search_request("Search the web for Android 17"))
+        self.assertTrue(AIBrain.is_explicit_search_request("Internet par BITTU AI khojo"))
+        self.assertTrue(AIBrain.needs_web_search("Indian PM name"))
+        self.assertTrue(AIBrain.needs_web_search("Who is the President of India?"))
+        self.assertTrue(AIBrain.needs_web_search("official website of FastAPI"))
+        self.assertFalse(AIBrain.needs_web_search("hello Bittu"))
+        self.assertFalse(AIBrain.needs_web_search("movie kya hoti hai?"))
+
+    def test_only_explicit_or_live_search_requires_verified_sources(self):
+        from brain.ai_brain import AIBrain
+
+        self.assertTrue(AIBrain.requires_verified_search("Search the web for BITTU AI"))
+        self.assertTrue(AIBrain.requires_verified_search("Aaj ka weather"))
+        self.assertFalse(AIBrain.requires_verified_search("Who wrote Hamlet?"))
+
     def test_live_search_context_is_sent_to_online_provider(self):
         from brain.ai_brain import AIBrain
 
@@ -305,9 +323,10 @@ class TestBITTUBrain(unittest.TestCase):
         )
         answer = brain.ask("Aaj ki latest movie release batao")
 
-        self.assertIn("TAVILY_API_KEY", answer)
+        self.assertIn("live search service", answer.lower())
         router.generate_with_fallback.assert_not_called()
         self.assertFalse(brain.last_result["success"])
+        self.assertEqual(brain.last_result["timings"]["generation_ms"], 0)
 
     def test_provider_selection_forwarded(self):
         from brain.ai_brain import AIBrain

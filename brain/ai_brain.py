@@ -5,6 +5,7 @@ Connects Memory, OfflineBrain and AIRouter.
 """
 
 import re
+import time
 from typing import Optional, Dict, Any
 
 from brain.memory import Memory
@@ -69,8 +70,29 @@ class AIBrain:
         return self.ai_mode
 
     @staticmethod
-    def needs_web_search(message: str) -> bool:
-        """Detect freshness-dependent questions without flagging broad topics."""
+    def is_explicit_search_request(message: str) -> bool:
+        """Recognize a direct request to search the internet."""
+        text = (message or "").lower().strip()
+        markers = (
+            "search", "web search", "search online", "search the web",
+            "google it", "google karo", "google par", "google pe", "google se",
+            "look it up", "look online", "find online", "find out",
+            "internet par", "internet pe", "net par", "net pe",
+            "web par", "web pe", "online dhundo", "online dhoondo",
+            "search karke", "internet se search", "web par search",
+            "internet se dhundo", "internet se dhoondo",
+            "khoj ke batao", "गूगल पर खोज", "इंटरनेट पर खोज",
+            "वेब पर खोज", "ऑनलाइन ढूंढ", "ऑनलाइन ढूँढ",
+            "सर्च करो", "सर्च करके", "खोज कर बताओ", "खोजो",
+        )
+        return any(
+            re.search(rf"(?<!\w){re.escape(marker)}(?!\w)", text)
+            for marker in markers
+        )
+
+    @staticmethod
+    def requires_verified_search(message: str) -> bool:
+        """Explicit searches and freshness-sensitive questions must not be guessed."""
         text = (message or "").lower().strip()
         freshness_markers = (
             "aaj", "today", "todays", "आज", "latest", "current",
@@ -87,11 +109,44 @@ class AIBrain:
             "standings", "fixtures", "forecast", "election result",
             "चुनाव परिणाम",
         )
-        markers = freshness_markers + live_topic_markers
-        return any(
+        return AIBrain.is_explicit_search_request(text) or any(
             re.search(rf"(?<!\w){re.escape(marker)}(?!\w)", text)
-            for marker in markers
+            for marker in freshness_markers + live_topic_markers
         )
+
+    @staticmethod
+    def needs_web_search(message: str) -> bool:
+        """Search live facts, explicit web requests and common factual lookups."""
+        text = (message or "").lower().strip()
+        if not text:
+            return False
+        if AIBrain.is_explicit_search_request(text) or AIBrain.requires_verified_search(text):
+            return True
+
+        lookup_markers = (
+            "who is", "who was", "who wrote", "who authored",
+            "what is", "what are", "where is",
+            "where are", "when is", "when was", "how many", "how much",
+            "meaning of", "define ", "difference between", "compare ",
+            "official website", "official site", "price of", "cost of",
+            "capital of", "population of", "kaun hai", "kaun hain",
+            "kya naam hai", "naam batao", "kiska naam hai",
+            "कौन है", "कौन हैं", "क्या नाम है", "नाम बताओ",
+            "राजधानी क्या है", "कीमत क्या है", "कितनी कीमत",
+            "अंतर बताओ", "मतलब बताओ",
+        )
+        if any(
+            re.search(rf"(?<!\w){re.escape(marker)}(?!\w)", text)
+            for marker in lookup_markers
+        ):
+            return True
+
+        # Short entity lookups such as "Indian PM name" should use search;
+        # broad concept questions such as "movie kya hoti hai?" remain chat.
+        return bool(re.search(
+            r"\b(pm|prime minister|president|chief minister|capital|population)\s+name\b",
+            text,
+        ))
 
     def _build_prompt(
         self,
@@ -235,43 +290,62 @@ class AIBrain:
         # Fetch live references only for questions that depend on current facts.
         # API keys remain on the backend and are never sent to the Android client.
         search_data = None
+        search_warning = ""
+        search_ms = 0
         if self.needs_web_search(message):
+            search_started = time.perf_counter()
             search_data = self.web_search.search(message, max_results=5)
+            search_ms = int((time.perf_counter() - search_started) * 1000)
             if not search_data.get("success"):
-                error = search_data.get("error", "Live web search is unavailable.")
-                answer = (
-                    "Yeh sawaal latest/live jaankari maangta hai, lekin BITTU ka "
-                    "live web search abhi configured nahi hai. General AI chat chal sakti hai, "
-                    "par current facts verify karne ke liye backend par SEARXNG_BASE_URL ya "
-                    "TAVILY_API_KEY configure karna hoga. Main bina source ke latest information guess nahi karunga."
-                )
-                if persist_memory:
-                    self.memory.save("user", message)
-                    self.memory.save("assistant", answer)
-                self.last_result = {
-                    "success": False,
-                    "mode": "web_search",
-                    "provider": None,
-                    "answer": answer,
-                    "web_search": {"success": False, "error": error},
-                }
-                return answer
+                error = search_data.get("error", "Search service did not return usable results.")
+                if self.requires_verified_search(message):
+                    answer = (
+                        "BITTU ki live search service abhi response nahi de rahi, "
+                        "isliye main latest jaankari guess nahi karunga. Thodi der baad "
+                        "dobara search karke dekhein."
+                    )
+                    if persist_memory:
+                        self.memory.save("user", message)
+                        self.memory.save("assistant", answer)
+                    self.last_result = {
+                        "success": False,
+                        "mode": "web_search",
+                        "provider": None,
+                        "answer": answer,
+                        "web_search": {
+                            "success": False,
+                            "provider": search_data.get("provider"),
+                            "error": error,
+                        },
+                        "timings": {"search_ms": search_ms, "generation_ms": 0},
+                    }
+                    return answer
 
-            web_context = self.web_search.format_results(search_data)[:9000]
-            prompt = self._build_prompt(
-                message,
-                web_context=web_context,
-                memory_context=memory_context,
-                conversation_history=conversation_history,
-                include_global_memory=persist_memory,
-            )
+                # Stable lookups may receive a general answer, but never a
+                # claim that the answer has been verified by live search.
+                search_warning = (
+                    "Live web verification was unavailable for this lookup."
+                )
+                search_data = None
+
+            if search_data is not None:
+                web_context = self.web_search.format_results(search_data)[:9000]
+                prompt = self._build_prompt(
+                    message,
+                    web_context=web_context,
+                    memory_context=memory_context,
+                    conversation_history=conversation_history,
+                    include_global_memory=persist_memory,
+                )
 
         # Online AI or hybrid fallback.
+        generation_started = time.perf_counter()
         result = self.router.generate_with_fallback(
             prompt,
             preferred_provider=provider,
             system_prompt=BITTU_SYSTEM_PROMPT,
         )
+        generation_ms = int((time.perf_counter() - generation_started) * 1000)
 
         if result.get("success"):
             answer = result.get("answer", "").strip()
@@ -281,6 +355,10 @@ class AIBrain:
                     source_block = self.web_search.format_sources(search_data)
                     if source_block:
                         answer = answer.rstrip() + "\n\n" + source_block
+                elif search_warning:
+                    answer = answer.rstrip() + "\n\n" + (
+                        "Note: Live web verification was unavailable for this answer."
+                    )
 
                 if persist_memory:
                     self.memory.save("user", message)
@@ -297,10 +375,19 @@ class AIBrain:
                             "success": True,
                             "provider": search_data.get("provider", "search"),
                             "result_count": search_data.get("result_count", 0),
+                            "engines": search_data.get("engines", []),
                         }
                         if search_data is not None
-                        else {"success": False, "used": False}
+                        else {
+                            "success": False,
+                            "used": search_warning != "",
+                            "error": search_warning or None,
+                        }
                     ),
+                    "timings": {
+                        "search_ms": search_ms,
+                        "generation_ms": generation_ms,
+                    },
                 }
 
                 return answer

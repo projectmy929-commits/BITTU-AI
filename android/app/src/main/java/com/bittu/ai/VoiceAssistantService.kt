@@ -336,7 +336,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                         connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
                             requestMethod = "POST"
                             connectTimeout = 20000
-                            readTimeout = 180000
+                            readTimeout = 45000
                             doOutput = true
                             setRequestProperty("Content-Type", "application/json; charset=utf-8")
                             setRequestProperty("Accept", "application/json")

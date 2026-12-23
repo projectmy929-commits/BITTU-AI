@@ -1,0 +1,122 @@
+"""Search-first assistant routing and SearXNG source provenance tests."""
+
+import os
+import unittest
+from unittest.mock import MagicMock, patch
+
+from brain.ai_brain import AIBrain
+from commands.web_search import WebSearch
+
+
+class TestSearchFailurePolicy(unittest.TestCase):
+    def setUp(self):
+        self.memory = MagicMock()
+        self.memory.get_history.return_value = []
+        self.memory.get_facts.return_value = []
+        self.memory.get_summary.return_value = ""
+        self.router = MagicMock()
+        self.router.generate_with_fallback.return_value = {
+            "success": True,
+            "provider": "openrouter",
+            "answer": "A general answer.",
+            "errors": {},
+        }
+        self.search = MagicMock()
+        self.search.search.return_value = {
+            "success": False,
+            "provider": "searxng",
+            "error": "SearXNG search request failed.",
+        }
+
+    def test_explicit_search_failure_does_not_fabricate(self):
+        brain = AIBrain(
+            memory=self.memory,
+            ai_router=self.router,
+            web_search=self.search,
+            ai_mode="online",
+        )
+
+        answer = brain.ask("Search the web for the latest Android version", persist_memory=False)
+
+        self.assertIn("live search service", answer.lower())
+        self.assertFalse(brain.last_result["success"])
+        self.router.generate_with_fallback.assert_not_called()
+        self.assertEqual(brain.last_result["timings"]["generation_ms"], 0)
+
+    def test_stable_lookup_can_use_general_model_with_warning(self):
+        brain = AIBrain(
+            memory=self.memory,
+            ai_router=self.router,
+            web_search=self.search,
+            ai_mode="online",
+        )
+
+        answer = brain.ask("Who is William Shakespeare?", persist_memory=False)
+
+        self.assertIn("A general answer.", answer)
+        self.assertIn("Live web verification was unavailable", answer)
+        self.assertTrue(brain.last_result["success"])
+        self.assertFalse(brain.last_result["web_search"]["success"])
+        self.assertGreaterEqual(brain.last_result["timings"]["search_ms"], 0)
+        self.assertGreaterEqual(brain.last_result["timings"]["generation_ms"], 0)
+
+    def test_greeting_does_not_call_search(self):
+        brain = AIBrain(
+            memory=self.memory,
+            ai_router=self.router,
+            web_search=self.search,
+            ai_mode="online",
+        )
+
+        brain.ask("Namaste BITTU", persist_memory=False)
+
+        self.search.search.assert_not_called()
+
+
+class TestSearXNGProvenance(unittest.TestCase):
+    def test_engine_names_are_preserved_and_duplicate_urls_removed(self):
+        response = MagicMock()
+        response.json.return_value = {
+            "results": [
+                {
+                    "title": "FastAPI",
+                    "url": "https://fastapi.tiangolo.com/",
+                    "content": "Official documentation",
+                    "engines": ["google cse"],
+                    "category": "general",
+                    "score": 0.9,
+                },
+                {
+                    "title": "FastAPI duplicate",
+                    "url": "https://fastapi.tiangolo.com/",
+                    "content": "Duplicate result",
+                    "engines": ["wikipedia"],
+                    "category": "general",
+                    "score": 0.8,
+                },
+            ]
+        }
+        with patch.dict(os.environ, {"TAVILY_API_KEY": ""}, clear=False):
+            with patch("commands.web_search.requests.get", return_value=response):
+                search = WebSearch(searxng_base_url="https://search.example.com")
+                result = search.search("FastAPI", max_results=5)
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["result_count"], 1)
+        self.assertEqual(result["engines"], ["google cse"])
+        self.assertEqual(result["results"][0]["engines"], ["google cse"])
+        self.assertIn("via google cse", search.format_sources(result))
+        self.assertIn("Engine: google cse", search.format_results(result))
+
+    def test_search_status_does_not_claim_a_live_probe(self):
+        search = WebSearch(searxng_base_url="https://search.example.com")
+        status = search.get_status()
+
+        self.assertTrue(status["configured"])
+        self.assertTrue(status["availability_is_configuration_only"])
+        self.assertGreaterEqual(status["timeout"], 3.0)
+        self.assertLessEqual(status["timeout"], 20.0)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
