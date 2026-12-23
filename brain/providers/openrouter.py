@@ -47,7 +47,7 @@ class OpenRouterProvider:
                     text = getattr(item, "text", "")
                 if isinstance(text, str) and text.strip():
                     parts.append(text.strip())
-            return "\\n".join(parts).strip()
+            return "\n".join(parts).strip()
         return ""
 
     @staticmethod
@@ -70,7 +70,7 @@ class OpenRouterProvider:
             self.client = OpenAI(
                 api_key=self.api_key,
                 base_url=self.BASE_URL,
-                timeout=60.0,
+                timeout=30.0,
                 max_retries=0,
             )
             self.available = True
@@ -104,7 +104,7 @@ class OpenRouterProvider:
             response = self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,
-                max_tokens=384,
+                max_tokens=256,
                 stream=False,
             )
 
