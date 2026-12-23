@@ -100,6 +100,10 @@ SearXNG is the self-hosted search service. It does not require a per-request Tav
 
 BITTU searches the web for explicit search requests, freshness-sensitive questions, and common factual lookups (for example, Who is ... or PM name). If an explicit/current search fails, BITTU says so instead of inventing live facts. A stable lookup may still receive a clearly labelled, unverified general-knowledge answer. Search status means configured, not that every upstream engine is currently healthy. Free Render services can sleep and cause a cold-start delay; this is a hosting limitation, not an Android microphone fault.
 
+## Chat reliability diagnostics
+
+The Android client suppresses duplicate submissions while the same normalized prompt is in flight. The OpenRouter adapter accepts both plain text and structured text-block completion content. When a provider returns no visible text, the API includes a safe `error_code` (for example, empty completion, rate limit, authentication failure, timeout, or missing configuration) rather than incorrectly labelling the failure as an internet outage. OpenRouter requests use low reasoning effort and a bounded output budget to reduce cases where reasoning consumes the entire completion-token limit.
+
 ## Assistant and search behaviour
 
 - Say "Search the web for ..." or "Internet par ... khojo" for an explicit web search.

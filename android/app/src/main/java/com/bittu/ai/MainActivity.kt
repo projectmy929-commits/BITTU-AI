@@ -33,6 +33,7 @@ import java.net.URL
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
@@ -54,6 +55,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingWakeWordStart = false
     private var pendingGhostStart = false
     private val networkExecutor = Executors.newSingleThreadExecutor()
+    private val pendingAiMessages = ConcurrentHashMap.newKeySet<String>()
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     companion object {
@@ -311,7 +313,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         status = TextView(this)
         conversation = TextView(this).apply {
-            text = "BITTU: Namaste! Mujhse kuch bhi poochhiye.\\n"
+            text = "BITTU: Namaste! Mujhse kuch bhi poochhiye.\n"
             textSize = 16f
             autoLinkMask = Linkify.WEB_URLS
             linksClickable = true
@@ -956,6 +958,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun handleVoiceCommand(message: String) {
+        val normalizedMessage = message.trim().lowercase(Locale.ROOT)
+            .replace(Regex("\\s+"), " ")
+        if (normalizedMessage in pendingAiMessages) {
+            status.text = "Yeh sawaal pehle se process ho raha hai. BITTU ka jawab aane dein."
+            return
+        }
         appendChat("Aap: $message")
         status.text = "BITTU soch raha hai..."
         if (handleScreenReadCommand(message)) return
@@ -1089,6 +1097,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun askBittuAI(message: String) {
+        val normalizedMessage = message.trim().lowercase(Locale.ROOT)
+            .replace(Regex("\\s+"), " ")
+        if (!pendingAiMessages.add(normalizedMessage)) {
+            status.text = "Yeh sawaal pehle se process ho raha hai. BITTU ka jawab aane dein."
+            return
+        }
         // Keep one request ID across bounded retries so the server can deduplicate.
         val requestId = UUID.randomUUID().toString()
         networkExecutor.execute {
@@ -1143,14 +1157,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             .ifBlank { "Mujhe jawab nahi mila. Dobara poochhiye." }
                         val success = response.optBoolean("success", false)
                         val provider = response.optString("provider", "").ifBlank { "unknown" }
+                        val errorCode = response.optString("error_code", "")
+                        val displayAnswer = if (success) answer else providerFailureMessage(errorCode, answer)
                         runOnUiThread {
-                            appendChat("BITTU: $answer")
+                            appendChat("BITTU: $displayAnswer")
                             status.text = if (success) {
                                 "BITTU online ($provider) ready hai."
                             } else {
-                                "AI provider unavailable; server returned a fallback response."
+                                "Online AI unavailable ($errorCode). Retry after a moment."
                             }
-                            speak(answer)
+                            speak(displayAnswer)
                         }
                         return@execute
                     } catch (error: java.io.IOException) {
@@ -1185,8 +1201,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         status.text = "Internet connected; AI server/API error: $detail"
                     }
                 }
+            } finally {
+                pendingAiMessages.remove(normalizedMessage)
             }
         }
+    }
+
+    private fun providerFailureMessage(code: String, fallback: String): String = when (code) {
+        "provider_rate_limited" ->
+            "Abhi AI model par bahut requests hain. 15–30 second baad dobara poochhein."
+        "provider_quota_exceeded" ->
+            "AI provider ka free quota ya credit limit poora ho gaya hai. Server quota check karein."
+        "provider_auth_failed" ->
+            "BITTU server ki AI provider authentication fail hui hai. Server key configuration check honi chahiye."
+        "provider_timeout" ->
+            "AI model ne samay par jawab nahi diya. Thodi der baad dobara try karein."
+        "provider_not_configured" ->
+            "BITTU server par online AI provider configure nahi hai."
+        "model_empty_response" ->
+            "AI model se text jawab nahi mila. Provider response format check ho raha hai."
+        else ->
+            "BITTU online AI abhi jawab generate nahi kar paaya. Server diagnostics mein failure reason record hua hai."
     }
 
     private fun speechErrorMessage(error: Int): String = when (error) {

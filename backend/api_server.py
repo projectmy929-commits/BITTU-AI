@@ -78,6 +78,25 @@ class ChatResponse(BaseModel):
     provider: str
     session_id: str
     request_id: str
+    error_code: Optional[str] = None
+
+
+def _provider_failure_code(errors: dict) -> str:
+    """Map provider failures to safe, user-facing diagnostic codes."""
+    descriptions = " ".join(str(value).lower() for value in (errors or {}).values())
+    if any(term in descriptions for term in ("429", "rate limit", "rate_limit", "too many requests")):
+        return "provider_rate_limited"
+    if any(term in descriptions for term in ("402", "quota", "credits", "insufficient balance")):
+        return "provider_quota_exceeded"
+    if any(term in descriptions for term in ("401", "403", "invalid api key", "authentication")):
+        return "provider_auth_failed"
+    if any(term in descriptions for term in ("timeout", "timed out")):
+        return "provider_timeout"
+    if any(term in descriptions for term in ("empty", "no usable text", "no completion choices")):
+        return "model_empty_response"
+    if any(term in descriptions for term in ("not configured", "missing", "not enabled")):
+        return "provider_not_configured"
+    return "provider_unavailable"
 
 
 class MemoryUpdateRequest(BaseModel):
@@ -255,8 +274,9 @@ def chat(
             raise RuntimeError("AI returned an empty answer.")
 
         last_result = request_brain.last_result or {}
-        provider_name = last_result.get("provider") or "offline"
         success = bool(last_result.get("success", False))
+        provider_name = last_result.get("provider") or ("unavailable" if not success else "unknown")
+        error_code = None if success else _provider_failure_code(last_result.get("errors") or {})
         ai_timings = last_result.get("timings") or {}
         search_ms = int(ai_timings.get("search_ms") or 0)
         generation_ms = int(ai_timings.get("generation_ms") or max(0, model_ms - search_ms))
@@ -283,7 +303,7 @@ def chat(
         persist_ms = int((time.perf_counter() - persist_started) * 1000)
         total_ms = int((time.perf_counter() - request_started) * 1000)
         logger.info(
-            "chat_timing auth_ms=%d search_ms=%d generation_ms=%d model_ms=%d persist_ms=%d total_ms=%d provider=%s success=%s",
+            "chat_timing auth_ms=%d search_ms=%d generation_ms=%d model_ms=%d persist_ms=%d total_ms=%d provider=%s success=%s error_code=%s",
             auth_ms,
             search_ms,
             generation_ms,
@@ -292,6 +312,7 @@ def chat(
             total_ms,
             provider_name,
             success,
+            error_code or "none",
         )
 
         return ChatResponse(
@@ -300,6 +321,7 @@ def chat(
             provider=provider_name,
             session_id=session_id,
             request_id=request_id,
+            error_code=error_code,
         )
 
     except HTTPException:

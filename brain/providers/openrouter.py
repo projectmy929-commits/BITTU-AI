@@ -31,6 +31,26 @@ class OpenRouterProvider:
         self._initialize()
 
     @staticmethod
+    def _extract_text_content(message) -> str:
+        """Handle both string and structured text-block completion content."""
+        content = getattr(message, "content", None)
+        if isinstance(content, str):
+            return content.strip()
+        if isinstance(content, list):
+            parts = []
+            for item in content:
+                if isinstance(item, str):
+                    text = item
+                elif isinstance(item, dict):
+                    text = item.get("text", "")
+                else:
+                    text = getattr(item, "text", "")
+                if isinstance(text, str) and text.strip():
+                    parts.append(text.strip())
+            return "\n".join(parts).strip()
+        return ""
+
+    @staticmethod
     def _validate_free_model(model: str, role: str) -> None:
         """Prevent a configuration mistake from silently routing to a paid model."""
         if model != "openrouter/free" and not model.endswith(":free"):
@@ -50,7 +70,7 @@ class OpenRouterProvider:
             self.client = OpenAI(
                 api_key=self.api_key,
                 base_url=self.BASE_URL,
-                timeout=60.0,
+                timeout=30.0,
                 max_retries=0,
             )
             self.available = True
@@ -84,7 +104,13 @@ class OpenRouterProvider:
             response = self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,
-                max_tokens=384,
+                max_tokens=512,
+                extra_body={
+                    "reasoning": {
+                        "effort": "low",
+                        "exclude": True,
+                    }
+                },
                 stream=False,
             )
 
@@ -92,9 +118,18 @@ class OpenRouterProvider:
             if not choices:
                 raise RuntimeError("OpenRouter returned no completion choices.")
 
-            answer = getattr(choices[0].message, "content", None)
-            if not isinstance(answer, str) or not answer.strip():
-                raise RuntimeError("OpenRouter returned an empty text response.")
+            choice = choices[0]
+            message = getattr(choice, "message", None)
+            answer = self._extract_text_content(message) if message is not None else ""
+            if not answer:
+                finish_reason = str(getattr(choice, "finish_reason", None) or "unknown")
+                refusal = getattr(message, "refusal", None) if message is not None else None
+                if refusal:
+                    raise RuntimeError("OpenRouter refused this request.")
+                raise RuntimeError(
+                    "OpenRouter returned no usable text "
+                    f"(finish_reason={finish_reason})."
+                )
 
             served_model = getattr(response, "model", None)
             self.last_model = (
@@ -105,10 +140,16 @@ class OpenRouterProvider:
             self.last_error = None
             return answer.strip()
 
+        except RuntimeError as exc:
+            # These messages are generated locally and contain no response body or secret.
+            self.last_error = str(exc)[:120]
+            raise
         except Exception as exc:
-            # Do not leak response bodies, credentials, or request headers to logs/status.
-            self.last_error = type(exc).__name__
-            raise RuntimeError(f"OpenRouter request failed ({type(exc).__name__}).") from exc
+            # Preserve only safe HTTP status/type metadata, never the response body.
+            status_code = getattr(exc, "status_code", None)
+            safe_reason = f"HTTP_{status_code}" if isinstance(status_code, int) else type(exc).__name__
+            self.last_error = safe_reason
+            raise RuntimeError(f"OpenRouter request failed ({safe_reason}).") from exc
 
     def get_status(self) -> dict:
         return {
