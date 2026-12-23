@@ -51,7 +51,7 @@ class OpenRouterProvider:
         return ""
 
     @staticmethod
-    def _validate_free_model(model: str, role: str) -> None
+    def _validate_free_model(model: str, role: str) -> None:
         """Prevent a configuration mistake from silently routing to a paid model."""
         if model != "openrouter/free" and not model.endswith(":free"):
             raise ValueError(
