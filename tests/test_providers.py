@@ -144,6 +144,41 @@ class TestBITTUProviders(unittest.TestCase):
         self.assertEqual(provider.get_status()["last_model"], response.model)
         self.assertTrue(provider.get_status()["free_only"])
 
+    def test_openrouter_extracts_structured_text_content(self):
+        from brain.providers.openrouter import OpenRouterProvider
+
+        provider = OpenRouterProvider(api_key="test-key")
+        provider.available = True
+        provider.client = MagicMock()
+        response = MagicMock()
+        response.choices = [MagicMock()]
+        response.choices[0].message.content = [
+            {"type": "text", "text": "  Namaste "},
+            {"type": "text", "text": "BITTU  "},
+        ]
+        response.choices[0].finish_reason = "stop"
+        response.model = "tencent/hy4-flash:free"
+        provider.client.chat.completions.create.return_value = response
+
+        self.assertEqual(provider.generate("hello"), "Namaste\\nBITTU")
+
+    def test_openrouter_reports_empty_completion_with_finish_reason(self):
+        from brain.providers.openrouter import OpenRouterProvider
+
+        provider = OpenRouterProvider(api_key="test-key")
+        provider.available = True
+        provider.client = MagicMock()
+        response = MagicMock()
+        response.choices = [MagicMock()]
+        response.choices[0].message.content = None
+        response.choices[0].message.refusal = None
+        response.choices[0].finish_reason = "length"
+        provider.client.chat.completions.create.return_value = response
+
+        with self.assertRaisesRegex(RuntimeError, "finish_reason=length"):
+            provider.generate("hello")
+        self.assertIn("finish_reason=length", provider.last_error)
+
     def test_openrouter_rejects_paid_primary_model(self):
         from brain.providers.openrouter import OpenRouterProvider
 
