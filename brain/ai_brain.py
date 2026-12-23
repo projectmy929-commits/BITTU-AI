@@ -87,11 +87,20 @@ class AIBrain:
             "standings", "fixtures", "forecast", "election result",
             "चुनाव परिणाम",
         )
+        # Explicit search commands should use live search even for evergreen
+        # topics such as "search for free Python courses".
+        search_intent_markers = (
+            "search for", "web search", "search online", "search the web",
+            "google pe", "google par", "google karo", "internet par",
+            "internet se dhundo", "online dhundo", "find online",
+            "find on the web", "look up", "search karo", "search karke",
+            "dhundo", "ढूँढो", "खोजो", "इंटरनेट पर खोज", "वेब पर खोज",
+        )
         markers = freshness_markers + live_topic_markers
         return any(
-            re.search(rf"(?<!\w){re.escape(marker)}(?!\w)", text)
+            re.search(rf"(?<!\\w){re.escape(marker)}(?!\\w)", text)
             for marker in markers
-        )
+        ) or any(marker in text for marker in search_intent_markers)
 
     def _build_prompt(
         self,
