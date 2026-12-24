@@ -59,7 +59,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val pendingAiMessages = ConcurrentHashMap.newKeySet<String>()
     private val serverHealthCheckInFlight = AtomicBoolean(false)
     @Volatile private var lastServerHealthCheckAt = 0L
-    @Volatile private var serverHealthy = false
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     companion object {
@@ -1034,11 +1033,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        status.text = if (serverHealthy) {
-            "BITTU AI server connected · Sending your message…"
-        } else {
-            "BITTU AI · Connecting for this request…"
-        }
+        status.text = "Connecting to BITTU AI server…"
         askBittuAI(message)
     }
 
@@ -1111,23 +1106,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         runOnUiThread {
             if (!isFinishing && !isDestroyed && pendingAiMessages.isEmpty()) {
-                status.text = if (serverHealthy) {
-                    "BITTU AI server connected · Ready."
-                } else {
-                    "Internet available · BITTU server will connect when needed."
-                }
+                status.text = "Internet available — checking BITTU server..."
             }
         }
-        if (!serverHealthy) checkBittuServerHealth()
+        checkBittuServerHealth()
     }
 
     private fun checkBittuServerHealth() {
         if (!hasInternetNetwork()) return
         val now = android.os.SystemClock.elapsedRealtime()
-        // Keep the last known healthy state. Do not repeatedly show a
-        // connection banner or poll the API on every network callback.
-        if (serverHealthy && now - lastServerHealthCheckAt < 300000L) return
-        if (!serverHealthy && now - lastServerHealthCheckAt < 60000L) return
+        if (now - lastServerHealthCheckAt < 15000L) return
         if (!serverHealthCheckInFlight.compareAndSet(false, true)) return
         lastServerHealthCheckAt = now
 
@@ -1149,22 +1137,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 val healthy = code == 200 &&
                     JSONObject(body).optString("status") == "healthy"
-                serverHealthy = healthy
 
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed && pendingAiMessages.isEmpty()) {
                         status.text = if (healthy) {
-                            "BITTU AI server connected · Ready."
+                            "BITTU server connected · AI model checked on each message."
                         } else {
-                            "BITTU server unavailable (HTTP $code). It will retry when needed."
+                            "BITTU server is starting or unavailable (HTTP $code). Retry shortly."
                         }
                     }
                 }
             } catch (_: Exception) {
-                serverHealthy = false
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed && pendingAiMessages.isEmpty()) {
-                        status.text = "Internet available · BITTU server check will retry automatically."
+                        status.text = "Internet available, but BITTU server is not reachable yet."
                     }
                 }
             } finally {
@@ -1230,9 +1216,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             throw java.io.IOException("BITTU server returned HTTP $code")
                         }
 
-                        // A successful HTTP response confirms the API route is reachable,
-                        // even when the configured AI provider reports a model-level error.
-                        serverHealthy = true
                         val response = JSONObject(body)
                         val answer = response.optString("answer", "")
                             .ifBlank { "Mujhe jawab nahi mila. Dobara poochhiye." }
@@ -1243,7 +1226,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         runOnUiThread {
                             appendChat("BITTU: $displayAnswer")
                             status.text = if (success) {
-                                "BITTU AI server connected · Ready ($provider)."
+                                "BITTU online ($provider) ready hai."
                             } else {
                                 "Online AI unavailable ($errorCode). Retry after a moment."
                             }
