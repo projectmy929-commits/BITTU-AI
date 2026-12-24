@@ -177,7 +177,7 @@ class BittuDashboard(
                 textSize = 10f
                 setTextColor(if (activeTab == index) primaryText else muted)
                 background = if (activeTab == index) rounded(Color.rgb(57, 17, 27), 16) else null
-                minHeight = dp(52)
+                minimumHeight = dp(52)
                 contentDescription = title.lineSequence().last()
                 setOnClickListener { showTab(index) }
             }
@@ -303,7 +303,7 @@ class BittuDashboard(
         }
         addView(details, LinearLayout.LayoutParams(0, -2, 1f))
         addView(label("›", 22f, muted))
-        minHeight = dp(64)
+        minimumHeight = dp(64)
         isFocusable = true
         contentDescription = "$title. $subtitle"
         setOnClickListener { action() }
@@ -333,7 +333,7 @@ class BittuDashboard(
             maxLines = 4
             background = rounded(fieldSurface, 15)
             setPadding(dp(13), dp(12), dp(13), dp(12))
-            minHeight = dp(54)
+            minimumHeight = dp(54)
             contentDescription = "Ask Bittu a question"
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
@@ -1504,7 +1504,7 @@ class BittuDashboard(
             maxLines = 3
             background = BittuDesignSystem.input(activity, 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            minHeight = dp(54)
+            minimumHeight = dp(54)
             contentDescription = "Web research query"
         }
         pageBody.addView(queryInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(82)))
@@ -1554,7 +1554,7 @@ class BittuDashboard(
             maxLines = 3
             background = BittuDesignSystem.input(activity, 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            minHeight = dp(54)
+            minimumHeight = dp(54)
             contentDescription = "Photo analysis question"
         }
         pageBody.addView(questionInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(82)))
@@ -1979,7 +1979,7 @@ class BittuDashboard(
             setTextColor(primaryText)
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(15), dp(8), dp(12), dp(8))
-            minHeight = dp(48)
+            minimumHeight = dp(48)
             background = rounded(surface, 16).apply {
                 setStroke(dp(1), Color.rgb(42, 42, 50))
             }
@@ -1995,7 +1995,7 @@ class BittuDashboard(
         gravity = Gravity.CENTER
         background = rounded(color, 30)
         setPadding(dp(14), dp(9), dp(14), dp(9))
-        minHeight = dp(36)
+        minimumHeight = dp(36)
     }
 
     private fun label(text: String, size: Float, color: Int, bold: Boolean = false) =
