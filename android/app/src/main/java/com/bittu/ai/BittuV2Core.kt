@@ -129,6 +129,25 @@ class BittuV2Core(context: Context) {
         prefs.edit().remove(memoryKey()).apply()
     }
 
+    /**
+     * Clear this device's cache after the server confirms account deletion.
+     * Other local guest data is kept; the deleted account's notes and session ID
+     * are removed before switching the device back to guest scope.
+     */
+    fun clearDeletedAccountData() {
+        val deletedScope = accountScope
+        if (deletedScope == "guest") {
+            clearLocalMemory()
+            return
+        }
+        prefs.edit()
+            .remove("memory_${deletedScope}_$profileId")
+            .remove("session_id_${deletedScope}_$profileId")
+            .putString("active_account_id", "guest")
+            .putString("active_profile", "owner")
+            .apply()
+    }
+
     private fun containsAny(text: String, phrases: List<String>) =
         phrases.any { text.contains(it) }
 
