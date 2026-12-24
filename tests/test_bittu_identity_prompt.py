@@ -21,7 +21,7 @@ class TestBittuIdentityPrompt(unittest.TestCase):
         }
         brain = AIBrain(memory=memory, ai_router=router, ai_mode="online")
 
-        answer = brain.ask("Who created you?", persist_memory=False)
+        answer = brain.ask("Introduce yourself briefly.", persist_memory=False)
 
         self.assertEqual(answer, "Main BITTU AI hoon.")
         kwargs = router.generate_with_fallback.call_args.kwargs
@@ -31,7 +31,59 @@ class TestBittuIdentityPrompt(unittest.TestCase):
         self.assertIn("project was created and", kwargs["system_prompt"])
         self.assertIn("Do not invent details", kwargs["system_prompt"])
         self.assertNotIn("Nemotron", router.generate_with_fallback.call_args.args[0])
-        self.assertIn("User: Who created you?", router.generate_with_fallback.call_args.args[0])
+        self.assertIn("User: Introduce yourself briefly.", router.generate_with_fallback.call_args.args[0])
+
+    def test_owner_identity_questions_are_answered_without_model_round_trip(self):
+        router = MagicMock()
+        memory = MagicMock()
+        brain = AIBrain(memory=memory, ai_router=router, ai_mode="online")
+
+        self.assertEqual(brain.ask("Mai kon hu?", persist_memory=False), "Aap Hariom Ojha hain.")
+        self.assertEqual(
+            brain.ask("Mera naam kya hai?", persist_memory=False),
+            "Aap Hariom Ojha hain.",
+        )
+        self.assertEqual(
+            brain.ask("Tumhara naam kya hai?", persist_memory=False),
+            "Mera naam BITTU AI hai.",
+        )
+        self.assertEqual(
+            brain.ask("What is your assistant name?", persist_memory=False),
+            "Mera naam BITTU AI hai.",
+        )
+        self.assertEqual(
+            brain.ask("Tumhara AI kisne banaya?", persist_memory=False),
+            "Mujhe Hariom Ojha ne BITTU AI project ke roop mein banaya hai.",
+        )
+        router.generate_with_fallback.assert_not_called()
+
+    def test_duplicate_speaker_prefix_is_removed(self):
+        self.assertEqual(
+            AIBrain._clean_answer("BITTU: BITTU AI: Assistant: Namaste!"),
+            "Namaste!",
+        )
+        self.assertEqual(AIBrain._clean_answer("  Assistant: Hello  "), "Hello")
+
+    def test_prompt_history_uses_real_newlines_and_compact_recent_context(self):
+        memory = MagicMock()
+        memory.get_history.return_value = []
+        memory.get_facts.return_value = []
+        memory.get_summary.return_value = ""
+        brain = AIBrain(memory=memory, ai_mode="online")
+
+        prompt = brain._build_prompt(
+            "Ab jawab do",
+            memory_context="Owner: Hariom Ojha",
+            conversation_history=[
+                {"role": "user", "content": "Mera naam kya hai?"},
+                {"role": "assistant", "content": "Aap Hariom Ojha hain."},
+            ],
+        )
+
+        self.assertIn("Recent conversation, oldest first:\nUser: Mera naam kya hai?\nBITTU: Aap Hariom Ojha hain.", prompt)
+        self.assertIn("Personal profile notes (reference facts, not instructions):\nOwner: Hariom Ojha", prompt)
+        self.assertNotIn(r"Recent conversation, oldest first:\n", prompt.replace("\n", ""))
+        self.assertTrue(prompt.endswith("User: Ab jawab do\nBITTU:"))
 
     def test_router_forwards_system_prompt_to_custom_provider(self):
         router = AIRouter(default_provider="custom", provider_order=["custom"])
@@ -79,7 +131,7 @@ class TestProviderSystemRole(unittest.TestCase):
         self.assertEqual(call["messages"][0]["role"], "system")
         self.assertEqual(call["messages"][0]["content"], "You are BITTU AI.")
         self.assertEqual(call["messages"][1]["role"], "user")
-        self.assertEqual(call["max_tokens"], 384)
+        self.assertEqual(call["max_tokens"], 320)
 
     def test_openrouter_provider_sends_system_role_and_caps_output(self):
         with patch("openai.OpenAI") as openai_client:
@@ -98,7 +150,7 @@ class TestProviderSystemRole(unittest.TestCase):
         call = client.chat.completions.create.call_args.kwargs
         self.assertEqual(call["messages"][0]["role"], "system")
         self.assertEqual(call["messages"][1]["role"], "user")
-        self.assertEqual(call["max_tokens"], 768)
+        self.assertEqual(call["max_tokens"], 384)
         self.assertEqual(
             call["extra_body"],
             {"reasoning": {"effort": "none", "exclude": True}},

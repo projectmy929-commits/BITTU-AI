@@ -88,6 +88,16 @@ class OpenRouterProvider:
             "refusal": bool(getattr(message, "refusal", None)),
         }
 
+    @staticmethod
+    def _read_timeout() -> float:
+        try:
+            return max(
+                8.0,
+                min(30.0, float(os.getenv("BITTU_OPENROUTER_TIMEOUT", "18"))),
+            )
+        except (TypeError, ValueError):
+            return 18.0
+
     def _initialize(self):
         if not self.api_key:
             self.last_error = "OPENROUTER_API_KEY is not configured."
@@ -98,7 +108,7 @@ class OpenRouterProvider:
             self.client = OpenAI(
                 api_key=self.api_key,
                 base_url=self.BASE_URL,
-                timeout=30.0,
+                timeout=self._read_timeout(),
                 max_retries=0,
             )
             self.available = True
@@ -138,9 +148,9 @@ class OpenRouterProvider:
             messages.append({"role": "system", "content": system_prompt.strip()})
         messages.append({"role": "user", "content": prompt})
 
-        routes = [(self.model, False, 768)]
+        routes = [(self.model, False, 384)]
         if self.fallback_model != self.model:
-            routes.append((self.fallback_model, True, 1024))
+            routes.append((self.fallback_model, True, 512))
 
         failures = []
         for requested_model, fallback_used, max_tokens in routes:

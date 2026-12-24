@@ -3,6 +3,7 @@ BITTU AI API: authenticated chat, secure cloud memory and idempotent turns.
 """
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 import os
 import re
 import uuid
@@ -247,12 +248,15 @@ def chat(
                 headers={"Retry-After": "2"},
             )
 
-        conversation_history = cloud_memory.get_history(
-            user_id, session_id, access_token, limit=12
-        )
-        cloud_profile_memory = cloud_memory.get_memory(
-            user_id, session_id, access_token
-        )
+        with ThreadPoolExecutor(max_workers=2) as memory_pool:
+            history_task = memory_pool.submit(
+                cloud_memory.get_history, user_id, session_id, access_token, limit=8
+            )
+            profile_task = memory_pool.submit(
+                cloud_memory.get_memory, user_id, session_id, access_token
+            )
+            conversation_history = history_task.result()
+            cloud_profile_memory = profile_task.result()
         merged_memory = _merge_memory(
             cloud_profile_memory, request.memory_context or ""
         )
