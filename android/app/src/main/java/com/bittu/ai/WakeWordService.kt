@@ -35,6 +35,9 @@ class WakeWordService : Service() {
         private const val NOTIFICATION_ID = 4103
         private const val TAG = "BITTU_WAKE"
         private const val SAMPLE_RATE = 16000
+        private const val STATUS_PREFS = "bittu_wake_word_status"
+        private const val STATUS_MESSAGE = "message"
+        private const val STATUS_ACTIVE = "active"
     }
 
     private val running = AtomicBoolean(false)
@@ -51,10 +54,12 @@ class WakeWordService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            saveStatus("Hey Bittu listening band kar diya gaya.", false)
             stopWakeWord()
             return START_NOT_STICKY
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            saveStatus("Microphone permission missing. Hey Bittu is not listening.", false)
             updateNotification("Microphone permission required. Open BITTU to enable.")
             stopWakeWord()
             return START_NOT_STICKY
@@ -64,7 +69,15 @@ class WakeWordService : Service() {
                 startWakeWord()
             } catch (error: Exception) {
                 Log.e(TAG, "Wake-word initialization failed", error)
-                updateNotification("Wake-word model could not start. Open BITTU to retry.")
+                val missingModel = error is java.io.FileNotFoundException ||
+                    error.message?.contains("bittu_kws", ignoreCase = true) == true
+                val message = if (missingModel) {
+                    "Wake-word model pack missing. Hey Bittu is NOT listening."
+                } else {
+                    "Wake-word failed to start. Check microphone permission and retry."
+                }
+                saveStatus(message, false)
+                updateNotification(message)
                 stopWakeWord()
             }
         }
@@ -120,7 +133,8 @@ class WakeWordService : Service() {
         audioRecord = recorder
         recorder.startRecording()
         running.set(true)
-        updateNotification("Listening offline for: Hey Bittu / Bittu suno")
+        saveStatus("Hey Bittu is listening offline.", true)
+        updateNotification("Listening offline for: Hey Bittu")
 
         worker = Thread({ readAudioLoop() }, "BittuWakeWord").apply {
             isDaemon = true
@@ -255,6 +269,13 @@ class WakeWordService : Service() {
     private fun stopForegroundCompat() {
         @Suppress("DEPRECATION")
         stopForeground(true)
+    }
+
+    private fun saveStatus(message: String, active: Boolean) {
+        getSharedPreferences(STATUS_PREFS, MODE_PRIVATE).edit()
+            .putString(STATUS_MESSAGE, message)
+            .putBoolean(STATUS_ACTIVE, active)
+            .apply()
     }
 
     private fun stopWakeWord() {
