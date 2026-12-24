@@ -21,7 +21,7 @@ class TestBittuIdentityPrompt(unittest.TestCase):
         }
         brain = AIBrain(memory=memory, ai_router=router, ai_mode="online")
 
-        answer = brain.ask("Who created you?", persist_memory=False)
+        answer = brain.ask("What is your assistant name?", persist_memory=False)
 
         self.assertEqual(answer, "Main BITTU AI hoon.")
         kwargs = router.generate_with_fallback.call_args.kwargs
@@ -31,7 +31,7 @@ class TestBittuIdentityPrompt(unittest.TestCase):
         self.assertIn("project was created and", kwargs["system_prompt"])
         self.assertIn("Do not invent details", kwargs["system_prompt"])
         self.assertNotIn("Nemotron", router.generate_with_fallback.call_args.args[0])
-        self.assertIn("User: Who created you?", router.generate_with_fallback.call_args.args[0])
+        self.assertIn("User: What is your assistant name?", router.generate_with_fallback.call_args.args[0])
 
     def test_owner_identity_questions_are_answered_without_model_round_trip(self):
         router = MagicMock()
