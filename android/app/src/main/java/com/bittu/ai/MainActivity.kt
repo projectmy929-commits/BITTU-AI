@@ -67,6 +67,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingVisionQuestion = "Is photo mein kya dikh raha hai? Simple Hindi mein samjhao."
     private var pendingBhashaXFileCallback: ValueCallback<Array<Uri>>? = null
     private val networkExecutor = Executors.newSingleThreadExecutor()
+    // Health probes must never queue ahead of a real chat request on the same executor.
+    private val healthExecutor = Executors.newSingleThreadExecutor()
     private val pendingAiMessages = ConcurrentHashMap.newKeySet<String>()
     private val serverHealthCheckInFlight = AtomicBoolean(false)
     @Volatile private var lastServerHealthCheckAt = 0L
@@ -1473,7 +1475,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        status.text = "Connecting to BITTU AI server…"
+        status.text = "BITTU जवाब तैयार कर रहा है…"
         askBittuAI(message)
     }
 
@@ -1559,7 +1561,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (!serverHealthCheckInFlight.compareAndSet(false, true)) return
         lastServerHealthCheckAt = now
 
-        networkExecutor.execute {
+        healthExecutor.execute {
             var connection: HttpURLConnection? = null
             try {
                 connection = (URL("$API_BASE_URL/health").openConnection() as HttpURLConnection).apply {
@@ -1720,6 +1722,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             status.text = "Yeh sawaal pehle se process ho raha hai. BITTU ka jawab aane dein."
             return
         }
+        runOnUiThread {
+            dashboard?.setThinking(true)
+            status.text = "BITTU जवाब तैयार कर रहा है…"
+        }
         // Keep one request ID across bounded retries so the server can deduplicate.
         val requestId = UUID.randomUUID().toString()
         networkExecutor.execute {
@@ -1822,6 +1828,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             } finally {
                 pendingAiMessages.remove(normalizedMessage)
+                runOnUiThread {
+                    dashboard?.setThinking(pendingAiMessages.isNotEmpty())
+                }
             }
         }
     }
@@ -2024,6 +2033,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         dashboard?.destroy()
         speechRecognizer?.destroy()
         networkExecutor.shutdownNow()
+        healthExecutor.shutdownNow()
         if (::tts.isInitialized) {
             tts.stop()
             tts.shutdown()
