@@ -71,6 +71,8 @@ Base URL: `https://bittu-ai.onrender.com`
 - `GET /v1/models` — authenticated list of the `bittu-auto` model alias.
 - `POST /v1/chat/completions` — OpenAI-compatible non-streaming chat endpoint.
 - `POST /chat` — existing Android app endpoint.
+- `POST /vision/analyze` — authenticated, bounded JPEG image analysis through the enabled OpenRouter free vision route. Image bytes are not added to chat memory.
+- `POST /search/images` — authenticated HTTPS-only image search results from self-hosted SearXNG for the poster gallery.
 - `GET /health` — public service health check.
 
 The personal API uses the signed-in user's Supabase access token:
@@ -125,7 +127,7 @@ The Android Home screen is a module launcher. Bhasha-X, BITTU Creator Studio, We
 
 - **BITTU Creator Studio:** built-in prompt templates for writing, code review, research, study notes, meeting notes, travel planning, content planning, and custom-agent design. These templates send a task to BITTU chat; they are not a persistent agent runtime or a creator-payout system.
 - **Floating Ghost:** the overlay UI/service and `SYSTEM_ALERT_WINDOW` permission have been removed. The Home mascot remains only as static branding.
-- **Photo & Poster Studio:** currently a status page only. Image upload/vision analysis and in-app poster thumbnails still require a vision-capable provider, an authenticated image-upload endpoint, and a safe image-results UI. Do not treat this module as complete until those are built and phone-tested.
+- **Photo & Poster Studio:** source code now includes an Android photo picker, a consent warning, a bounded JPEG encoder, and an authenticated `POST /vision/analyze` endpoint. The endpoint uses the enabled OpenRouter free vision route, rate-limits authenticated requests, and does not persist the uploaded image to BITTU chat memory. The external provider's processing policy still applies. Source code also includes authenticated `POST /search/images` and an HTTPS-only in-app poster thumbnail gallery backed by SearXNG image results. These flows still require a successful CI build, live SearXNG image-result verification, provider response testing, and physical Android phone testing before release.
 - **Power Button Assistant:** Android VoiceInteractionService remains available. The user must select BITTU as the default assistant and configure the Samsung Side button in system settings; the app cannot force the OEM button mapping.
 
 ## Bhasha-X PDF Translator
