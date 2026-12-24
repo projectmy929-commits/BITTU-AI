@@ -41,6 +41,7 @@ class BittuDashboard(
     private val statusView: TextView,
     private val conversationView: TextView,
     private val onSend: (String) -> Unit,
+    private val agentStorageScope: String,
     private val onBhashaX: () -> Unit,
     private val onChooseBhashaXPdf: (ValueCallback<Array<Uri>>) -> Boolean,
     private val onChooseImage: (String) -> Unit,
@@ -69,7 +70,7 @@ class BittuDashboard(
     private var activeTab = 0
     private var activePage = "home"
     private var posterResultsJson = "[]"
-    private val agentStore by lazy { BittuAgentStore(activity) }
+    private val agentStore by lazy { BittuAgentStore(activity, agentStorageScope) }
     private var bhashaXWebView: WebView? = null
     private var bhashaXStatusView: TextView? = null
     private var bhashaXDownloadBridge: BhashaXDownloadBridge? = null
