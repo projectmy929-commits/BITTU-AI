@@ -78,6 +78,25 @@ class TestProviderRouting(unittest.TestCase):
         gemini.generate.assert_not_called()
 
 
+class TestVisionImageValidation(unittest.TestCase):
+    def test_accepts_small_jpeg_data_url(self):
+        import base64
+        from backend.api_server import _validate_vision_image_data_url
+
+        payload = b"\\xff\\xd8\\xff" + b"test-image"
+        data_url = "data:image/jpeg;base64," + base64.b64encode(payload).decode("ascii")
+        self.assertEqual(_validate_vision_image_data_url(data_url), len(payload))
+
+    def test_rejects_non_jpeg_payload(self):
+        import base64
+        from fastapi import HTTPException
+        from backend.api_server import _validate_vision_image_data_url
+
+        data_url = "data:image/jpeg;base64," + base64.b64encode(b"not-jpeg").decode("ascii")
+        with self.assertRaises(HTTPException):
+            _validate_vision_image_data_url(data_url)
+
+
 class TestPersonalApiSessionFormat(unittest.TestCase):
     def test_auto_generated_api_session_shape_is_accepted(self):
         session_id = "bittu-v2-api-123e4567-e89b-12d3-a456-426614174000"
