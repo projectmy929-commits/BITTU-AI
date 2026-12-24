@@ -71,6 +71,8 @@ Base URL: `https://bittu-ai.onrender.com`
 - `GET /v1/models` — authenticated list of the `bittu-auto` model alias.
 - `POST /v1/chat/completions` — OpenAI-compatible non-streaming chat endpoint.
 - `POST /chat` — existing Android app endpoint.
+- `POST /vision/analyze` — authenticated, bounded JPEG image analysis through the enabled OpenRouter free vision route. Image bytes are not added to chat memory.
+- `POST /search/images` — authenticated HTTPS-only image search results from self-hosted SearXNG for the poster gallery.
 - `GET /health` — public service health check.
 
 The personal API uses the signed-in user's Supabase access token:
@@ -118,6 +120,15 @@ The Android client suppresses duplicate submissions while the same normalized pr
 The migration is `supabase/migrations/20261221080000_secure_bittu_memory_with_auth_and_idempotency.sql`.
 
 It adds authenticated ownership (`user_id` referencing `auth.users`), request IDs, an idempotency table, and authenticated-only RLS. Never expose a Supabase service-role key in Android or this repository. Enable leaked-password protection in Supabase Auth.
+
+## Android workspace pages
+
+The Android Home screen is a module launcher. Bhasha-X, BITTU Creator Studio, Web Search, Photo & Poster status, Voice, Power Button Assistant, Command Center, and Privacy each open a focused page while keeping bottom navigation available.
+
+- **BITTU Creator Studio:** built-in prompt templates for writing, code review, research, study notes, meeting notes, travel planning, content planning, and custom-agent design. These templates send a task to BITTU chat; they are not a persistent agent runtime or a creator-payout system.
+- **Floating Ghost:** the overlay UI/service and `SYSTEM_ALERT_WINDOW` permission have been removed. The Home mascot remains only as static branding.
+- **Photo & Poster Studio:** source code now includes an Android photo picker, a consent warning, a bounded JPEG encoder, and an authenticated `POST /vision/analyze` endpoint. The endpoint uses the enabled OpenRouter free vision route, rate-limits authenticated requests, and does not persist the uploaded image to BITTU chat memory. The external provider's processing policy still applies. Source code also includes authenticated `POST /search/images` and an HTTPS-only in-app poster thumbnail gallery backed by SearXNG image results. These flows still require a successful CI build, live SearXNG image-result verification, provider response testing, and physical Android phone testing before release.
+- **Power Button Assistant:** Android VoiceInteractionService remains available. The user must select BITTU as the default assistant and configure the Samsung Side button in system settings; the app cannot force the OEM button mapping.
 
 ## Bhasha-X PDF Translator
 

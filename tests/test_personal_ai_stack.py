@@ -78,6 +78,25 @@ class TestProviderRouting(unittest.TestCase):
         gemini.generate.assert_not_called()
 
 
+class TestVisionImageValidation(unittest.TestCase):
+    def test_accepts_small_jpeg_data_url(self):
+        import base64
+        from backend.api_server import _validate_vision_image_data_url
+
+        payload = b"\xff\xd8\xff" + b"test-image"
+        data_url = "data:image/jpeg;base64," + base64.b64encode(payload).decode("ascii")
+        self.assertEqual(_validate_vision_image_data_url(data_url), len(payload))
+
+    def test_rejects_non_jpeg_payload(self):
+        import base64
+        from fastapi import HTTPException
+        from backend.api_server import _validate_vision_image_data_url
+
+        data_url = "data:image/jpeg;base64," + base64.b64encode(b"not-jpeg").decode("ascii")
+        with self.assertRaises(HTTPException):
+            _validate_vision_image_data_url(data_url)
+
+
 class TestPersonalApiSessionFormat(unittest.TestCase):
     def test_auto_generated_api_session_shape_is_accepted(self):
         session_id = "bittu-v2-api-123e4567-e89b-12d3-a456-426614174000"
@@ -85,6 +104,35 @@ class TestPersonalApiSessionFormat(unittest.TestCase):
 
 
 class TestSearXNGSearch(unittest.TestCase):
+    def test_search_images_returns_only_safe_https_previews(self):
+        response = MagicMock()
+        response.json.return_value = {
+            "results": [
+                {
+                    "title": "Movie poster",
+                    "url": "https://example.com/poster-page",
+                    "img_src": "https://images.example.com/poster.jpg",
+                    "thumbnail_src": "https://images.example.com/poster-small.jpg",
+                    "engines": ["example-images"],
+                },
+                {
+                    "title": "Unsafe image",
+                    "url": "https://example.com/unsafe",
+                    "img_src": "javascript:alert(1)",
+                    "thumbnail_src": "http://insecure.example.com/poster.jpg",
+                },
+            ]
+        }
+        with patch("commands.web_search.requests.get", return_value=response) as get:
+            search = WebSearch(searxng_base_url="https://search.example.com")
+            result = search.search_images("Interstellar movie poster", max_results=8)
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["result_count"], 1)
+        self.assertEqual(result["results"][0]["image_url"], "https://images.example.com/poster.jpg")
+        self.assertEqual(result["results"][0]["thumbnail_url"], "https://images.example.com/poster-small.jpg")
+        self.assertEqual(get.call_args.kwargs["params"]["categories"], "images")
+
     def test_uses_searxng_without_tavily_key(self):
         response = MagicMock()
         response.json.return_value = {

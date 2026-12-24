@@ -4,6 +4,9 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.role.RoleManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.LocationManager
@@ -28,6 +31,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -45,6 +49,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var phoneCommandRouter: PhoneCommandRouter
     private lateinit var bittuCore: BittuV2Core
     private lateinit var authRepository: SupabaseAuthRepository
+    private var dashboard: BittuDashboard? = null
     private var authScreen: BittuAuthScreen? = null
     private var dashboardCreated = false
     private var speechMuted = false
@@ -54,7 +59,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingTorchCommand: String? = null
     private var pendingContactAction: String = PhoneCommandRouter.ContactAction.CALL.name
     private var pendingWakeWordStart = false
-    private var pendingGhostStart = false
+    private var pendingVisionQuestion = "Is photo mein kya dikh raha hai? Simple Hindi mein samjhao."
     private val networkExecutor = Executors.newSingleThreadExecutor()
     private val pendingAiMessages = ConcurrentHashMap.newKeySet<String>()
     private val serverHealthCheckInFlight = AtomicBoolean(false)
@@ -67,6 +72,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val LOCATION_REQUEST = 103
         private const val NOTIFICATION_REQUEST = 104
         private const val ASSISTANT_ROLE_REQUEST = 106
+        private const val IMAGE_PICK_REQUEST = 107
         private const val API_BASE_URL = "https://bittu-ai.onrender.com"
         private const val API_URL = "$API_BASE_URL/chat"
         private const val BHASHAX_URL = "https://projectmy929-commits.github.io/BhashaX/"
@@ -325,14 +331,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(12, 12, 12, 12)
         }
 
-        val dashboard = BittuDashboard(
+        dashboard = BittuDashboard(
             activity = this,
             statusView = status,
             conversationView = conversation,
             onSend = { message -> handleVoiceCommand(message) },
             onBhashaX = { openBhashaX() },
+            onChooseImage = { question -> requestImageAnalysis(question) },
+            onSearchPosters = { title -> searchMoviePosters(title) },
             onListen = { requestMicrophoneAndListen() },
-            onGhost = { startGhostAssistant() },
             onWakeWord = { startWakeWordAssistant() },
             onAssistantSetup = { requestAssistantRole() },
             onProfile = {
@@ -349,7 +356,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onToggleMute = { toggleSpeechMute() },
             onLogout = { confirmSignOut() }
         )
-        setContentView(dashboard.create())
+        setContentView(dashboard!!.create())
         registerNetworkMonitor()
         handleContactPickerIntent(intent)
 
@@ -506,7 +513,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun signOut() {
         stopService(Intent(this, VoiceAssistantService::class.java))
         stopService(Intent(this, WakeWordService::class.java))
-        stopService(Intent(this, FloatingBubbleService::class.java))
         speechRecognizer?.destroy()
         speechRecognizer = null
         stopSpeech()
@@ -691,6 +697,244 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         conversation.append("\n$readable\n")
     }
 
+    private fun searchMoviePosters(title: String) {
+        val query = title.trim()
+        if (query.length < 2) {
+            Toast.makeText(this, "Movie ka naam likhein.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            Toast.makeText(this, "Poster search ke liye BITTU mein sign in karein.", Toast.LENGTH_LONG).show()
+            showAuthScreen("Sign in to search movie posters.")
+            return
+        }
+        statusOrNull("Movie posters search ho rahe hain…")
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                val token = authRepository.validAccessToken()
+                connection = (URL("$API_BASE_URL/search/images").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 12000
+                    readTimeout = 25000
+                    doOutput = true
+                    useCaches = false
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Connection", "close")
+                }
+                val payload = JSONObject()
+                    .put("query", "$query movie official poster")
+                    .put("limit", 8)
+                    .toString()
+                connection.outputStream.use {
+                    it.write(payload.toByteArray(Charsets.UTF_8))
+                }
+                val code = connection.responseCode
+                val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code == 401) throw SecurityException("BITTU sign-in expired. Sign in again.")
+                if (code == 429) throw java.io.IOException("Poster search limit reached. Retry shortly.")
+                if (code !in 200..299) throw java.io.IOException("Image search unavailable (HTTP $code).")
+                val response = JSONObject(body)
+                if (!response.optBoolean("success", false)) {
+                    throw java.io.IOException(
+                        response.optString("error", "No poster image results were returned.")
+                    )
+                }
+                val results = response.optJSONArray("results") ?: org.json.JSONArray()
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        dashboard?.showPosterResults(results.toString())
+                        statusOrNull(
+                            if (results.length() > 0) results.length().toString() + " poster previews loaded."
+                            else "No poster previews found."
+                        )
+                    }
+                }
+            } catch (error: SecurityException) {
+                authRepository.clearSession()
+                bittuCore.setAccountId(null)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        showAuthScreen("Session expired. Sign in again for poster search.")
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        val detail = if (error is java.io.IOException) {
+                            error.message ?: "Image search failed."
+                        } else {
+                            "Poster search failed (" + error.javaClass.simpleName + ")."
+                        }
+                        appendChat("BITTU: $detail")
+                        statusOrNull(detail)
+                    }
+                }
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    private fun requestImageAnalysis(question: String) {
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            Toast.makeText(this, "Photo analysis ke liye BITTU mein sign in karein.", Toast.LENGTH_LONG).show()
+            showAuthScreen("Sign in to use BITTU photo analysis.")
+            return
+        }
+        pendingVisionQuestion = question.ifBlank {
+            "Is photo mein kya dikh raha hai? Simple Hindi mein samjhao."
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Analyze a photo with BITTU?")
+            .setMessage(
+                "Chosen photo BITTU server ke through an external AI vision provider ko bheji jayegi. " +
+                    "Photo BITTU cloud chat memory mein save nahi hoti, lekin provider ki apni processing policy apply hoti hai. " +
+                    "Private IDs, passwords, bank details ya confidential photos select na karein."
+            )
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("CHOOSE PHOTO") { _, _ ->
+                try {
+                    val picker = Intent(Intent.ACTION_GET_CONTENT).apply {
+                        type = "image/*"
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                    }
+                    startActivityForResult(picker, IMAGE_PICK_REQUEST)
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Photo picker open nahi hua.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
+    }
+
+    private fun encodeSelectedImageAsJpegDataUrl(uri: Uri): String {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, bounds)
+        } ?: throw java.io.IOException("Photo could not be opened.")
+
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw java.io.IOException("Selected file is not a readable image.")
+        }
+
+        var sampleSize = 1
+        while (bounds.outWidth / sampleSize > 1600 || bounds.outHeight / sampleSize > 1600) {
+            sampleSize *= 2
+        }
+        val decodeOptions = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decoded = contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, decodeOptions)
+        } ?: throw java.io.IOException("Photo could not be decoded.")
+
+        val maxEdge = maxOf(decoded.width, decoded.height)
+        val outputBitmap = if (maxEdge > 1280) {
+            val scale = 1280f / maxEdge.toFloat()
+            Bitmap.createScaledBitmap(
+                decoded,
+                (decoded.width * scale).toInt().coerceAtLeast(1),
+                (decoded.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+        } else {
+            decoded
+        }
+
+        try {
+            val output = ByteArrayOutputStream()
+            if (!outputBitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)) {
+                throw java.io.IOException("Photo compression failed.")
+            }
+            val bytes = output.toByteArray()
+            if (bytes.size > 4 * 1024 * 1024) {
+                throw java.io.IOException("Photo is still too large. Choose a smaller image.")
+            }
+            return "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+        } finally {
+            if (outputBitmap !== decoded) outputBitmap.recycle()
+            decoded.recycle()
+        }
+    }
+
+    private fun analyzeSelectedImage(uri: Uri) {
+        statusOrNull("BITTU photo analyze kar raha hai…")
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                val imageDataUrl = encodeSelectedImageAsJpegDataUrl(uri)
+                val token = authRepository.validAccessToken()
+                connection = (URL("$API_BASE_URL/vision/analyze").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 75000
+                    doOutput = true
+                    useCaches = false
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Connection", "close")
+                }
+                val payload = JSONObject()
+                    .put("question", pendingVisionQuestion)
+                    .put("image_data_url", imageDataUrl)
+                    .toString()
+                connection.outputStream.use {
+                    it.write(payload.toByteArray(Charsets.UTF_8))
+                }
+                val code = connection.responseCode
+                val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+
+                if (code == 401) throw SecurityException("BITTU sign-in expired. Sign in again.")
+                if (code == 429) throw java.io.IOException("Photo analysis rate limit reached. Retry shortly.")
+                if (code !in 200..299) throw java.io.IOException("Photo analysis service unavailable (HTTP $code).")
+
+                val response = JSONObject(body)
+                if (!response.optBoolean("success", false)) {
+                    throw java.io.IOException("Photo analysis did not return a usable answer.")
+                }
+                val answer = response.optString("answer", "").trim()
+                if (answer.isBlank()) throw java.io.IOException("BITTU could not read this photo.")
+
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        appendChat("BITTU: $answer")
+                        statusOrNull("BITTU photo analysis complete.")
+                        speak(answer)
+                    }
+                }
+            } catch (error: SecurityException) {
+                authRepository.clearSession()
+                bittuCore.setAccountId(null)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        showAuthScreen("Session expired. Sign in again for photo analysis.")
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        val detail = when (error) {
+                            is java.net.SocketTimeoutException -> "Vision model timed out. Retry shortly."
+                            is java.net.UnknownHostException -> "Server address could not be reached."
+                            is java.io.IOException -> error.message ?: "Network or image error."
+                            else -> "Photo analysis failed (" + error.javaClass.simpleName + ")."
+                        }
+                        appendChat("BITTU: $detail")
+                        statusOrNull(detail)
+                    }
+                }
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
     private fun openBhashaX() {
         AlertDialog.Builder(this)
             .setTitle("Bhasha-X · PDF Translator")
@@ -796,23 +1040,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
             status.text = "Wake-word start nahi hua. BITTU dobara kholkar try karein."
             Toast.makeText(this, "Wake-word service start nahi hui.", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun startGhostAssistant() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            pendingGhostStart = true
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MIC_REQUEST)
-            return
-        }
-        if (Settings.canDrawOverlays(this)) {
-            startService(Intent(this, FloatingBubbleService::class.java))
-            Toast.makeText(this, "BITTU Ghost ON", Toast.LENGTH_SHORT).show()
-        } else {
-            startActivity(Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                android.net.Uri.parse("package:$packageName")
-            ))
         }
     }
 
@@ -1374,6 +1601,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else Toast.makeText(this, "BITTU ko default assistant nahi banaya gaya.", Toast.LENGTH_LONG).show()
             return
         }
+        if (requestCode == IMAGE_PICK_REQUEST) {
+            if (resultCode == RESULT_OK && data?.data != null) {
+                analyzeSelectedImage(data.data!!)
+            } else {
+                statusOrNull("Photo selection cancel kar di gayi.")
+            }
+            return
+        }
         if (requestCode != CONTACT_PICK_REQUEST) return
         if (resultCode != RESULT_OK) {
             speak("Contact selection cancel kar di gayi.")
@@ -1411,15 +1646,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
                     when {
                         pendingWakeWordStart -> startWakeWordService()
-                        pendingGhostStart -> {
-                            pendingGhostStart = false
-                            startGhostAssistant()
-                        }
                         else -> startListening()
                     }
                 } else {
                     pendingWakeWordStart = false
-                    pendingGhostStart = false
                     Toast.makeText(this, "Microphone permission zaroori hai.",
                         Toast.LENGTH_SHORT).show()
                 }
