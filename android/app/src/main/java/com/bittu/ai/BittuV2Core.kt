@@ -23,6 +23,10 @@ class BittuV2Core(context: Context) {
     private val accountScope: String
         get() = prefs.getString("active_account_id", "guest") ?: "guest"
 
+    /** Stable namespace for private, account-scoped local agent profiles. */
+    val localAgentScope: String
+        get() = accountScope
+
     fun isGuestAccount(): Boolean = accountScope == "guest"
 
     /** Local profile data is namespaced by the signed-in account. */
