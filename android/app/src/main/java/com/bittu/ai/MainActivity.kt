@@ -75,6 +75,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val IMAGE_PICK_REQUEST = 107
         private const val API_BASE_URL = "https://bittu-ai.onrender.com"
         private const val API_URL = "$API_BASE_URL/chat"
+        private const val PRIVACY_POLICY_URL = "https://bittu-ai-web.onrender.com/privacy.html"
         private const val BHASHAX_URL = "https://projectmy929-commits.github.io/BhashaX/"
         const val EXTRA_START_LISTENING = "com.bittu.ai.EXTRA_START_LISTENING"
         const val EXTRA_PENDING_TORCH_COMMAND = "com.bittu.ai.EXTRA_PENDING_TORCH_COMMAND"
@@ -354,7 +355,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onStopListening = { stopListening() },
             onStopSpeech = { stopSpeech() },
             onToggleMute = { toggleSpeechMute() },
-            onLogout = { confirmSignOut() }
+            onLogout = { confirmSignOut() },
+            onPrivacyPolicy = { openPrivacyPolicy() },
+            onDeleteAccount = { confirmDeleteAccount() }
         )
         setContentView(dashboard!!.create())
         registerNetworkMonitor()
@@ -499,6 +502,57 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "yaad rakhna", "yaad rakh lo", "ye baat yaad rakhna",
             "इसे याद रखना", "यह याद रखना", "याद रखना", "याद रख लो"
         ).any { text.startsWith(it) }
+    }
+
+    private fun openPrivacyPolicy() {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL)))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Privacy Policy page could not be opened.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun confirmDeleteAccount() {
+        AlertDialog.Builder(this)
+            .setTitle("Permanently delete BITTU account?")
+            .setMessage(
+                "This permanently deletes your BITTU sign-in account, cloud chat history, " +
+                    "saved cloud memory and request records. This cannot be undone. " +
+                    "Your local account memory and saved sign-in session on this phone will also be cleared."
+            )
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("DELETE ACCOUNT") { _, _ -> deleteAccountPermanently() }
+            .show()
+    }
+
+    private fun deleteAccountPermanently() {
+        stopService(Intent(this, VoiceAssistantService::class.java))
+        stopService(Intent(this, WakeWordService::class.java))
+        stopService(Intent(this, FloatingBubbleService::class.java))
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+        statusOrNull("Deleting your BITTU account securely…")
+        networkExecutor.execute {
+            try {
+                authRepository.deleteAccount()
+                bittuCore.clearDeletedAccountData()
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        dashboardCreated = false
+                        showAuthScreen("Your BITTU account and associated cloud data were deleted.")
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        val message = error.message?.take(200)
+                            ?: "Account deletion failed. Check internet and retry."
+                        statusOrNull(message)
+                        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
     }
 
     private fun confirmSignOut() {
