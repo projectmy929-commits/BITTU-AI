@@ -54,7 +54,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingTorchCommand: String? = null
     private var pendingContactAction: String = PhoneCommandRouter.ContactAction.CALL.name
     private var pendingWakeWordStart = false
-    private var pendingGhostStart = false
     private val networkExecutor = Executors.newSingleThreadExecutor()
     private val pendingAiMessages = ConcurrentHashMap.newKeySet<String>()
     private val serverHealthCheckInFlight = AtomicBoolean(false)
@@ -332,7 +331,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onSend = { message -> handleVoiceCommand(message) },
             onBhashaX = { openBhashaX() },
             onListen = { requestMicrophoneAndListen() },
-            onGhost = { startGhostAssistant() },
             onWakeWord = { startWakeWordAssistant() },
             onAssistantSetup = { requestAssistantRole() },
             onProfile = {
@@ -506,7 +504,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun signOut() {
         stopService(Intent(this, VoiceAssistantService::class.java))
         stopService(Intent(this, WakeWordService::class.java))
-        stopService(Intent(this, FloatingBubbleService::class.java))
         speechRecognizer?.destroy()
         speechRecognizer = null
         stopSpeech()
@@ -796,23 +793,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
             status.text = "Wake-word start nahi hua. BITTU dobara kholkar try karein."
             Toast.makeText(this, "Wake-word service start nahi hui.", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun startGhostAssistant() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            pendingGhostStart = true
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MIC_REQUEST)
-            return
-        }
-        if (Settings.canDrawOverlays(this)) {
-            startService(Intent(this, FloatingBubbleService::class.java))
-            Toast.makeText(this, "BITTU Ghost ON", Toast.LENGTH_SHORT).show()
-        } else {
-            startActivity(Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                android.net.Uri.parse("package:$packageName")
-            ))
         }
     }
 
@@ -1411,15 +1391,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
                     when {
                         pendingWakeWordStart -> startWakeWordService()
-                        pendingGhostStart -> {
-                            pendingGhostStart = false
-                            startGhostAssistant()
-                        }
                         else -> startListening()
                     }
                 } else {
                     pendingWakeWordStart = false
-                    pendingGhostStart = false
                     Toast.makeText(this, "Microphone permission zaroori hai.",
                         Toast.LENGTH_SHORT).show()
                 }
