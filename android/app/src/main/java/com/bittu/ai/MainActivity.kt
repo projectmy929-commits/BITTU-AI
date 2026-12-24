@@ -411,6 +411,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+        restoreWakeWordIfEnabled()
+    }
+
+    private fun restoreWakeWordIfEnabled() {
+        val prefs = getSharedPreferences("bittu_wake_word_status", MODE_PRIVATE)
+        if (!prefs.getBoolean("enabled", false)) return
+
+        val microphoneGranted =
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!microphoneGranted || !notificationsGranted) {
+            prefs.edit()
+                .putString("message", "Hey Bittu paused. Microphone and notification permissions are required.")
+                .putBoolean("active", false)
+                .putBoolean("enabled", false)
+                .apply()
+            if (::status.isInitialized) {
+                status.text = "Hey Bittu paused — permissions required."
+            }
+            return
+        }
+        startWakeWordService()
     }
 
 
@@ -618,6 +641,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try { speechRecognizer?.stopListening() } catch (_: Exception) {}
         speechRecognizer?.destroy()
         speechRecognizer = null
+        getSharedPreferences("bittu_wake_word_status", MODE_PRIVATE).edit()
+            .putString("message", "Listening stopped. Microphone released.")
+            .putBoolean("active", false)
+            .putBoolean("enabled", false)
+            .apply()
         stopService(Intent(this, VoiceAssistantService::class.java))
         stopService(Intent(this, WakeWordService::class.java))
         statusOrNull("Listening stopped. Microphone released.")
@@ -1223,6 +1251,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         wakePrefs.edit()
             .putString("message", "Hey Bittu service start ho rahi hai…")
             .putBoolean("active", false)
+            .putBoolean("enabled", true)
             .apply()
         try {
             val intent = Intent(this, WakeWordService::class.java).apply {
@@ -1241,6 +1270,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }, 1800L)
         } catch (_: Exception) {
+            wakePrefs.edit()
+                .putString("message", "Wake-word service start nahi hui. Dobara BITTU kholkar try karein.")
+                .putBoolean("active", false)
+                .putBoolean("enabled", false)
+                .apply()
             status.text = "Wake-word start nahi hua. BITTU dobara kholkar try karein."
             Toast.makeText(this, "Wake-word service start nahi hui.", Toast.LENGTH_LONG).show()
         }
