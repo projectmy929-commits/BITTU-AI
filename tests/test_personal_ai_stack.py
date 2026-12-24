@@ -85,6 +85,35 @@ class TestPersonalApiSessionFormat(unittest.TestCase):
 
 
 class TestSearXNGSearch(unittest.TestCase):
+    def test_search_images_returns_only_safe_https_previews(self):
+        response = MagicMock()
+        response.json.return_value = {
+            "results": [
+                {
+                    "title": "Movie poster",
+                    "url": "https://example.com/poster-page",
+                    "img_src": "https://images.example.com/poster.jpg",
+                    "thumbnail_src": "https://images.example.com/poster-small.jpg",
+                    "engines": ["example-images"],
+                },
+                {
+                    "title": "Unsafe image",
+                    "url": "https://example.com/unsafe",
+                    "img_src": "javascript:alert(1)",
+                    "thumbnail_src": "http://insecure.example.com/poster.jpg",
+                },
+            ]
+        }
+        with patch("commands.web_search.requests.get", return_value=response) as get:
+            search = WebSearch(searxng_base_url="https://search.example.com")
+            result = search.search_images("Interstellar movie poster", max_results=8)
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["result_count"], 1)
+        self.assertEqual(result["results"][0]["image_url"], "https://images.example.com/poster.jpg")
+        self.assertEqual(result["results"][0]["thumbnail_url"], "https://images.example.com/poster-small.jpg")
+        self.assertEqual(get.call_args.kwargs["params"]["categories"], "images")
+
     def test_uses_searxng_without_tavily_key(self):
         response = MagicMock()
         response.json.return_value = {
