@@ -340,6 +340,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             statusView = status,
             conversationView = conversation,
             onSend = { message -> handleVoiceCommand(message) },
+            agentStorageScope = bittuCore.localAgentScope,
             onBhashaX = { openBhashaX() },
             onChooseBhashaXPdf = { callback -> launchBhashaXPdfPicker(callback) },
             onChooseImage = { question -> requestImageAnalysis(question) },
