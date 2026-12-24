@@ -138,9 +138,9 @@ class OpenRouterProvider:
             messages.append({"role": "system", "content": system_prompt.strip()})
         messages.append({"role": "user", "content": prompt})
 
-        routes = [(self.model, False, 768)]
+        routes = [(self.model, False, 384)]
         if self.fallback_model != self.model:
-            routes.append((self.fallback_model, True, 1024))
+            routes.append((self.fallback_model, True, 512))
 
         failures = []
         for requested_model, fallback_used, max_tokens in routes:
