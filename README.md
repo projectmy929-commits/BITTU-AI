@@ -36,7 +36,8 @@ Configure these on the existing `BITTU-AI` web service. Keep all credentials in 
 | `BITTU_MODEL_BASE_URL` | For custom brain | HTTPS base URL ending in `/v1` for the owner-hosted OpenAI-compatible model service. |
 | `BITTU_MODEL_NAME` | For custom brain | Exact model identifier accepted by that service. |
 | `BITTU_MODEL_API_KEY` | When required by host | Server-side credential for the custom model service. May be omitted for a secured endpoint that does not require one. |
-| `BITTU_MODEL_TIMEOUT` | Optional | Request timeout in seconds; defaults to 60. |
+| `BITTU_MODEL_TIMEOUT` | Optional | Custom-model request timeout in seconds; defaults to 20 and is capped at 60. |
+| `BITTU_OPENROUTER_TIMEOUT` | Optional fallback | OpenRouter request timeout in seconds; defaults to 18. |
 | `OPENROUTER_API_KEY` | Optional fallback | Server-side OpenRouter key. |
 | `OPENROUTER_MODEL` | Optional fallback | Defaults to `tencent/hy4-flash:free`. The provider rejects paid model IDs. |
 | `SEARXNG_BASE_URL` | For self-hosted search | HTTPS base URL of a private SearXNG instance with JSON format enabled. |
