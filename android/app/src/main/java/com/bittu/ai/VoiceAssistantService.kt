@@ -38,6 +38,11 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_STOP_SPEECH = "com.bittu.ai.VOICE_STOP_SPEECH"
         const val ACTION_TOGGLE_MUTE = "com.bittu.ai.VOICE_TOGGLE_MUTE"
         const val EXTRA_RETURN_TO_WAKE_WORD = "com.bittu.ai.EXTRA_RETURN_TO_WAKE_WORD"
+        const val ACTION_CHAT_TRANSCRIPT = "com.bittu.ai.VOICE_CHAT_TRANSCRIPT"
+        const val ACTION_CHAT_THINKING = "com.bittu.ai.VOICE_CHAT_THINKING"
+        const val EXTRA_CHAT_SPEAKER = "com.bittu.ai.EXTRA_CHAT_SPEAKER"
+        const val EXTRA_CHAT_TEXT = "com.bittu.ai.EXTRA_CHAT_TEXT"
+        const val EXTRA_CHAT_THINKING = "com.bittu.ai.EXTRA_CHAT_THINKING"
         private const val CHANNEL_ID = "bittu_voice_session"
         private const val NOTIFICATION_ID = 4102
         private const val API_URL = "https://bittu-ai.onrender.com/chat"
@@ -284,6 +289,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun processCommand(message: String) {
+        publishChatTranscript("YOU", message)
         if (message.contains("bittu band", true) ||
             message.contains("stop listening", true) ||
             message.contains("सुनना बंद", true)) {
@@ -330,6 +336,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             speak(offlineReply)
             return
         }
+        publishChatThinking(true)
         executor.execute {
             var lastFailure = "BITTU AI server se response nahi mila."
             try {
@@ -375,7 +382,10 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                         val response = JSONObject(body)
                         val answer = response.optString("answer", "")
                             .ifBlank { "Mujhe jawab nahi mila. Dobara poochhiye." }
-                        handler.post { speak(answer) }
+                        handler.post {
+                            publishChatThinking(false)
+                            speak(answer)
+                        }
                         return@execute
                     } finally {
                         connection?.disconnect()
@@ -388,7 +398,10 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                     bittuCore.setAccountId(null)
                 }
             }
-            handler.post { speak(lastFailure) }
+            handler.post {
+                publishChatThinking(false)
+                speak(lastFailure)
+            }
         }
     }
 
@@ -533,6 +546,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             ?: text
         val engine = tts
         if (stopping || spokenText.isBlank()) return
+        publishChatTranscript("BITTU", spokenText)
         if (engine == null || !ready || speechMuted) {
             resumeAfterSpeech()
             return
@@ -549,6 +563,23 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         activeUtteranceId = utteranceId
         val result = engine.speak(spokenText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         if (result == TextToSpeech.ERROR) finishUtterance(utteranceId)
+    }
+
+    private fun publishChatTranscript(speaker: String, text: String) {
+        sendBroadcast(
+            Intent(ACTION_CHAT_TRANSCRIPT)
+                .setPackage(packageName)
+                .putExtra(EXTRA_CHAT_SPEAKER, speaker)
+                .putExtra(EXTRA_CHAT_TEXT, text)
+        )
+    }
+
+    private fun publishChatThinking(isThinking: Boolean) {
+        sendBroadcast(
+            Intent(ACTION_CHAT_THINKING)
+                .setPackage(packageName)
+                .putExtra(EXTRA_CHAT_THINKING, isThinking)
+        )
     }
 
     private fun resumeAfterSpeech() {
