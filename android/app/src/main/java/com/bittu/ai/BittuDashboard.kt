@@ -141,7 +141,7 @@ class BittuDashboard(
             leftMargin = dp(9)
         })
         val notifications = TextView(activity).apply {
-            text = "♢"
+            text = "🔔"
             textSize = 20f
             gravity = Gravity.CENTER
             setTextColor(primaryText)
