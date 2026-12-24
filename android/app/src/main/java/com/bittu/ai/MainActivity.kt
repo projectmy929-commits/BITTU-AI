@@ -759,6 +759,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .replace("**", "")
             .replace("`", "")
         conversation.append("\n$readable\n")
+        conversation.post {
+            (conversation.parent as? android.widget.ScrollView)
+                ?.fullScroll(android.view.View.FOCUS_DOWN)
+        }
     }
 
     private fun searchMoviePosters(title: String) {
