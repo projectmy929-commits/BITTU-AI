@@ -4,8 +4,8 @@ plugins {
 }
 
 val bittuVersionCode = maxOf(
-    2,
-    System.getenv("BITTU_VERSION_CODE")?.toIntOrNull() ?: 2
+    137,
+    System.getenv("BITTU_VERSION_CODE")?.toIntOrNull() ?: 137
 )
 
 val stableKeystorePath = System.getenv("BITTU_KEYSTORE_PATH")
@@ -19,12 +19,12 @@ val hasStableSigning = !stableKeystorePath.isNullOrBlank() &&
 
 android {
     namespace = "com.bittu.ai"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.bittu.ai"
         minSdk = 23
-        targetSdk = 35
+        targetSdk = 36
         versionCode = bittuVersionCode
         versionName = "1.0.$bittuVersionCode"
     }
