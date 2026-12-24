@@ -1197,7 +1197,7 @@ class BittuDashboard(
         pageBody.addView(actionCard("▶  DISCUSS VIDEO / GET SUMMARY", View.OnClickListener {
             val link = videoInput.text.toString().trim()
             val uri = runCatching { Uri.parse(link) }.getOrNull()
-            val host = uri?.host?.lowercase(Locale.ROOT).orEmpty()
+            val host = uri?.host?.lowercase().orEmpty()
             val validHost = host == "youtu.be" || host == "youtube.com" ||
                 host == "www.youtube.com" || host == "m.youtube.com"
             if (uri == null || uri.scheme != "https" || !validHost) {
