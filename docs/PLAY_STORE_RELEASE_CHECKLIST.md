@@ -22,9 +22,17 @@ This checklist is deliberately separate from a successful CI build. A green buil
 - [ ] Confirm plugin wording remains accurate: local connectors launch apps only; they do not read private app-account data.
 - [ ] Test slow, offline, reconnecting, and sleeping-server conditions; ensure the UI never stays in a false connecting state.
 
+## Account deletion and privacy
+
+- [ ] Publish and verify the BITTU privacy policy at https://bittu-ai-web.onrender.com/privacy.html after the web deployment completes.
+- [ ] Publish and verify the external account-deletion resource at https://bittu-ai-web.onrender.com/delete-account.html; confirm it works without the Android app.
+- [ ] Verify Android and web account deletion against a dedicated test account; confirm chat, memory and request rows are removed.
+- [ ] Review the Privacy Policy and confirm it matches every enabled provider, SDK, and data-retention setting before submitting.
+- [ ] Complete the Google Play Data safety form accurately for account identifiers, chat content, diagnostics, microphone/speech handling, selected photos, location handling, and any other data collected by the app or SDKs.
+
 ## Google Play Console declarations and assets
 
-- [ ] Publish a working Privacy Policy URL and ensure it matches actual collection, use, retention, sharing, and deletion behavior.
+- [ ] Enter the verified Privacy Policy URL and Account Deletion URL in their Play Console fields and ensure both match actual app behavior.
 - [ ] Complete the Data safety form accurately for account identifiers, chat content, diagnostics, microphone/speech data, and any other data collected by the app or SDKs.
 - [ ] Complete App access instructions for reviewers if sign-in is required; provide a safe review account where appropriate.
 - [ ] Complete content rating, target audience, ads declaration, app category, contact email, and developer details.

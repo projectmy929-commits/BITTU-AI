@@ -38,7 +38,10 @@
     <section id="chatPanel" class="chat-card" hidden>
       <div class="chat-heading">
         <div><p class="eyebrow">BITTU IS READY</p><h1>Your assistant</h1></div>
-        <button id="signOut" class="secondary compact" type="button">Sign out</button>
+        <div class="chat-actions">
+          <button id="deleteAccount" class="secondary compact danger" type="button">Delete account</button>
+          <button id="signOut" class="secondary compact" type="button">Sign out</button>
+        </div>
       </div>
       <div id="messages" class="messages" aria-live="polite">
         <div class="bubble assistant">Namaste! Main BITTU hoon. Aaj main aapki kya madad kar sakta hoon?</div>
@@ -50,7 +53,7 @@
       <p id="chatMessage" class="message" role="status" aria-live="polite"></p>
       <p class="fineprint">Your chat is linked to your signed-in account. Avoid sharing passwords or sensitive information.</p>
     </section>
-    <footer>BITTU AI · Secure account access · Hindi & English</footer>
+    <footer>BITTU AI · Hindi & English · <a href="./privacy.html">Privacy Policy</a></footer>
   </main>
   <script type="module" src="./app.js"></script>
 </body>
