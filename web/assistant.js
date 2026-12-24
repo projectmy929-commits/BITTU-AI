@@ -6,7 +6,8 @@ import {
   makeZonedDateTime,
   parseAssistantIntent,
   resolveContactFollowup,
-  formatDateTime
+  formatDateTime,
+  isDuplicateCalendarEvent
 } from "./assistant-core.js";
 
 const SUPABASE_URL = "https://pwxnrkaqgqpktyflmvxq.supabase.co";
@@ -17,6 +18,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 });
 const $ = (id) => document.getElementById(id);
 const MODE_KEY = "bittu_flow_mode_v1";
+const SESSION_KEY = "bittu_flow_session_v1";
 const PROVIDER_LABELS = {
   custom: "BITTU custom model",
   openrouter: "OpenRouter",
@@ -33,6 +35,15 @@ const sampleContacts = [
   { id: "demo-priya-singh", name: "Priya Singh", email: "priya.singh@example.test", note: "Personal contact" },
   { id: "demo-arjun", name: "Arjun Mehta", email: "arjun.mehta@example.test", note: "Work contact" }
 ];
+
+function assistantSessionId() {
+  let id = localStorage.getItem(SESSION_KEY);
+  if (!id) {
+    id = "bittu-v2-voice-" + crypto.randomUUID();
+    localStorage.setItem(SESSION_KEY, id);
+  }
+  return id;
+}
 
 function blankState() {
   return { shopping: [], notes: [], reminders: [], events: [], drafts: [], completedKeys: [] };
@@ -366,7 +377,8 @@ function confirmPendingAction() {
   }
   const key = pendingAction.idempotencyKey;
   const existing = data.events.find((event) => event.idempotencyKey === key);
-  if (data.completedKeys.includes(key) || existing) {
+  const duplicate = isDuplicateCalendarEvent(data.events, pendingAction);
+  if (data.completedKeys.includes(key) || existing || duplicate) {
     pendingAction = null; renderPending(); renderLists();
     reply("This meeting was already added to the demo calendar. I did not create a duplicate.");
     return;
@@ -510,7 +522,7 @@ async function askBittu(text) {
       },
       body: JSON.stringify({
         message: text,
-        session_id: "bittu-v2-voice-" + crypto.randomUUID(),
+        session_id: assistantSessionId(),
         request_id: crypto.randomUUID(),
         provider: $("providerSelect").value || null
       })
