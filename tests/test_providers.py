@@ -169,6 +169,44 @@ class TestBITTUProviders(unittest.TestCase):
 
         self.assertEqual(provider.generate("hello"), "Namaste\nBITTU")
 
+    def test_openrouter_vision_uses_free_router_with_image_input(self):
+        from brain.providers.openrouter import OpenRouterProvider
+
+        provider = OpenRouterProvider(api_key="test-key")
+        provider.available = True
+        provider.client = MagicMock()
+        response = MagicMock()
+        response.choices = [MagicMock()]
+        response.choices[0].message.content = "यह एक किताब की तस्वीर है।"
+        response.choices[0].finish_reason = "stop"
+        response.model = "nvidia/nemotron-3.5-super-vl:free"
+        provider.client.chat.completions.create.return_value = response
+
+        image_data_url = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/"
+        answer = provider.generate_image(
+            "इस तस्वीर में क्या है?",
+            image_data_url,
+            system_prompt="Analyze the image safely.",
+        )
+
+        self.assertEqual(answer, "यह एक किताब की तस्वीर है।")
+        call = provider.client.chat.completions.create.call_args.kwargs
+        self.assertEqual(call["model"], "openrouter/free")
+        self.assertEqual(call["max_tokens"], 512)
+        user_content = call["messages"][-1]["content"]
+        self.assertEqual(user_content[0]["type"], "text")
+        self.assertEqual(user_content[1]["type"], "image_url")
+        self.assertEqual(user_content[1]["image_url"]["url"], image_data_url)
+        self.assertTrue(provider.get_status()["vision_available"])
+
+    def test_openrouter_vision_rejects_non_jpeg_data_url(self):
+        from brain.providers.openrouter import OpenRouterProvider
+
+        provider = OpenRouterProvider(api_key="test-key")
+        with self.assertRaises(ValueError):
+            provider.generate_image("Describe it", "https://example.com/photo.jpg")
+
+
     def test_openrouter_retries_empty_primary_on_free_router(self):
         from brain.providers.openrouter import OpenRouterProvider
 
