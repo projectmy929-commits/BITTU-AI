@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="BittuSplashTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <style name="BittuSplashTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@drawable/bittu_splash</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#B5122A</item>
+        <item name="android:statusBarColor">#09090D</item>
+        <item name="android:navigationBarColor">#09090D</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
 </resources>
