@@ -30,6 +30,7 @@ The router tries the next enabled provider when the current one is unavailable o
 - **BhashaX:** Opens the hosted BhashaX PDF translator inside a restricted WebView. Its translation/OCR services need internet and may send extracted text to third-party services; do not upload confidential documents.
 - **Multi-AI Hub:** Lists OpenRouter's live catalogue but only shows `openrouter/free` and explicit `:free` text models. Users can select a model for subsequent BITTU chat/voice requests. Free models are rate-limited and can be unavailable; this is not unlimited inference. A server-side `OPENROUTER_API_KEY` is required for model generation.
 - **Prompt Lab:** Provides one-tap Study, Writing, Code Review, Research and Idea prompts.
+- **Home Studio:** A separate Android workspace for locally saved WhatsApp bot flow drafts (welcome/menu/handoff, preview, and BITTU-assisted flow improvement) plus on-demand AI Employee tasks for research, content, data analysis and workflow planning. Live WhatsApp delivery, OAuth account actions, and unattended 24/7 automation are not connected until their official APIs and secure backend workflows are configured.
 - **Admin Console:** Shows the signed-in account's role and exposes non-sensitive provider/service diagnostics only after the backend verifies the user ID in `BITTU_ADMIN_USER_IDS`. The Android app cannot grant itself Admin access.
 
 ## Render environment variables
