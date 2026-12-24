@@ -59,7 +59,7 @@ internal class HomeStudioPage(
             "🧠  AI EMPLOYEE STUDIO",
             "Research, content, data analysis aur workflow planning ke liye apna AI employee setup karein aur task BITTU se run karayein.",
             "OPEN EMPLOYEE STUDIO",
-            Color.rgb(37, 145, 132)
+            BittuDesignSystem.AccentSoft
         ) { showEmployeeStudio() }, params(bottom = 14))
         root.addView(label("STUDIO CAPABILITIES", 11f, cyan, true), params(bottom = 6))
         listOf(
