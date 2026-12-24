@@ -528,7 +528,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun deleteAccountPermanently() {
         stopService(Intent(this, VoiceAssistantService::class.java))
         stopService(Intent(this, WakeWordService::class.java))
-        stopService(Intent(this, FloatingBubbleService::class.java))
         speechRecognizer?.destroy()
         speechRecognizer = null
         statusOrNull("Deleting your BITTU account securely…")
