@@ -207,6 +207,73 @@ class OpenRouterProvider:
 
         raise RuntimeError("OpenRouter routes returned no usable text: " + "; ".join(failures))
 
+    def generate_image(
+        self,
+        prompt: str,
+        image_data_url: str,
+        system_prompt: Optional[str] = None,
+    ) -> str:
+        """Analyze a user-provided image through OpenRouter's free vision router only."""
+        if not self.available or self.client is None:
+            raise RuntimeError(self.last_error or "OpenRouter is unavailable.")
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("Prompt cannot be empty.")
+        if not isinstance(image_data_url, str) or not image_data_url.startswith(
+            "data:image/jpeg;base64,"
+        ):
+            raise ValueError("A validated JPEG data URL is required.")
+        if len(image_data_url) > 6_000_000:
+            raise ValueError("Image payload is too large.")
+
+        messages = []
+        if system_prompt and system_prompt.strip():
+            messages.append({"role": "system", "content": system_prompt.strip()})
+        messages.append({
+            "role": "user",
+            "content": [
+                {"type": "text", "text": prompt.strip()},
+                {
+                    "type": "image_url",
+                    "image_url": {"url": image_data_url},
+                },
+            ],
+        })
+
+        try:
+            # The free router filters for image-understanding support and cannot
+            # silently route this request to a paid model.
+            response = self._request("openrouter/free", messages, 512)
+            choices = getattr(response, "choices", None) or []
+            if not choices:
+                raise RuntimeError("OpenRouter vision returned no completion choices.")
+            choice = choices[0]
+            message = getattr(choice, "message", None)
+            answer = self._extract_text_content(message) if message is not None else ""
+            if not answer:
+                raise RuntimeError("OpenRouter vision returned no visible text.")
+            self.last_model = (
+                str(getattr(response, "model", "") or "openrouter/free").strip()
+            )
+            self.last_error = None
+            self.last_response_metadata = {
+                "requested_model": "openrouter/free",
+                "served_model": self.last_model,
+                "fallback_used": False,
+                "finish_reason": str(getattr(choice, "finish_reason", None) or "unknown"),
+                "content_chars": len(answer),
+                "vision": True,
+            }
+            return answer
+        except Exception as exc:
+            status_code = getattr(exc, "status_code", None)
+            safe_reason = (
+                f"HTTP_{status_code}"
+                if isinstance(status_code, int)
+                else type(exc).__name__
+            )
+            self.last_error = safe_reason
+            raise RuntimeError(f"OpenRouter vision request failed ({safe_reason}).") from exc
+
     def get_status(self) -> dict:
         return {
             "provider": "OpenRouter",
@@ -215,6 +282,8 @@ class OpenRouterProvider:
             "last_model": self.last_model,
             "last_response": dict(self.last_response_metadata),
             "free_only": True,
+            "vision_available": self.available,
+            "vision_route": "openrouter/free",
             "available": self.available,
             "error": self.last_error,
         }
