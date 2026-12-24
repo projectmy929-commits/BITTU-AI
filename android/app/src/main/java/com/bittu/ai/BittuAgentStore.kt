@@ -74,9 +74,13 @@ object BittuAgentTemplates {
     )
 }
 
-class BittuAgentStore(context: Context) {
+class BittuAgentStore(context: Context, accountScope: String = "guest") {
+    private val safeScope = accountScope.trim()
+        .take(128)
+        .replace(Regex("[^A-Za-z0-9_-]"), "_")
+        .ifBlank { "guest" }
     private val preferences = context.applicationContext.getSharedPreferences(
-        "bittu_agent_studio_v1",
+        "bittu_agent_studio_v1_$safeScope",
         Context.MODE_PRIVATE
     )
 
