@@ -98,7 +98,7 @@ class CustomProvider:
             response = self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,
-                max_tokens=384,
+                max_tokens=256,
                 stream=False,
             )
             choices = getattr(response, "choices", None) or []
