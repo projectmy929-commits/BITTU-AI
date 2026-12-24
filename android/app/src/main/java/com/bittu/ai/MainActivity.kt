@@ -7,7 +7,10 @@ import android.app.role.RoleManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.Uri
@@ -73,6 +76,53 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val serverHealthCheckInFlight = AtomicBoolean(false)
     @Volatile private var lastServerHealthCheckAt = 0L
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var voiceChatReceiverRegistered = false
+    private var voiceRequestThinking = false
+
+    private val voiceChatReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                VoiceAssistantService.ACTION_CHAT_TRANSCRIPT -> {
+                    val speaker = intent.getStringExtra(VoiceAssistantService.EXTRA_CHAT_SPEAKER)
+                        ?.takeIf { it == "YOU" || it == "BITTU" } ?: return
+                    val text = intent.getStringExtra(VoiceAssistantService.EXTRA_CHAT_TEXT)
+                        ?.trim().orEmpty()
+                    if (text.isNotBlank() && ::conversation.isInitialized) {
+                        appendChat("$speaker: $text")
+                    }
+                }
+                VoiceAssistantService.ACTION_CHAT_THINKING -> {
+                    voiceRequestThinking = intent.getBooleanExtra(
+                        VoiceAssistantService.EXTRA_CHAT_THINKING, false
+                    )
+                    val isThinking = voiceRequestThinking || pendingAiMessages.isNotEmpty()
+                    dashboard?.setThinking(isThinking)
+                    if (::status.isInitialized) {
+                        status.text = if (isThinking) {
+                            "BITTU जवाब तैयार कर रहा है…"
+                        } else {
+                            "BITTU ready hai."
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun registerVoiceChatReceiver() {
+        if (voiceChatReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(VoiceAssistantService.ACTION_CHAT_TRANSCRIPT)
+            addAction(VoiceAssistantService.ACTION_CHAT_THINKING)
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(voiceChatReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(voiceChatReceiver, filter)
+        }
+        voiceChatReceiverRegistered = true
+    }
 
     companion object {
         private const val MIC_REQUEST = 101
@@ -394,6 +444,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onSignIn = { showAuthScreen("Sign in to unlock BITTU cloud AI and memory.") }
         )
         setContentView(dashboard!!.create())
+        registerVoiceChatReceiver()
         registerNetworkMonitor()
         handleContactPickerIntent(intent)
 
@@ -1879,7 +1930,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } finally {
                 pendingAiMessages.remove(normalizedMessage)
                 runOnUiThread {
-                    dashboard?.setThinking(pendingAiMessages.isNotEmpty())
+                    dashboard?.setThinking(pendingAiMessages.isNotEmpty() || voiceRequestThinking)
                 }
             }
         }
@@ -2080,6 +2131,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         speechGeneration++
         pendingBhashaXFileCallback?.onReceiveValue(null)
         pendingBhashaXFileCallback = null
+        if (voiceChatReceiverRegistered) {
+            try { unregisterReceiver(voiceChatReceiver) } catch (_: Exception) {}
+            voiceChatReceiverRegistered = false
+        }
         dashboard?.destroy()
         speechRecognizer?.destroy()
         networkExecutor.shutdownNow()
