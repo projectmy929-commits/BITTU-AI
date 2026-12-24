@@ -206,14 +206,6 @@ class BittuDashboard(
         pageBody.addView(hero, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
             topMargin = dp(18); bottomMargin = dp(18)
         })
-        pageBody.addView(label("STUDY & PDF TOOLS", 11f, cyan, true))
-        pageBody.addView(actionCard("📘  Bhasha-X · PDF Translator  ↗", onBhashaX),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(54)).apply { topMargin = dp(8) })
-        pageBody.addView(label(
-            "English PDF ko Hindi mein translate karein. Online OCR/translation use hota hai; private documents upload na karein.",
-            10f, muted
-        ))
-
         pageBody.addView(label("YOUR WORKSPACES", 11f, cyan, true).apply {
             setPadding(0, dp(12), 0, dp(7))
         })
@@ -420,7 +412,7 @@ class BittuDashboard(
         pageBody.addView(label("STUDY TOOLS", 11f, cyan, true).apply {
             setPadding(0, dp(18), 0, dp(4))
         })
-        pageBody.addView(actionCard("📘  Open Bhasha-X PDF Translator", onBhashaX),
+        pageBody.addView(actionCard("📘  Bhasha-X · PDF Translator", View.OnClickListener { openPage("bhashax") }),
             lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(7) })
         pageBody.addView(label(
             "Bhasha-X browser mein khulega. OCR aur translation ke waqt PDF text third-party services ko bheja ja sakta hai.",
@@ -496,7 +488,7 @@ class BittuDashboard(
     }
 
     private fun creatorStudioScreen() {
-        pageHeader("BITTU CREATOR STUDIO", "Teamily jaise agent templates ka apna, BITTU-native workspace — kisi external account ki zaroorat nahi.")
+        pageHeader("BITTU CREATOR STUDIO", "Writing, research, code review aur custom-agent templates — ek focused workspace.")
         pageBody.addView(label("BUILD YOUR OWN AGENT", 11f, cyan, true))
         val description = EditText(activity).apply {
             hint = "Example: Hindi science tutor, website helper, writing assistant..."
