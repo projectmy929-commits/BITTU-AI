@@ -34,6 +34,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
@@ -83,13 +84,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 VoiceAssistantService.ACTION_CHAT_TRANSCRIPT -> {
-                    val speaker = intent.getStringExtra(VoiceAssistantService.EXTRA_CHAT_SPEAKER)
-                        ?.takeIf { it == "YOU" || it == "BITTU" } ?: return
-                    val text = intent.getStringExtra(VoiceAssistantService.EXTRA_CHAT_TEXT)
-                        ?.trim().orEmpty()
-                    if (text.isNotBlank() && ::conversation.isInitialized) {
-                        appendChat("$speaker: $text")
-                    }
+                    drainPendingVoiceTranscript()
                 }
                 VoiceAssistantService.ACTION_CHAT_THINKING -> {
                     voiceRequestThinking = intent.getBooleanExtra(
@@ -445,6 +440,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         setContentView(dashboard!!.create())
         registerVoiceChatReceiver()
+        drainPendingVoiceTranscript()
         registerNetworkMonitor()
         handleContactPickerIntent(intent)
 
@@ -2115,6 +2111,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     speak("Torch ke liye camera permission zaroori hai.")
                 }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        drainPendingVoiceTranscript()
+    }
+
+    private fun drainPendingVoiceTranscript() {
+        if (!dashboardCreated || !::conversation.isInitialized) return
+        val prefs = getSharedPreferences("bittu_voice_chat", MODE_PRIVATE)
+        val raw = prefs.getString("pending_events", "[]") ?: "[]"
+        val events = try {
+            JSONArray(raw)
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        if (events.length() == 0) return
+
+        // Clear only after the Activity is ready to append the queued voice turns.
+        prefs.edit().remove("pending_events").apply()
+        for (index in 0 until events.length()) {
+            val event = events.optJSONObject(index) ?: continue
+            val speaker = event.optString("speaker")
+                .takeIf { it == "YOU" || it == "BITTU" } ?: continue
+            val text = event.optString("text").trim()
+            if (text.isNotBlank()) appendChat("$speaker: $text")
         }
     }
 
