@@ -185,6 +185,14 @@ class BittuV2Core(context: Context) {
         }
 
         if (containsAny(q, listOf(
+                "tumhara naam kya hai", "aapka naam kya hai",
+                "what is your name", "what s your name",
+                "तुम्हारा नाम क्या है", "आपका नाम क्या है"
+            ))) {
+            return "Mera naam BITTU AI hai."
+        }
+
+        if (containsAny(q, listOf(
                 "tumhara ai kisne banaya", "tumhe kisne banaya",
                 "who made you", "who created you",
                 "तुम्हें किसने बनाया", "तुम्हारा ai किसने बनाया"
