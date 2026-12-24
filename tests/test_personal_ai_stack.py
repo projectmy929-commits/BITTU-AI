@@ -83,7 +83,7 @@ class TestVisionImageValidation(unittest.TestCase):
         import base64
         from backend.api_server import _validate_vision_image_data_url
 
-        payload = b"\\xff\\xd8\\xff" + b"test-image"
+        payload = b"\xff\xd8\xff" + b"test-image"
         data_url = "data:image/jpeg;base64," + base64.b64encode(payload).decode("ascii")
         self.assertEqual(_validate_vision_image_data_url(data_url), len(payload))
 
