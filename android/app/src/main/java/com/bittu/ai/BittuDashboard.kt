@@ -506,44 +506,60 @@ class BittuDashboard(
     }
 
     private fun chatScreen() {
-        pageHeader("AI CHAT", "Aapke personal BITTU assistant ke saath private conversation.")
-        pageBody.addView(label("AI CHAT", 12f, cyan, true))
-        pageBody.addView(label("Talk naturally with Bittu", 22f, Color.WHITE, true))
+        pageBody.gravity = Gravity.TOP
+        pageHeader("BITTU CHAT", "Private conversation · Hindi, Hinglish aur English.")
+        pageBody.addView(label("YOUR CONVERSATION", 11f, cyan, true))
         val chatCard = column().apply {
             background = rounded(Color.rgb(13, 18, 31), 22)
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            // The same conversation view is reused when the user revisits the Chat tab.
-            // Detach it from the previous card before adding it to this card.
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        val transcriptScroll = ScrollView(activity).apply {
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             (conversationView.parent as? ViewGroup)?.removeView(conversationView)
             addView(conversationView.apply {
                 setTextColor(Color.WHITE)
                 textSize = 14f
-                setPadding(0, dp(4), 0, dp(4))
+                setLineSpacing(dp(4).toFloat(), 1f)
+                setPadding(dp(3), dp(4), dp(3), dp(8))
+                movementMethod = android.text.method.LinkMovementMethod.getInstance()
             })
         }
+        chatCard.addView(transcriptScroll, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(285)))
         pageBody.addView(chatCard, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
-            topMargin = dp(14); bottomMargin = dp(14)
+            topMargin = dp(8); bottomMargin = dp(12)
         })
+
+        pageBody.addView(label("MESSAGE", 11f, cyan, true))
         input = EditText(activity).apply {
-            hint = "Message Bittu..."
+            hint = "Bittu se kuch bhi poochhein..."
             setHintTextColor(muted)
             setTextColor(Color.WHITE)
             textSize = 14f
             setSingleLine(false)
+            minLines = 1
+            maxLines = 4
             background = rounded(Color.rgb(22, 29, 48), 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
-        pageBody.addView(input, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(54)))
+        pageBody.addView(input, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(58)).apply {
+            topMargin = dp(7)
+        })
         pageBody.addView(actionCard("➤  SEND MESSAGE", View.OnClickListener {
-            val text = input.text.toString().trim()
-            if (text.isNotEmpty()) {
+            val message = input.text.toString().trim()
+            if (message.isNotEmpty()) {
                 input.setText("")
-                onSend(text)
+                onSend(message)
+            } else {
+                Toast.makeText(activity, "Pehle apna message likhein.", Toast.LENGTH_SHORT).show()
             }
         }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
-        pageBody.addView(actionCard("◉  Speak instead", onListen), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply {
-            topMargin = dp(8)
-        })
+        pageBody.addView(actionCard("◉  SPEAK TO BITTU", onListen),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(7) })
+        pageBody.addView(label(
+            "Reply nahi aaye to upar server status check karein. Network ya AI provider unavailable ho to BITTU error ko clearly batayega.",
+            10f, muted
+        ).apply { setPadding(dp(2), dp(8), dp(2), dp(4)) })
     }
 
     private fun voiceScreen() {
