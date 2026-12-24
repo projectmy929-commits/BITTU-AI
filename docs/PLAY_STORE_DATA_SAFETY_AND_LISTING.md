@@ -70,18 +70,32 @@ Google Play's exact form wording can change. Answer for the shipped app, all inc
 - **Retention:** Account-linked chat, memory and request rows remain until user deletion or other configured removal. Provider logs/backups may have separate retention. Do not invent a fixed backup deletion period.
 - **Data not sold / ads:** Select only after the owner confirms there is no data sale or advertising use and verifies the final app dependencies.
 
+## Live Supabase verification — 24 December 2026
+
+The connected BITTU-AI-Memory project was inspected read-only:
+
+- Project ref: pwxnrkaqgqpktyflmvxq; status ACTIVE_HEALTHY.
+- Edge Function delete-bittu-account is ACTIVE, version 2, and verify_jwt is true.
+- The three expected tables exist and RLS is enabled: bittu_messages, bittu_session_memories, bittu_chat_requests.
+- Database foreign-key metadata confirms ON DELETE CASCADE from all three tables to auth.users.
+- Current aggregate table row counts are 72 messages, 0 memory rows, and 38 request rows. These are project-wide counts, not assigned to or identifying any one user.
+- Supabase security check reports Leaked Password Protection Disabled. This is an outstanding Auth hardening item; enable it in Supabase Auth settings and re-run the security check.
+
+**Not verified:** No disposable account was created or deleted in this check. No claim is made that live account deletion passed. Function secrets were not inspected or exposed. The website URLs could not be independently loaded by the available public-page checker, so deployment availability remains unconfirmed.
+
 ## Owner verification required before submission
 
 1. Inspect the final AAB merged manifest and dependency/SBOM report; list every SDK and its data practices.
-2. Confirm the production Supabase project has the delete-bittu-account Edge Function deployed with its required secret-key configuration. Never put the service-role key in Android, website JavaScript or this repository.
+2. Confirm the active Edge Function has its required server-side secret configuration. Never put the service-role key in Android, website JavaScript or this repository.
 3. Confirm the production site serves:
    - Privacy Policy: https://bittu-ai-web.onrender.com/privacy.html
    - Account deletion: https://bittu-ai-web.onrender.com/delete-account.html
 4. Confirm active model, vision, SearXNG/upstream search, speech-recognition, analytics and crash-reporting providers. Update this worksheet and the public policy if they differ.
 5. Verify local memory, logs, crash reports and backups after deletion; state only retention periods actually configured.
-6. Decide target audience accurately in Play Console. Do not select children or a mixed-age audience unless the product is actually designed/marketed to that audience; follow Families policy if applicable.
-7. Confirm ads, app category, support contact, content rating, app access instructions and developer details.
-8. If sign-in is required, provide reviewer access using a dedicated review account, never the owner's personal account or production credentials.
+6. Enable Supabase Leaked Password Protection and rerun security checks.
+7. Decide target audience accurately in Play Console. Do not select children or a mixed-age audience unless the product is actually designed/marketed to that audience; follow Families policy if applicable.
+8. Confirm ads, app category, support contact, content rating, app access instructions and developer details.
+9. If sign-in is required, provide reviewer access using a dedicated review account, never the owner's personal account or production credentials.
 
 ## Dedicated test-account deletion procedure
 
