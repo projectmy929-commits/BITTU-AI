@@ -131,13 +131,11 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             when (intent?.action) {
                 ACTION_STOP_SPEECH -> {
                     tts?.stop()
-                    broadcastTalking(false)
                 }
                 ACTION_TOGGLE_MUTE -> {
                     speechMuted = !speechMuted
                     if (speechMuted) {
                         tts?.stop()
-                        broadcastTalking(false)
                     }
                     updateVoiceNotification()
                 }
@@ -215,14 +213,13 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             recognizer?.destroy()
             recognizer = SpeechRecognizer.createSpeechRecognizer(this)
             recognizer?.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) = broadcastTalking(false)
-                override fun onBeginningOfSpeech() = broadcastTalking(true)
+                override fun onReadyForSpeech(params: Bundle?) {}
+                override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
                 override fun onError(error: Int) {
                     if (generation != recognitionGeneration) return
-                    broadcastTalking(false)
                     val retryable = error == SpeechRecognizer.ERROR_NO_MATCH ||
                         error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
                     if (retryable && retryAttempt == 0 && !stopping) {
@@ -240,7 +237,6 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 }
                 override fun onResults(results: Bundle?) {
                     if (generation != recognitionGeneration) return
-                    broadcastTalking(false)
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull().orEmpty().trim()
                     if (text.isNotBlank()) processCommand(text)
@@ -538,14 +534,12 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         }
         val utteranceId = "bittu_voice_reply_" + (++speechGeneration)
         activeUtteranceId = utteranceId
-        broadcastTalking(true)
         val result = engine.speak(spokenText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         if (result == TextToSpeech.ERROR) finishUtterance(utteranceId)
     }
 
     private fun resumeAfterSpeech() {
         handler.post {
-            broadcastTalking(false)
             if (!stopping) {
                 if (singleCommandMode) returnToWakeWord() else startRecognition()
             }
@@ -574,13 +568,6 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun broadcastTalking(talking: Boolean) {
-        sendBroadcast(Intent(
-            if (talking) FloatingBubbleService.ACTION_TALK_START
-            else FloatingBubbleService.ACTION_TALK_END
-        ).setPackage(packageName))
-    }
-
     private fun returnToWakeWord() {
         if (stopping) return
         stopping = true
@@ -590,7 +577,6 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         recognizer?.destroy()
         recognizer = null
         tts?.stop()
-        broadcastTalking(false)
 
         val wakeIntent = Intent(this, WakeWordService::class.java).apply {
             action = WakeWordService.ACTION_START
@@ -616,7 +602,6 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         recognizer?.destroy()
         recognizer = null
         tts?.stop()
-        broadcastTalking(false)
         @Suppress("DEPRECATION")
         stopForeground(true)
         stopSelf()
