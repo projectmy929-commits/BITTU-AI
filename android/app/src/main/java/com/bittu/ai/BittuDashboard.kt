@@ -188,6 +188,7 @@ class BittuDashboard(
             "admin" -> adminScreen()
             "prompt_lab" -> promptLabScreen()
             "labs" -> featureStudioScreen()
+            "home_studio" -> homeStudioScreen()
             "search" -> searchScreen()
             "visual" -> visualStudioScreen()
             "assistant" -> assistantSetupScreen()
@@ -303,6 +304,13 @@ class BittuDashboard(
             bottomMargin = dp(8)
         })
         pageBody.addView(moduleCard(
+            "✦  HOME STUDIO · BOT + AI EMPLOYEE",
+            "WhatsApp bot flows design karein aur AI employee se tasks karayein",
+            accent = Color.rgb(37, 145, 132)
+        ) { openPage("home_studio") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
+            bottomMargin = dp(8)
+        })
+        pageBody.addView(moduleCard(
             "💀  ADMIN CONSOLE",
             "Apne account ka verified role aur secure admin status dekhein",
             accent = skullRed
@@ -370,6 +378,17 @@ class BittuDashboard(
         }
     }
 
+
+    private fun homeStudioScreen() {
+        pageHeader("✦ HOME STUDIO", "WhatsApp Bot Builder aur AI Employee Studio.")
+        pageBody.addView(
+            HomeStudioPage(activity) { prompt ->
+                showTab(1)
+                onSend(prompt)
+            }.create(),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, -2)
+        )
+    }
 
     private fun multiAiScreen() {
         pageHeader("💀 MULTI-AI HUB", "Sirf free OpenRouter models. Selected model BITTU chats mein use hoga.")
