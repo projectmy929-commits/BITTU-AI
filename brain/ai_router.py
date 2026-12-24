@@ -104,8 +104,9 @@ class AIRouter:
         prompt: str,
         provider: Optional[str] = None,
         system_prompt: Optional[str] = None,
+        selected_model: Optional[str] = None,
     ) -> str:
-        """Generate only through a provider allowed by AI_PROVIDER_ORDER."""
+        """Generate through an enabled provider; explicit model selection is free-only OpenRouter."""
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt cannot be empty.")
         selected = (provider or self.default_provider).lower().strip()
@@ -117,7 +118,15 @@ class AIRouter:
         status = instance.get_status()
         if not status.get("available", False):
             raise RuntimeError(status.get("error") or f"{selected} is not configured.")
-        if system_prompt and selected in {"custom", "openrouter"}:
+        if selected_model:
+            if selected != "openrouter":
+                raise RuntimeError("Explicit model selection is available only through OpenRouter.")
+            answer = instance.generate(
+                prompt,
+                system_prompt=system_prompt,
+                model_override=selected_model,
+            )
+        elif system_prompt and selected in {"custom", "openrouter"}:
             answer = instance.generate(prompt, system_prompt=system_prompt)
         else:
             answer = instance.generate(prompt)
@@ -131,12 +140,21 @@ class AIRouter:
         prompt: str,
         preferred_provider: Optional[str] = None,
         system_prompt: Optional[str] = None,
+        selected_model: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Try enabled providers in priority order; never silently select Gemini."""
+        """Try configured providers; explicit model selection remains on free OpenRouter routes."""
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt cannot be empty.")
         errors: Dict[str, str] = {}
-        for name in self._route_order(preferred_provider):
+        if selected_model and "openrouter" not in self.provider_order:
+            return {
+                "success": False,
+                "provider": None,
+                "answer": None,
+                "errors": {"openrouter": "OpenRouter is not enabled in AI_PROVIDER_ORDER."},
+            }
+        route_names = ["openrouter"] if selected_model else self._route_order(preferred_provider)
+        for name in route_names:
             instance = self.providers.get(name)
             if instance is None:
                 errors[name] = "Provider is not loaded."
@@ -146,7 +164,12 @@ class AIRouter:
                 if not status.get("available", False):
                     errors[name] = status.get("error") or "Provider is not configured."
                     continue
-                answer = self.generate(prompt, name, system_prompt=system_prompt)
+                answer = self.generate(
+                    prompt,
+                    name,
+                    system_prompt=system_prompt,
+                    selected_model=selected_model,
+                )
                 provider_status = instance.get_status()
                 return {
                     "success": True,

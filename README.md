@@ -6,7 +6,7 @@ BITTU AI is a Hindi/Hinglish personal Android assistant with its own authenticat
 
 - **Android app:** Kotlin, Android SDK 36, min SDK 23, Gradle 8.11.1, Java/Kotlin 17.
 - **BITTU API:** FastAPI on Render. Android uses the existing authenticated `/chat` route; external clients can use the OpenAI-compatible `/v1/chat/completions` route.
-- **Online brain:** Owner-hosted OpenAI-compatible model endpoint first (`custom` provider), then the configured OpenRouter free model. Gemini is not in the default route order.
+- **Online brain:** OpenAI-compatible model routing plus a dedicated Multi-AI Hub. The Android Hub defaults to OpenRouter's free router and only accepts model IDs that end in `:free`; the backend remains the authority for provider selection.
 - **Offline brain:** Local command handling and supported offline responses remain available.
 - **Authentication:** Supabase Auth email/password. Android stores access/refresh tokens encrypted with AES-GCM using Android Keystore.
 - **Cloud memory:** Supabase PostgreSQL. User-scoped Row Level Security protects `bittu_messages`, `bittu_session_memories`, and `bittu_chat_requests`.
@@ -23,6 +23,14 @@ The default provider order is:
 The router tries the next enabled provider when the current one is unavailable or returns an error. Gemini, Groq, DeepSeek, Claude, and other integrations are not selected unless explicitly added to `AI_PROVIDER_ORDER`.
 
 **Important:** BITTU's custom provider is the API connector, not an AI model or a GPU host. A working online brain still needs a running model server and a model. Render's existing free API service is not a GPU inference server. Until `BITTU_MODEL_BASE_URL` and `BITTU_MODEL_NAME` are configured for a reachable model endpoint (or an OpenRouter key is supplied), online model generation will remain unavailable. No model is silently invented or downloaded by the backend.
+
+## Tiyan, Multi-AI and Admin workspaces
+
+- **Tiyan AI:** Reuses the account-scoped local Agent Studio. Saved profiles and templates run through the selected BITTU model; these are prompt profiles, not separately trained models.
+- **BhashaX:** Opens the hosted BhashaX PDF translator inside a restricted WebView. Its translation/OCR services need internet and may send extracted text to third-party services; do not upload confidential documents.
+- **Multi-AI Hub:** Lists OpenRouter's live catalogue but only shows `openrouter/free` and explicit `:free` text models. Users can select a model for subsequent BITTU chat/voice requests. Free models are rate-limited and can be unavailable; this is not unlimited inference. A server-side `OPENROUTER_API_KEY` is required for model generation.
+- **Prompt Lab:** Provides one-tap Study, Writing, Code Review, Research and Idea prompts.
+- **Admin Console:** Shows the signed-in account's role and exposes non-sensitive provider/service diagnostics only after the backend verifies the user ID in `BITTU_ADMIN_USER_IDS`. The Android app cannot grant itself Admin access.
 
 ## Render environment variables
 
@@ -45,6 +53,7 @@ Configure these on the existing `BITTU-AI` web service. Keep all credentials in 
 | `BITTU_SUPABASE_URL` | Required | Dedicated BITTU Supabase project URL. |
 | `BITTU_SUPABASE_PUBLISHABLE_KEY` | Required | Supabase publishable key for Auth/PostgREST. |
 | `CORS_ALLOWED_ORIGINS` | Optional | Exact allowed web origins, comma-separated. |
+| `BITTU_ADMIN_USER_IDS` | Optional | Comma-separated Supabase Auth user UUIDs that receive Admin role; never put emails or user-controlled values here. |
 
 Recommended routing values:
 
@@ -55,6 +64,8 @@ AI_MODE=online
 ```
 
 To use a hosted custom model, also set `BITTU_MODEL_BASE_URL`, `BITTU_MODEL_NAME`, and (only when required) `BITTU_MODEL_API_KEY`. The custom model URL must use HTTPS; HTTP is permitted only for localhost development.
+
+To authorize the project administrator, copy the signed-in Supabase user UUID from BITTU's Admin Console and set that exact UUID in Render as `BITTU_ADMIN_USER_IDS`. For multiple administrators use a comma-separated UUID allowlist. Do not grant Admin by display name, email, or a client-side flag. Keep customer UUIDs out of public source code.
 
 To use only your own model and never use OpenRouter, set:
 
@@ -69,6 +80,9 @@ A separate provider may incur charges depending on its host and usage. Do not ad
 Base URL: `https://bittu-ai.onrender.com`
 
 - `GET /v1/models` — authenticated list of the `bittu-auto` model alias.
+- `GET /v1/free-models` — authenticated OpenRouter free-only model catalogue.
+- `GET /v1/admin/status` — authenticated current-account role check.
+- `GET /v1/admin/overview` — diagnostics reserved for server-allowlisted Admin accounts.
 - `POST /v1/chat/completions` — OpenAI-compatible non-streaming chat endpoint.
 - `POST /chat` — existing Android app endpoint.
 - `POST /vision/analyze` — authenticated, bounded JPEG image analysis through the enabled OpenRouter free vision route. Image bytes are not added to chat memory.

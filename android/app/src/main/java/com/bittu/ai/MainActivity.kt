@@ -337,6 +337,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         dashboard = BittuDashboard(
             activity = this,
+            currentUserId = authRepository.currentUserId(),
+            onLoadFreeModels = { callback -> loadFreeModels(callback) },
+            onCheckAdminStatus = { callback -> checkAdminStatus(callback) },
+            onLoadAdminOverview = { callback -> loadAdminOverview(callback) },
             statusView = status,
             conversationView = conversation,
             onSend = { message -> handleVoiceCommand(message) },
@@ -1484,6 +1488,119 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+
+    private fun loadFreeModels(callback: (List<Pair<String, String>>) -> Unit) {
+        networkExecutor.execute {
+            val models = mutableListOf<Pair<String, String>>()
+            var connection: HttpURLConnection? = null
+            try {
+                val token = authRepository.validAccessToken()
+                connection = (URL("$API_BASE_URL/v1/free-models").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 10000
+                    readTimeout = 12000
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Connection", "close")
+                }
+                if (connection.responseCode in 200..299) {
+                    val body = connection.inputStream.bufferedReader().use { it.readText() }
+                    val array = JSONObject(body).optJSONArray("models")
+                    for (index in 0 until (array?.length() ?: 0)) {
+                        val item = array?.optJSONObject(index) ?: continue
+                        val id = item.optString("id", "").trim()
+                        val name = item.optString("name", id).trim()
+                        if (id == "openrouter/free" || id.endsWith(":free")) {
+                            if (id.isNotBlank()) models.add(id to name.ifBlank { id })
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Always keep the safe free-router entry available in the selector.
+            } finally {
+                connection?.disconnect()
+            }
+            if (models.none { it.first == "openrouter/free" }) {
+                models.add(0, "openrouter/free" to "OpenRouter Free Router")
+            }
+            runOnUiThread { callback(models.distinctBy { it.first }) }
+        }
+    }
+
+    private fun checkAdminStatus(callback: (Boolean?, String) -> Unit) {
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            var isAdmin: Boolean? = null
+            var message = "Admin status could not be verified. Internet aur sign-in session check karein."
+            try {
+                val token = authRepository.validAccessToken()
+                connection = (URL("$API_BASE_URL/v1/admin/status").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 10000
+                    readTimeout = 12000
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Connection", "close")
+                }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code in 200..299) {
+                    val json = JSONObject(body)
+                    isAdmin = json.optBoolean("is_admin", false)
+                    message = if (isAdmin) {
+                        "BITTU server ne is Supabase account ko Admin allowlist mein verify kiya hai."
+                    } else if (json.optBoolean("admin_setup_required", false)) {
+                        "Server par abhi Admin UUID allowlist configured nahi hai."
+                    } else {
+                        "Ye account abhi normal User hai. Sirf server owner trusted UUID ko Admin bana sakta hai."
+                    }
+                } else if (code == 401) {
+                    message = "Sign-in session expired. Dobara sign in karein."
+                } else {
+                    message = "Role verification failed (HTTP $code)."
+                }
+            } catch (_: Exception) {
+                message = "Admin status offline hai; role abhi verify nahi hua."
+            } finally {
+                connection?.disconnect()
+            }
+            runOnUiThread { callback(isAdmin, message) }
+        }
+    }
+
+
+    private fun loadAdminOverview(callback: (String) -> Unit) {
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            var result = "Admin overview could not be loaded."
+            try {
+                val token = authRepository.validAccessToken()
+                connection = (URL("$API_BASE_URL/v1/admin/overview").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 10000
+                    readTimeout = 12000
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Connection", "close")
+                }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                result = if (code in 200..299) {
+                    runCatching { JSONObject(body).toString(2) }.getOrDefault(body)
+                } else {
+                    "Admin overview blocked by server (HTTP $code)."
+                }
+            } catch (_: Exception) {
+                result = "Admin overview unavailable. Connection check karein."
+            } finally {
+                connection?.disconnect()
+            }
+            runOnUiThread { callback(result) }
+        }
+    }
+
     private fun askBittuAI(message: String) {
         val normalizedMessage = message.trim().lowercase(Locale.ROOT)
             .replace(Regex("\\s+"), " ")
@@ -1516,6 +1633,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             put("session_id", bittuCore.sessionId)
                             put("request_id", requestId)
                             put("memory_context", bittuCore.memoryContext())
+                            val hubPrefs = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
+                            put("selected_model", hubPrefs.getString("selected_model", "openrouter/free"))
                         }.toString()
                         connection.outputStream.use {
                             it.write(payload.toByteArray(Charsets.UTF_8))

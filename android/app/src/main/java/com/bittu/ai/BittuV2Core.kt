@@ -10,13 +10,13 @@ import java.util.UUID
 
 /**
  * Free on-device assistant core.
- * Memory is stored in app-private storage and scoped to the signed-in account's owner profile.
+ * Memory is stored in app-private storage and scoped to the currently signed-in account.
  * The local rule engine is a fallback, not a claim of sentience or full language understanding.
  */
 class BittuV2Core(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("bittu_v2_private", Context.MODE_PRIVATE)
 
-    /** BITTU Personal Mode intentionally exposes one profile on this device. */
+    /** Preserve the existing storage namespace while keeping data separate per account. */
     val profileId: String
         get() = "owner"
 
@@ -32,7 +32,7 @@ class BittuV2Core(context: Context) {
     /** Local profile data is namespaced by the signed-in account. */
     fun setAccountId(userId: String?) {
         val safeId = userId?.trim()?.takeIf { it.isNotEmpty() } ?: "guest"
-        // Preserve notes captured in offline guest mode when the owner signs in.
+        // Preserve notes captured in offline guest mode when a user signs in.
         // Notes from another authenticated account are never copied across accounts.
         val guestSnapshot = if (accountScope == "guest" && safeId != "guest") {
             memoryContext()
@@ -62,7 +62,8 @@ class BittuV2Core(context: Context) {
     /** Read-only Personal Mode and privacy details; profile switching is disabled. */
     fun showProfilePicker(context: Context, onChanged: (String) -> Unit) {
         val details = """
-            One owner profile is enabled in this BITTU build.
+            One private personal profile is enabled per signed-in account.
+            Other accounts have their own separate profile and memory.
 
             MEMORY
             Local memory stays in this app's private storage and is scoped to the signed-in account. Cloud AI and memory requests use your active Supabase session.
@@ -79,7 +80,7 @@ class BittuV2Core(context: Context) {
         AlertDialog.Builder(context)
             .setTitle("BITTU Personal Mode & Privacy")
             .setMessage(details)
-            .setPositiveButton("OK") { _, _ -> onChanged("Personal owner profile") }
+            .setPositiveButton("OK") { _, _ -> onChanged("Personal profile") }
             .setNegativeButton("Close", null)
             .show()
     }
@@ -204,7 +205,7 @@ class BittuV2Core(context: Context) {
                 "who am i", "what is my name", "mera naam kya hai",
                 "मेरा नाम क्या है", "मेरा नाम बताओ", "मैं कौन हूँ", "मैं कौन हूं"
             ))) {
-            return "Aap Hariom Ojha hain."
+            return "Aapka preferred naam is account profile mein abhi set nahi hai."
         }
 
         if (containsAny(q, listOf(
@@ -221,14 +222,14 @@ class BittuV2Core(context: Context) {
                 "who made you", "who created you",
                 "तुम्हें किसने बनाया", "तुम्हारा ai किसने बनाया"
             ))) {
-            return "Mujhe Hariom Ojha ne BITTU AI project ke roop mein banaya hai."
+            return "Main BITTU AI project ka assistant hoon."
         }
 
         if (containsAny(q, listOf(
                 "tum itna bakwas kyu karti ho", "tum itni bakwas kyu karti ho",
                 "tum itna backwash kyu karti ho", "you talk nonsense"
             ))) {
-            return "Pichhla jawab theek nahi tha. Sorry—ab seedha aur sawal ke mutabik jawab dungi."
+            return "Arre, roast mode ON ho gaya kya? 😄 Chalo, ab seedha aur sahi jawab deti hoon."
         }
 
         val rememberPrefixes = listOf(

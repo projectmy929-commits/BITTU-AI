@@ -136,8 +136,9 @@ class OpenRouterProvider:
         self,
         prompt: str,
         system_prompt: Optional[str] = None,
+        model_override: Optional[str] = None,
     ) -> str:
-        """Use the pinned free model, then the free-model router if it yields no text."""
+        """Use the selected free model, then the configured free-model router fallback."""
         if not self.available or self.client is None:
             raise RuntimeError(self.last_error or "OpenRouter is unavailable.")
         if not isinstance(prompt, str) or not prompt.strip():
@@ -148,8 +149,10 @@ class OpenRouterProvider:
             messages.append({"role": "system", "content": system_prompt.strip()})
         messages.append({"role": "user", "content": prompt})
 
-        routes = [(self.model, False, 384)]
-        if self.fallback_model != self.model:
+        primary_model = (model_override or self.model).strip()
+        self._validate_free_model(primary_model, "selected")
+        routes = [(primary_model, False, 384)]
+        if self.fallback_model != primary_model:
             routes.append((self.fallback_model, True, 512))
 
         failures = []
