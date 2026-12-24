@@ -23,7 +23,7 @@ internal class HomeStudioPage(
     private val prefs by lazy {
         activity.getSharedPreferences("bittu_home_studio_v1", Context.MODE_PRIVATE)
     }
-    private val background = Color.rgb(5, 8, 17)
+    private val screenBackground = Color.rgb(5, 8, 17)
     private val panel = Color.rgb(17, 25, 43)
     private val inputBackground = Color.rgb(22, 29, 48)
     private val accent = Color.rgb(91, 105, 255)
@@ -33,7 +33,7 @@ internal class HomeStudioPage(
     private lateinit var root: LinearLayout
 
     fun create(): View {
-        root = column().apply { setBackgroundColor(background) }
+        root = column().apply { setBackgroundColor(screenBackground) }
         showLanding()
         return root
     }
