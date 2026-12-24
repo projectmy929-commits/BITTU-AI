@@ -34,7 +34,7 @@ class CustomProvider:
     @staticmethod
     def _read_timeout() -> float:
         try:
-            return max(5.0, min(180.0, float(os.getenv("BITTU_MODEL_TIMEOUT", "60"))))
+            return max(5.0, min(60.0, float(os.getenv("BITTU_MODEL_TIMEOUT", "20"))))
         except (TypeError, ValueError):
             return 60.0
 
@@ -98,7 +98,7 @@ class CustomProvider:
             response = self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,
-                max_tokens=384,
+                max_tokens=320,
                 stream=False,
             )
             choices = getattr(response, "choices", None) or []
