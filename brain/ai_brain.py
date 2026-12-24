@@ -336,7 +336,7 @@ class AIBrain:
         if self.ai_mode == "offline":
             answer = self._clean_answer(self.offline.respond(message) or "")
 
-            if answer is None:
+            if not answer:
                 answer = (
                     "यह सवाल अभी मेरे offline knowledge में उपलब्ध नहीं है।"
                 )
