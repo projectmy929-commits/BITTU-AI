@@ -49,6 +49,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var phoneCommandRouter: PhoneCommandRouter
     private lateinit var bittuCore: BittuV2Core
     private lateinit var authRepository: SupabaseAuthRepository
+    private var dashboard: BittuDashboard? = null
     private var authScreen: BittuAuthScreen? = null
     private var dashboardCreated = false
     private var speechMuted = false
@@ -330,13 +331,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(12, 12, 12, 12)
         }
 
-        val dashboard = BittuDashboard(
+        dashboard = BittuDashboard(
             activity = this,
             statusView = status,
             conversationView = conversation,
             onSend = { message -> handleVoiceCommand(message) },
             onBhashaX = { openBhashaX() },
             onChooseImage = { question -> requestImageAnalysis(question) },
+            onSearchPosters = { title -> searchMoviePosters(title) },
             onListen = { requestMicrophoneAndListen() },
             onWakeWord = { startWakeWordAssistant() },
             onAssistantSetup = { requestAssistantRole() },
@@ -354,7 +356,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onToggleMute = { toggleSpeechMute() },
             onLogout = { confirmSignOut() }
         )
-        setContentView(dashboard.create())
+        setContentView(dashboard!!.create())
         registerNetworkMonitor()
         handleContactPickerIntent(intent)
 
@@ -693,6 +695,88 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .replace("**", "")
             .replace("`", "")
         conversation.append("\n$readable\n")
+    }
+
+    private fun searchMoviePosters(title: String) {
+        val query = title.trim()
+        if (query.length < 2) {
+            Toast.makeText(this, "Movie ka naam likhein.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            Toast.makeText(this, "Poster search ke liye BITTU mein sign in karein.", Toast.LENGTH_LONG).show()
+            showAuthScreen("Sign in to search movie posters.")
+            return
+        }
+        statusOrNull("Movie posters search ho rahe hain…")
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                val token = authRepository.validAccessToken()
+                connection = (URL("$API_BASE_URL/search/images").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 12000
+                    readTimeout = 25000
+                    doOutput = true
+                    useCaches = false
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Connection", "close")
+                }
+                val payload = JSONObject()
+                    .put("query", "$query movie official poster")
+                    .put("limit", 8)
+                    .toString()
+                connection.outputStream.use {
+                    it.write(payload.toByteArray(Charsets.UTF_8))
+                }
+                val code = connection.responseCode
+                val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code == 401) throw SecurityException("BITTU sign-in expired. Sign in again.")
+                if (code == 429) throw java.io.IOException("Poster search limit reached. Retry shortly.")
+                if (code !in 200..299) throw java.io.IOException("Image search unavailable (HTTP $code).")
+                val response = JSONObject(body)
+                if (!response.optBoolean("success", false)) {
+                    throw java.io.IOException(
+                        response.optString("error", "No poster image results were returned.")
+                    )
+                }
+                val results = response.optJSONArray("results") ?: org.json.JSONArray()
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        dashboard?.showPosterResults(results.toString())
+                        statusOrNull(
+                            if (results.length() > 0) results.length().toString() + " poster previews loaded."
+                            else "No poster previews found."
+                        )
+                    }
+                }
+            } catch (error: SecurityException) {
+                authRepository.clearSession()
+                bittuCore.setAccountId(null)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        showAuthScreen("Session expired. Sign in again for poster search.")
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        val detail = if (error is java.io.IOException) {
+                            error.message ?: "Image search failed."
+                        } else {
+                            "Poster search failed (" + error.javaClass.simpleName + ")."
+                        }
+                        appendChat("BITTU: $detail")
+                        statusOrNull(detail)
+                    }
+                }
+            } finally {
+                connection?.disconnect()
+            }
+        }
     }
 
     private fun requestImageAnalysis(question: String) {
