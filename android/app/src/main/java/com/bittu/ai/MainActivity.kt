@@ -674,6 +674,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         assistantInvocationPending = false
         intent?.removeExtra(EXTRA_START_LISTENING)
         intent?.removeExtra(EXTRA_ASSISTANT_INVOCATION)
+        if (intent?.action == Intent.ACTION_ASSIST) intent.action = null
         dashboard?.showVoiceWorkspace()
         status.post {
             if (!isFinishing && !isDestroyed) startAssistantListening()
