@@ -620,7 +620,7 @@ class BittuDashboard(
             setHintTextColor(muted)
             setTextColor(Color.WHITE)
             textSize = 13f
-            singleLine = true
+            setSingleLine(true)
             background = rounded(Color.rgb(22, 29, 48), 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
