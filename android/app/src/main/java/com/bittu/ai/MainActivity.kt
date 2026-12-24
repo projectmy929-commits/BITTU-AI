@@ -1219,13 +1219,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun startWakeWordService() {
         pendingWakeWordStart = false
+        val wakePrefs = getSharedPreferences("bittu_wake_word_status", MODE_PRIVATE)
+        wakePrefs.edit()
+            .putString("message", "Hey Bittu service start ho rahi hai…")
+            .putBoolean("active", false)
+            .apply()
         try {
             val intent = Intent(this, WakeWordService::class.java).apply {
                 action = WakeWordService.ACTION_START
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
             else startService(intent)
-            status.text = "BITTU offline wake-word active hai."
+            status.text = "Hey Bittu service start ho rahi hai…"
+            status.postDelayed({
+                if (!isFinishing && !isDestroyed &&
+                    status.text.toString() == "Hey Bittu service start ho rahi hai…") {
+                    status.text = wakePrefs.getString(
+                        "message",
+                        "Wake-word startup status unavailable. Check the notification."
+                    )
+                }
+            }, 1800L)
         } catch (_: Exception) {
             status.text = "Wake-word start nahi hua. BITTU dobara kholkar try karein."
             Toast.makeText(this, "Wake-word service start nahi hui.", Toast.LENGTH_LONG).show()
