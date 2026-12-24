@@ -53,6 +53,7 @@ class BittuDashboard(
     private val onChooseImage: (String) -> Unit,
     private val onSearchPosters: (String) -> Unit,
     private val onListen: () -> Unit,
+    private val onLiveTalk: () -> Unit,
     private val onWakeWord: () -> Unit,
     private val onAssistantSetup: () -> Unit,
     private val onProfile: () -> Unit,
@@ -556,7 +557,7 @@ class BittuDashboard(
 
     private fun voiceScreen() {
         pageBody.gravity = Gravity.CENTER_HORIZONTAL
-        pageHeader("BITTU VOICE", "Tap to speak. Mic permission aur Android speech service zaroori hain.")
+        pageHeader("BITTU VOICE", "Live Talk mein BITTU reply ke baad dobara sunta hai. Stop button ya 'Bittu band' bolkar session khatam karein.")
         pageBody.addView(label("BITTU VOICE", 11f, cyan, true))
         pageBody.addView(label("I'm listening", 24f, Color.WHITE, true))
         pageBody.addView(label("Tap the microphone and speak naturally", 11f, muted))
@@ -568,6 +569,16 @@ class BittuDashboard(
             setPadding(dp(28), dp(16), dp(28), dp(16))
             setOnClickListener { onListen() }
         })
+        pageBody.addView(actionCard(
+            "◉  START LIVE TALK · CONTINUOUS CONVERSATION",
+            View.OnClickListener { onLiveTalk() }
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)).apply {
+            topMargin = dp(12)
+        })
+        pageBody.addView(label(
+            "Live Talk keeps the mic active in a visible foreground notification. It is turn-by-turn voice chat, not simultaneous full-duplex audio. Say 'Bittu band' or tap Stop to release the microphone.",
+            10f, muted
+        ).apply { setPadding(0, dp(8), 0, dp(6)) })
         pageBody.addView(label("Hindi · Hinglish · English", 11f, muted).apply {
             gravity = Gravity.CENTER
         })
