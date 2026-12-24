@@ -201,3 +201,13 @@ gradle -p android bundleRelease
 ```
 
 Repository: https://github.com/projectmy929-commits/BITTU-AI
+
+
+## AI Feature Studio
+
+The Android Home screen and Command Center expose an AI Feature Studio for:
+- Simple-Hindi topic explanations, one-question-at-a-time quiz prompts, revision notes and flashcard generation through the currently configured chat model.
+- YouTube URL discussion prompts. Full video understanding is not guaranteed: when public transcript/captions are unavailable, the user is asked to provide the transcript instead of receiving invented content.
+- Pasted CSV/table/JSON/text analysis through the current chat model, bounded to 6,000 characters per submission.
+
+The Feature Studio also provides shortcuts to the existing Voice, Search, Multi-AI, Tiyan, Bhasha-X, Photo Studio and Power Button workspaces. It labels image generation/editing, video/music generation, Google OAuth account access, live camera/screen sharing, temporary non-persistent chat, and direct PDF/XLSX analytics as not yet connected. The Plugin Hub currently launches installed apps; it does not access Gmail/Calendar/Drive account data. Android app versionCode baseline is 140.
