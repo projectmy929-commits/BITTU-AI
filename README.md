@@ -188,3 +188,11 @@ gradle -p android bundleRelease
 ```
 
 Repository: https://github.com/projectmy929-commits/BITTU-AI
+
+## Voice-first web workspace — BITTU Flow
+
+The responsive voice assistant is available as a separate page at `web/assistant.html`. It adds push-to-talk with editable transcripts, spoken replies, typed chat, local notes, shopping lists, reminders, a demo calendar, and local unsent email drafts. The page reuses BITTU's authenticated `/providers` and `/chat` endpoints for server-configured model providers.
+
+Start here: [BITTU Flow setup, privacy, tests and integration status](docs/VOICE_ASSISTANT_MVP.md).
+
+Google Calendar and Gmail are visibly marked disconnected in this MVP. Demo calendar events are sample data; no real invitations or emails are sent. Reminders are checked only while the page is open.
