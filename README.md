@@ -119,6 +119,15 @@ The migration is `supabase/migrations/20261221080000_secure_bittu_memory_with_au
 
 It adds authenticated ownership (`user_id` referencing `auth.users`), request IDs, an idempotency table, and authenticated-only RLS. Never expose a Supabase service-role key in Android or this repository. Enable leaked-password protection in Supabase Auth.
 
+## Android workspace pages
+
+The Android Home screen is a module launcher. Bhasha-X, BITTU Creator Studio, Web Search, Photo & Poster status, Voice, Power Button Assistant, Command Center, and Privacy each open a focused page while keeping bottom navigation available.
+
+- **BITTU Creator Studio:** built-in prompt templates for writing, code review, research, study notes, meeting notes, travel planning, content planning, and custom-agent design. These templates send a task to BITTU chat; they are not a persistent agent runtime or a creator-payout system.
+- **Floating Ghost:** the overlay UI/service and `SYSTEM_ALERT_WINDOW` permission have been removed. The Home mascot remains only as static branding.
+- **Photo & Poster Studio:** currently a status page only. Image upload/vision analysis and in-app poster thumbnails still require a vision-capable provider, an authenticated image-upload endpoint, and a safe image-results UI. Do not treat this module as complete until those are built and phone-tested.
+- **Power Button Assistant:** Android VoiceInteractionService remains available. The user must select BITTU as the default assistant and configure the Samsung Side button in system settings; the app cannot force the OEM button mapping.
+
 ## Bhasha-X PDF Translator
 
 BITTU Home and Tools include a shortcut to the BhashaX browser app:
