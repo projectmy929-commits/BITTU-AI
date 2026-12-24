@@ -141,7 +141,7 @@ class BittuDashboard(
             leftMargin = dp(9)
         })
         val notifications = TextView(activity).apply {
-            text = "♧"
+            text = "♢"
             textSize = 20f
             gravity = Gravity.CENTER
             setTextColor(primaryText)
@@ -207,6 +207,7 @@ class BittuDashboard(
     private fun openPage(destination: String) {
         if (destination != "bhashax") disposeBhashaXWebView()
         activePage = destination
+        pageBody.gravity = Gravity.NO_GRAVITY
         activeTab = when (destination) {
             "home" -> 0
             "chat" -> 1
@@ -370,8 +371,8 @@ class BittuDashboard(
         }, LinearLayout.LayoutParams(0, dp(86), 1f).apply {
             topMargin = dp(9); rightMargin = dp(6)
         })
-        quickRowTwo.addView(moduleCard("Photo tools", "Ask about an image", blue) {
-            openPage("visual")
+        quickRowTwo.addView(moduleCard("Generate", "Coming soon · provider setup", muted) {
+            Toast.makeText(activity, "Image generation is coming soon. Provider integration is not connected yet.", Toast.LENGTH_LONG).show()
         }, LinearLayout.LayoutParams(0, dp(86), 1f).apply {
             topMargin = dp(9); leftMargin = dp(6)
         })
@@ -415,8 +416,14 @@ class BittuDashboard(
         pageBody.addView(moduleCard("Live Talk & Voice", "Speak naturally with BITTU", cyan) {
             openPage("voice")
         }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(74)))
+        pageBody.addView(label("RECENT", 11f, cyan, true).apply {
+            setPadding(0, dp(23), 0, dp(7))
+        })
+        pageBody.addView(moduleCard("Continue current chat", "Open your current conversation", blue) {
+            showTab(1)
+        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(70)))
         pageBody.addView(label(
-            "Image generation is not connected yet. Its workspace will appear here as Coming Soon when the provider is ready.",
+            "Image generation is marked Coming Soon because the image-generation provider is not connected yet.",
             10f, muted
         ).apply { setPadding(dp(2), dp(12), dp(2), dp(8)) })
     }
@@ -605,6 +612,22 @@ class BittuDashboard(
             // Keep the existing transcript source, but present it in a calm,
             // scrollable conversation surface instead of a large plain card.
             (conversationView.parent as? ViewGroup)?.removeView(conversationView)
+            val transcript = android.text.SpannableString(conversationView.text.toString())
+            Regex("(?m)^(BITTU:|YOU:|USER:)").findAll(transcript).forEach { match ->
+                transcript.setSpan(
+                    android.text.style.ForegroundColorSpan(cyan),
+                    match.range.first,
+                    match.range.last + 1,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                transcript.setSpan(
+                    android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                    match.range.first,
+                    match.range.last + 1,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+            conversationView.text = transcript
             addView(ScrollView(activity).apply {
                 isFillViewport = true
                 addView(conversationView.apply {
@@ -1850,21 +1873,21 @@ class BittuDashboard(
             val cy = height / 2f
             val radius = minOf(width, height) * .39f
             paint.shader = RadialGradient(cx, cy, radius * 1.35f,
-                intArrayOf(Color.argb(130, 35, 92, 255), Color.argb(28, 22, 62, 210), Color.TRANSPARENT),
+                intArrayOf(Color.argb(105, 181, 18, 42), Color.argb(24, 181, 18, 42), Color.TRANSPARENT),
                 floatArrayOf(0f, .65f, 1f), Shader.TileMode.CLAMP)
             canvas.drawCircle(cx, cy, radius * 1.35f, paint)
             paint.shader = null
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 3.2f
-            paint.color = Color.rgb(63, 127, 255)
+            paint.color = Color.rgb(181, 18, 42)
             canvas.drawOval(cx-radius, cy-radius*.82f, cx+radius, cy+radius*.82f, paint)
-            paint.color = Color.rgb(69, 231, 245)
+            paint.color = Color.rgb(221, 139, 151)
             paint.strokeWidth = 1.8f
             canvas.save()
             canvas.rotate(-32f, cx, cy)
             canvas.drawOval(cx-radius*.92f, cy-radius*.42f, cx+radius*.92f, cy+radius*.42f, paint)
             canvas.restore()
-            paint.color = Color.rgb(104, 82, 255)
+            paint.color = Color.rgb(116, 116, 126)
             canvas.save()
             canvas.rotate(32f, cx, cy)
             canvas.drawOval(cx-radius*.88f, cy-radius*.38f, cx+radius*.88f, cy+radius*.38f, paint)
