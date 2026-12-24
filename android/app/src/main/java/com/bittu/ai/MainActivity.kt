@@ -69,6 +69,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val ASSISTANT_ROLE_REQUEST = 106
         private const val API_BASE_URL = "https://bittu-ai.onrender.com"
         private const val API_URL = "$API_BASE_URL/chat"
+        private const val BHASHAX_URL = "https://projectmy929-commits.github.io/BhashaX/"
         const val EXTRA_START_LISTENING = "com.bittu.ai.EXTRA_START_LISTENING"
         const val EXTRA_PENDING_TORCH_COMMAND = "com.bittu.ai.EXTRA_PENDING_TORCH_COMMAND"
         const val EXTRA_CONTACT_ACTION = "com.bittu.ai.EXTRA_CONTACT_ACTION"
@@ -329,6 +330,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             statusView = status,
             conversationView = conversation,
             onSend = { message -> handleVoiceCommand(message) },
+            onBhashaX = { openBhashaX() },
             onListen = { requestMicrophoneAndListen() },
             onGhost = { startGhostAssistant() },
             onWakeWord = { startWakeWordAssistant() },
@@ -687,6 +689,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .replace("**", "")
             .replace("`", "")
         conversation.append("\n$readable\n")
+    }
+
+    private fun openBhashaX() {
+        AlertDialog.Builder(this)
+            .setTitle("Bhasha-X · PDF Translator")
+            .setMessage(
+                "Bhasha-X browser mein khulega. PDF text OCR/translation ke liye third-party services ko bheja ja sakta hai. Confidential ya personal documents upload na karein."
+            )
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("OPEN BHASHA-X") { _, _ ->
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BHASHAX_URL)))
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Browser nahi khul paya. Internet aur browser check karein.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
     }
 
     private fun requestAssistantRole() {
