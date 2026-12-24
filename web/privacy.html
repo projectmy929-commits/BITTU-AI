@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090d18">
+  <meta name="description" content="BITTU AI privacy policy: data processed, permissions, account deletion and service providers.">
+  <title>Privacy Policy — BITTU AI</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="BITTU AI home"><span class="mark">B</span><span>BITTU <small>AI</small></span></a>
+      <a href="./">Back to BITTU AI</a>
+    </header>
+    <article class="policy-card">
+      <p class="eyebrow">BITTU AI · PRIVACY</p>
+      <h1>Privacy Policy</h1>
+      <p class="policy-meta">Effective date: 24 December 2026 · Last updated: 24 December 2026</p>
+      <p>This policy describes how the BITTU AI Android app and web app process information when you use account sign-in, chat, saved memory, voice, search, photo analysis and phone-assistant features.</p>
+
+      <h2>1. Information BITTU AI processes</h2>
+      <ul>
+        <li><strong>Account information:</strong> your email address and Supabase account identifier. Supabase Auth handles password creation, sign-in and password reset; BITTU AI does not store your plain-text password.</li>
+        <li><strong>Chats and memory:</strong> messages you submit, AI responses, saved memory notes, session and request identifiers, timestamps, and technical fields such as selected provider and success or failure status. These are associated with your signed-in account.</li>
+        <li><strong>Selected photos:</strong> when you choose Photo Analysis and confirm the prompt, the selected image is sent through the BITTU server to the AI vision provider configured for the service. The current Android photo-analysis flow does not add the image itself to BITTU's chat-history or memory tables. The external vision provider's own handling and retention rules also apply.</li>
+        <li><strong>Speech:</strong> Android's speech-recognition service converts speech to text for voice commands. The recognized text may be sent to BITTU's server when an online AI answer is needed. The offline “Hey Bittu” wake-word detector processes audio on the device; that wake-word audio is not uploaded by the wake-word service. Android or the speech-recognition provider may process microphone audio under its own terms.</li>
+        <li><strong>Screen reading:</strong> if you enable BITTU Screen Reader in Android settings and explicitly ask BITTU to read the screen, visible text is read locally on the device. The service does not store or upload that screen text, skips password fields and blocks selected banking, payment, authenticator and password apps.</li>
+        <li><strong>Location:</strong> if you ask BITTU to open your current location in Maps and grant location permission, the app uses an available last-known location to open Maps. This location is not sent to the BITTU chat API by that flow; the Maps provider may process it under its own policy.</li>
+        <li><strong>Device permissions:</strong> microphone access is used for voice features; camera permission is used for flashlight control. Notifications and overlay access support visible voice/wake-word controls and the optional floating assistant. You control these permissions in Android settings.</li>
+        <li><strong>Technical diagnostics:</strong> the backend records operational information such as request timing, provider, success/failure category and fallback status to troubleshoot reliability. The custom chat timing log does not include the text of the user's message or the AI answer.</li>
+      </ul>
+
+      <h2>2. How information is used</h2>
+      <p>Information is used to authenticate your account, answer your requests, maintain account-scoped chat history and memory, perform the feature you selected, protect the service from abuse, and diagnose service failures. Phone actions such as opening apps, changing supported device settings, timers and Maps are handled by Android intents or on-device services where possible.</p>
+
+      <h2>3. Service providers and sharing</h2>
+      <p>BITTU AI uses service providers to operate its features:</p>
+      <ul>
+        <li><strong>Supabase:</strong> account authentication and the database that stores account-linked chat, memory and request records.</li>
+        <li><strong>Render:</strong> hosting for the BITTU API and web application.</li>
+        <li><strong>AI model providers:</strong> the prompt, relevant chat context and, when requested, selected photo may be sent to the model provider configured by the service owner to generate an answer. The active provider configuration can change; the provider's own privacy and retention terms apply.</li>
+        <li><strong>Search services:</strong> when a web search is requested, the search query may be processed by the configured search service and upstream search engines.</li>
+        <li><strong>Android and Maps services:</strong> Android speech recognition and text-to-speech, plus the Maps app you choose, may process information needed for those features under their own terms.</li>
+        <li><strong>Bhasha-X:</strong> the separate PDF translation tool may send document text to third-party OCR or translation services. Review that tool's own notices and do not upload confidential documents unless you are comfortable with those providers.</li>
+      </ul>
+      <p>BITTU AI does not control the independent privacy, security or retention practices of these providers. Review their current terms before sending sensitive information.</p>
+
+      <h2>4. Where information is stored and how it is protected</h2>
+      <p>Account-linked chat history, memory snapshots and request records are stored in the BITTU Supabase project. Row Level Security and authenticated user tokens restrict these records to the signed-in account. The API and web app use HTTPS. On Android, saved authentication tokens are encrypted with Android Keystore-backed AES-GCM storage, and local memory is kept in the app's private storage. The web app uses browser storage for its authentication session and chat-session identifier.</p>
+      <p>No method of internet transmission or electronic storage is completely secure. Do not send passwords, one-time codes, bank details, government identifiers or other highly sensitive information to an AI chat.</p>
+
+      <h2>5. Memory, sign-out and account deletion</h2>
+      <ul>
+        <li>You can ask BITTU to clear saved memory; this clears the current profile's memory snapshot. It does not delete the entire account or every chat record.</li>
+        <li>Signing out ends the local signed-in session but does not delete the account or cloud history.</li>
+        <li>To delete your account, use <strong>Tools → Account &amp; Privacy → Delete my BITTU account</strong> in the Android app, or the <strong>Delete account</strong> control in the signed-in web app. The deletion request is authenticated and permanently deletes the Supabase Auth account. The linked BITTU chat, memory and request rows are configured to be removed through database cascade rules. The app clears the local account session and account-scoped local memory after the server confirms deletion.</li>
+        <li>Deletion from active BITTU records does not let BITTU control retention in provider logs, security records or backups maintained by its infrastructure and AI providers. Already-issued access tokens may remain valid until their normal expiry even though refresh sessions are revoked.</li>
+      </ul>
+
+      <h2>6. Children's privacy</h2>
+      <p>BITTU AI is not designed to collect personal information from children in violation of applicable law. A parent or guardian who has a privacy concern should use the support route below and avoid including passwords, access tokens or sensitive documents.</p>
+
+      <h2>7. Changes to this policy</h2>
+      <p>This policy may be updated when app features, infrastructure or providers change. The effective date at the top indicates the latest published revision. Review this page periodically.</p>
+
+      <h2>8. Contact and support</h2>
+      <p>For BITTU AI project and privacy questions, use the <a href="https://github.com/projectmy929-commits/BITTU-AI">official BITTU AI repository</a>. Public issue reports are visible to others; do not post personal data, passwords, access tokens or confidential information there. Use the in-app or web account-deletion controls to request deletion of your account.</p>
+      <p class="policy-meta">BITTU AI · Project privacy notice</p>
+    </article>
+    <footer>BITTU AI · <a href="./">Home</a></footer>
+  </main>
+</body>
+</html>
