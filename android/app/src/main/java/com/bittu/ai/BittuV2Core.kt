@@ -157,12 +157,12 @@ class BittuV2Core(context: Context) {
             "*", "×" -> left * right
             "/", "÷" -> {
                 if (right == 0L) return "Zero se divide nahi kar sakte."
-                if (left % right == 0L) return "Jawab: " + (left / right)
-                return "Jawab: " + (left.toDouble() / right.toDouble())
+                if (left % right == 0L) return (left / right).toString()
+                return (left.toDouble() / right.toDouble()).toString()
             }
             else -> return null
         }
-        return "Jawab: $answer"
+        return answer.toString()
     }
 
     /** Local intent and conversation fallback; no network or paid API is used here. */
@@ -175,6 +175,29 @@ class BittuV2Core(context: Context) {
             .replace(Regex("[,.!?।]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
+
+        if (containsAny(q, listOf(
+                "mai kon hu", "main kon hu", "main kaun hu", "mai kaun hu",
+                "who am i", "what is my name", "mera naam kya hai",
+                "मेरा नाम क्या है", "मेरा नाम बताओ", "मैं कौन हूँ", "मैं कौन हूं"
+            ))) {
+            return "Aap Hariom Ojha hain."
+        }
+
+        if (containsAny(q, listOf(
+                "tumhara ai kisne banaya", "tumhe kisne banaya",
+                "who made you", "who created you",
+                "तुम्हें किसने बनाया", "तुम्हारा ai किसने बनाया"
+            ))) {
+            return "Mujhe Hariom Ojha ne BITTU AI project ke roop mein banaya hai."
+        }
+
+        if (containsAny(q, listOf(
+                "tum itna bakwas kyu karti ho", "tum itni bakwas kyu karti ho",
+                "tum itna backwash kyu karti ho", "you talk nonsense"
+            ))) {
+            return "Pichhla jawab theek nahi tha. Sorry—ab seedha aur sawal ke mutabik jawab dungi."
+        }
 
         val rememberPrefixes = listOf(
             "bittu yaad rakhna", "bittu yaad rakh lo",
