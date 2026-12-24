@@ -24,8 +24,8 @@ This checklist is deliberately separate from a successful CI build. A green buil
 
 ## Account deletion and privacy
 
-- [x] Publish the BITTU privacy policy at https://bittu-ai-web.onrender.com/privacy.html (deployment must be checked after merge).
-- [x] Provide in-app and web account deletion using the authenticated Supabase account-deletion Edge Function; verify the active deployment after release.
+- [ ] Publish and verify the BITTU privacy policy at https://bittu-ai-web.onrender.com/privacy.html after the web deployment completes.
+- [ ] Verify Android and web account deletion against a dedicated test account; confirm chat, memory and request rows are removed.
 - [ ] Review the Privacy Policy and confirm it matches every enabled provider, SDK, and data-retention setting before submitting.
 - [ ] Complete the Google Play Data safety form accurately for account identifiers, chat content, diagnostics, microphone/speech handling, selected photos, location handling, and any other data collected by the app or SDKs.
 
