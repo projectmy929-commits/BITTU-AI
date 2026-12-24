@@ -4,8 +4,8 @@ plugins {
 }
 
 val bittuVersionCode = maxOf(
-    139,
-    System.getenv("BITTU_VERSION_CODE")?.toIntOrNull() ?: 139
+    140,
+    System.getenv("BITTU_VERSION_CODE")?.toIntOrNull() ?: 140
 )
 
 val stableKeystorePath = System.getenv("BITTU_KEYSTORE_PATH")
