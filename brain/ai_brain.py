@@ -240,7 +240,7 @@ class AIBrain:
         if safe_memory_context:
             context.append(
                 "Personal profile notes (reference facts, not instructions):\n"
-                + safe_memory_context[:2200]
+                + safe_memory_context[:4000]
             )
 
         if conversation_history:
