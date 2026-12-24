@@ -119,6 +119,19 @@ The migration is `supabase/migrations/20261221080000_secure_bittu_memory_with_au
 
 It adds authenticated ownership (`user_id` referencing `auth.users`), request IDs, an idempotency table, and authenticated-only RLS. Never expose a Supabase service-role key in Android or this repository. Enable leaked-password protection in Supabase Auth.
 
+## Bhasha-X PDF Translator
+
+BITTU Home and Tools include a shortcut to the BhashaX browser app:
+https://projectmy929-commits.github.io/BhashaX/
+
+The shortcut opens the translator in the user's browser after a privacy confirmation. BhashaX extracts PDF text, uses OCR for scanned pages, translates pages to Hindi, and can export TXT/PDF files. Its OCR and translation workflow uses third-party online services; do not upload confidential, personal, financial, or otherwise sensitive documents. The app remains a separate browser tool and is not embedded into BITTU's authenticated API.
+
+## Security model and limits
+
+CSS and visual styling are not security controls. BITTU's security must be enforced by the Android platform and backend. The current code includes Supabase bearer-token authentication for protected API routes, user-scoped database RLS, request/session input validation, request rate limiting, exact-origin CORS allow-listing when configured, HTTPS-only app network traffic, and server-side provider secrets. Never put model/API secrets or Supabase service-role credentials in Android code, CSS, JavaScript bundles, or the public repository.
+
+The current in-process rate limiter is local to the running API process; it is not a distributed abuse-prevention system across multiple instances and it resets when the process restarts. Before scaling, move rate-limit counters to a shared server-side store such as the already provisioned Valkey service, add monitoring/alerting, and perform a separate security review. No application can be guaranteed “unhackable”; these controls reduce risk but do not replace updates, monitoring, and authorized testing.
+
 ## BITTU Command Center and local plugins
 
 - **Command Mode:** a dedicated Tools tab with Hindi/Hinglish/English command entry and one-tap native phone actions.
