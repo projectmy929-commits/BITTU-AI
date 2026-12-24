@@ -506,8 +506,14 @@ class BittuDashboard(
     }
 
     private fun adminScreen() {
-        pageHeader("ADMIN CONSOLE", "Role server verify karta hai; app ya user khud ko Admin nahi bana sakta.")
-        pageBody.addView(label("SIGNED-IN ACCOUNT", 11f, cyan, true))
+        pageHeader("Admin Console", "Server-verified operations only. The app never grants its own admin role.")
+        pageBody.addView(statePanel(
+            "SERVER-VERIFIED ACCESS",
+            "Admin-only controls appear only after the signed-in account is verified by the BITTU backend.",
+            cyan,
+            "▣"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(10) })
+        pageBody.addView(label("SIGNED-IN ACCOUNT", 10f, cyan, true))
         val userId = currentUserId?.takeIf { it.isNotBlank() }
         pageBody.addView(label(userId ?: "Sign in required", 12f, Color.WHITE, true))
         if (userId != null) {
@@ -521,7 +527,11 @@ class BittuDashboard(
             if (userId == null) "Please sign in to verify your role." else "Checking verified role…",
             13f, muted, true
         )
-        pageBody.addView(roleLabel.apply { setPadding(0, dp(14), 0, dp(8)) })
+        pageBody.addView(roleLabel.apply {
+            background = BittuDesignSystem.panel(activity, 16)
+            setPadding(dp(13), dp(13), dp(13), dp(13))
+            contentDescription = "Admin access verification status"
+        })
         if (userId != null) {
             onCheckAdminStatus { isAdmin, message ->
                 pageBody.post {
@@ -1101,8 +1111,14 @@ class BittuDashboard(
     }
 
     private fun creatorStudioScreen() {
-        pageHeader("TIYAN AI · AGENT STUDIO", "Specialist agents create, save, run, remix aur share karein.")
-        pageBody.addView(label("CREATE YOUR OWN AGENT", 11f, cyan, true))
+        pageHeader("TIYAN AI · Agent Studio", "Create specialist prompt agents, save profiles and run tasks through BITTU.")
+        pageBody.addView(statePanel(
+            "LOCAL AGENT LIBRARY",
+            "Agent profiles and templates are stored in app-private phone storage. Running an agent sends its instructions with your task to the selected BITTU model.",
+            cyan,
+            "◇"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(12) })
+        pageBody.addView(sectionHeader("CREATE YOUR OWN AGENT"), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2))
 
         val nameInput = EditText(activity).apply {
             hint = "Agent name · e.g. Hindi Study Coach"
@@ -1304,9 +1320,14 @@ class BittuDashboard(
      * and clearly labels features that still need a provider or OAuth integration.
      */
     private fun featureStudioScreen() {
-        pageHeader("✦ BITTU AI FEATURE STUDIO", "Study, research, files, media aur connected-app workflows ek jagah.")
-
-        pageBody.addView(label("CREATE & LEARN", 11f, cyan, true))
+        pageHeader("AI Feature Studio", "Study, research, files and creation tools in a dedicated workspace.")
+        pageBody.addView(statePanel(
+            "STUDIO CAPABILITIES",
+            "Study prompts, quizzes, flashcards, YouTube research and pasted-data analysis are available. Upload-based spreadsheet analysis and media generation are not connected yet.",
+            cyan,
+            "✦"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(12) })
+        pageBody.addView(sectionHeader("CREATE & LEARN"), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2))
         val topicInput = EditText(activity).apply {
             hint = "Topic likhein — e.g. Pascal's Law, Python, Android app"
             setHintTextColor(muted)
@@ -1466,7 +1487,13 @@ class BittuDashboard(
     }
 
     private fun searchScreen() {
-        pageHeader("WEB SEARCH", "BITTU ke self-hosted SearXNG backend se web results maangein.")
+        pageHeader("Web Research", "Search the web through BITTU's configured SearXNG service.")
+        pageBody.addView(statePanel(
+            "RESEARCH WORKSPACE",
+            "Aapka query BITTU Chat ke through search endpoint ko bheja jayega. Available results aur citations Chat workspace mein dikhenge.",
+            cyan,
+            "⌕"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(10) })
         val queryInput = EditText(activity).apply {
             hint = "Kya search karna hai?"
             setHintTextColor(muted)
@@ -1474,8 +1501,10 @@ class BittuDashboard(
             textSize = 14f
             minLines = 2
             maxLines = 3
-            background = rounded(Color.rgb(32, 32, 39), 18)
+            background = BittuDesignSystem.input(activity, 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
+            minHeight = dp(54)
+            contentDescription = "Web research query"
         }
         pageBody.addView(queryInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(82)))
         pageBody.addView(actionCard("⌕  SEARCH THE WEB", View.OnClickListener {
@@ -1508,7 +1537,13 @@ class BittuDashboard(
     }
 
     private fun visualStudioScreen() {
-        pageHeader("PHOTO & POSTER STUDIO", "Choose a photo and ask BITTU to explain what is visible.")
+        pageHeader("Photo Studio", "Understand selected photos or search a movie-poster gallery.")
+        pageBody.addView(statePanel(
+            "IMAGE UNDERSTANDING",
+            "Choose one image and submit a question. The selected image is sent to the configured vision provider for analysis; avoid IDs, passwords and private documents.",
+            BittuDesignSystem.Warning,
+            "▧"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(10) })
         val questionInput = EditText(activity).apply {
             hint = "Example: Is photo mein kya dikh raha hai? Hindi mein samjhao."
             setHintTextColor(muted)
@@ -1516,8 +1551,10 @@ class BittuDashboard(
             textSize = 13f
             minLines = 2
             maxLines = 3
-            background = rounded(Color.rgb(32, 32, 39), 18)
+            background = BittuDesignSystem.input(activity, 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
+            minHeight = dp(54)
+            contentDescription = "Photo analysis question"
         }
         pageBody.addView(questionInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(82)))
         pageBody.addView(actionCard("🖼  CHOOSE PHOTO & ASK BITTU", View.OnClickListener {
@@ -1530,8 +1567,8 @@ class BittuDashboard(
             11f, muted
         ).apply { setPadding(0, dp(12), 0, dp(18)) })
 
-        pageBody.addView(label("MOVIE POSTER SEARCH", 11f, cyan, true).apply {
-            setPadding(0, dp(16), 0, dp(5))
+        pageBody.addView(sectionHeader("MOVIE POSTER SEARCH"), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
+            topMargin = dp(18); bottomMargin = dp(6)
         })
         val movieInput = EditText(activity).apply {
             hint = "Movie title likhein — e.g. Interstellar"
