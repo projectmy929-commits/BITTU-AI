@@ -82,6 +82,16 @@ class AIBrain:
         ):
             return "Aap Hariom Ojha hain."
 
+        assistant_name_patterns = (
+            r"whats+(?:is|s)s+yours+name",
+            r"tumharas+naams+kya",
+            r"aapkas+naams+kya",
+        )
+        if any(re.search(pattern, text) for pattern in assistant_name_patterns) or any(
+            phrase in text for phrase in ("तुम्हारा नाम क्या", "आपका नाम क्या")
+        ):
+            return "Mera naam BITTU AI hai."
+
         creator_patterns = (
             r"\bwho\s+(?:made|created)\s+you\b",
             r"\bwho\s+is\s+your\s+creator\b",
