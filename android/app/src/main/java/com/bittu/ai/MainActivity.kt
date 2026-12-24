@@ -661,9 +661,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun isAssistantInvocation(source: Intent?): Boolean {
-        return source?.getBooleanExtra(EXTRA_START_LISTENING, false) == true ||
-            source?.getBooleanExtra(EXTRA_ASSISTANT_INVOCATION, false) == true ||
-            source?.action == Intent.ACTION_ASSIST
+        return BittuAssistantIntentPolicy.shouldStartListening(
+            action = source?.action,
+            startListeningExtra = source?.getBooleanExtra(EXTRA_START_LISTENING, false) == true,
+            assistantInvocationExtra = source?.getBooleanExtra(EXTRA_ASSISTANT_INVOCATION, false) == true
+        )
     }
 
     /** Consume one system assistant invocation and start one user-requested voice turn. */
@@ -1267,6 +1269,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val message = results?.getStringArrayList(
                         SpeechRecognizer.RESULTS_RECOGNITION
                     )?.firstOrNull().orEmpty().trim()
+                    // A power-key assistant launch is a single turn. Release the
+                    // recognizer before starting network work or text-to-speech.
+                    speechRecognizer?.destroy()
+                    speechRecognizer = null
                     if (message.isNotBlank()) handleVoiceCommand(message)
                     else status.text = "Awaaz samajh nahi aayi. Dobara boliye."
                 }
@@ -1284,9 +1290,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }, 650L)
                         return
                     }
+                    speechRecognizer?.destroy()
+                    speechRecognizer = null
                     val message = speechErrorMessage(error)
                     status.text = "Voice input: $message"
                     Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                    if (assistantInvocationPending.not()) speak(message)
                 }
 
                 override fun onBeginningOfSpeech() {}
