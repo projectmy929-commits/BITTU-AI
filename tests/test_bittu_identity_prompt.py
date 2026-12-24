@@ -175,6 +175,24 @@ class TestProviderSystemRole(unittest.TestCase):
         self.assertEqual(call["messages"][1]["role"], "user")
         self.assertEqual(call["max_tokens"], 320)
 
+    def test_openrouter_provider_honors_explicit_free_model_selection(self):
+        with patch("openai.OpenAI") as openai_client:
+            client = openai_client.return_value
+            client.chat.completions.create.return_value = self.fake_response()
+            provider = OpenRouterProvider(
+                api_key="test-key",
+                model="tencent/hy4-flash:free",
+            )
+            answer = provider.generate(
+                "User: hello",
+                system_prompt="You are BITTU AI.",
+                model_override="deepseek/deepseek-r1:free",
+            )
+
+        self.assertEqual(answer, "BITTU response")
+        call = client.chat.completions.create.call_args.kwargs
+        self.assertEqual(call["model"], "deepseek/deepseek-r1:free")
+
     def test_openrouter_provider_sends_system_role_and_caps_output(self):
         with patch("openai.OpenAI") as openai_client:
             client = openai_client.return_value

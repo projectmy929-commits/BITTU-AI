@@ -43,6 +43,7 @@ class BittuDashboard(
     private val currentUserId: String?,
     private val onLoadFreeModels: ((List<Pair<String, String>>) -> Unit) -> Unit,
     private val onCheckAdminStatus: ((Boolean, String) -> Unit) -> Unit,
+    private val onLoadAdminOverview: ((String) -> Unit) -> Unit,
     private val statusView: TextView,
     private val conversationView: TextView,
     private val onSend: (String) -> Unit,
@@ -432,7 +433,17 @@ class BittuDashboard(
                         pageBody.addView(label(
                             "Admin privileges verified by BITTU server. Do not share this account session.",
                             10f, cyan
-                        ).apply { setPadding(0, dp(8), 0, 0) })
+                        ).apply { setPadding(0, dp(8), 0, dp(8)) })
+                        pageBody.addView(actionCard("⚙  LOAD ADMIN SERVICE OVERVIEW", View.OnClickListener {
+                            onLoadAdminOverview { overview ->
+                                pageBody.post {
+                                    if (activePage == "admin") {
+                                        pageBody.addView(label("SERVER OVERVIEW", 11f, cyan, true))
+                                        pageBody.addView(label(overview, 10f, muted))
+                                    }
+                                }
+                            }
+                        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(6) })
                     }
                 }
             }

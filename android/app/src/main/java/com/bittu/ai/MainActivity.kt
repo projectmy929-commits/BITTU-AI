@@ -340,6 +340,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             currentUserId = authRepository.currentUserId(),
             onLoadFreeModels = { callback -> loadFreeModels(callback) },
             onCheckAdminStatus = { callback -> checkAdminStatus(callback) },
+            onLoadAdminOverview = { callback -> loadAdminOverview(callback) },
             statusView = status,
             conversationView = conversation,
             onSend = { message -> handleVoiceCommand(message) },
@@ -1565,6 +1566,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 connection?.disconnect()
             }
             runOnUiThread { callback(isAdmin, message) }
+        }
+    }
+
+
+    private fun loadAdminOverview(callback: (String) -> Unit) {
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            var result = "Admin overview could not be loaded."
+            try {
+                val token = authRepository.validAccessToken()
+                connection = (URL("$API_BASE_URL/v1/admin/overview").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 10000
+                    readTimeout = 12000
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Connection", "close")
+                }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                result = if (code in 200..299) {
+                    runCatching { JSONObject(body).toString(2) }.getOrDefault(body)
+                } else {
+                    "Admin overview blocked by server (HTTP $code)."
+                }
+            } catch (_: Exception) {
+                result = "Admin overview unavailable. Connection check karein."
+            } finally {
+                connection?.disconnect()
+            }
+            runOnUiThread { callback(result) }
         }
     }
 
