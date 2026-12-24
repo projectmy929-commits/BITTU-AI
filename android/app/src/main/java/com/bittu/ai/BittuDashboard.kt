@@ -560,7 +560,7 @@ class BittuDashboard(
         }
 
         pageBody.addView(label(
-            "BITTU native PDF picker kholega. TXT/PDF exports Android ke Downloads/BITTU folder mein save honge. Supported: selectable-text PDFs aur scanned PDFs; internet zaroori hai.",
+            "BITTU native PDF picker kholega. Android 10+ par TXT/PDF exports Downloads/BITTU mein save honge; purane Android par app-specific Downloads mein. Selectable-text aur scanned PDFs supported hain; internet zaroori hai.",
             10f, muted
         ).apply { setPadding(0, dp(10), 0, dp(4)) })
     }
@@ -645,6 +645,7 @@ class BittuDashboard(
         bhashaXWebView = webView
         bhashaXStatusView = label("Connecting to BhashaX…", 10f, cyan)
         openPage("bhashax")
+        webView.loadUrl(BHASHAX_URL)
     }
 
     private fun isAllowedBhashaXPage(uri: Uri): Boolean =
@@ -705,9 +706,6 @@ class BittuDashboard(
                   }
                 }).catch(error => {
                   console.error("BhashaX export failed", error);
-                  if (window.BhashaXAndroid) {
-                    window.BhashaXAndroid.abortDownload("");
-                  }
                 });
               };
             })();
