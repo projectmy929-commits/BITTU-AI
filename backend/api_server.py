@@ -60,6 +60,7 @@ class ChatRequest(BaseModel):
     session_id: str = Field(..., min_length=40, max_length=100)
     request_id: Optional[str] = Field(default=None, min_length=36, max_length=36)
     provider: Optional[str] = Field(default=None, max_length=50)
+    selected_model: Optional[str] = Field(default=None, max_length=200)
     memory_context: Optional[str] = Field(default="", max_length=20000)
 
 
@@ -110,6 +111,29 @@ def _validate_vision_image_data_url(value: str) -> int:
     if not image_bytes.startswith(b"\xff\xd8\xff"):
         raise HTTPException(status_code=415, detail="Image data is not a valid JPEG.")
     return len(image_bytes)
+
+
+def _is_free_openrouter_model(model_id: Optional[str]) -> bool:
+    """Permit only explicitly free OpenRouter model variants."""
+    if not isinstance(model_id, str):
+        return False
+    value = model_id.strip()
+    if value == "openrouter/free":
+        return True
+    return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{1,190}:free", value))
+
+
+def _configured_admin_user_ids() -> set[str]:
+    """Read a trusted server-side allowlist; the Android app cannot self-assign roles."""
+    return {
+        value.strip().lower()
+        for value in os.getenv("BITTU_ADMIN_USER_IDS", "").split(",")
+        if value.strip()
+    }
+
+
+def _is_admin_user(user_id: str) -> bool:
+    return bool(user_id) and user_id.strip().lower() in _configured_admin_user_ids()
 
 
 def _provider_failure_code(errors: dict) -> str:
@@ -233,6 +257,12 @@ def chat(
 ):
     message = request.message.strip()
     session_id = request.session_id.strip()
+    selected_model = (request.selected_model or "").strip() or None
+    if selected_model and not _is_free_openrouter_model(selected_model):
+        raise HTTPException(
+            status_code=400,
+            detail="Only OpenRouter free model IDs are allowed in the BITTU Multi-AI Hub.",
+        )
 
     if not security.validate_input(message):
         raise HTTPException(status_code=400, detail="Invalid message.")
@@ -298,7 +328,8 @@ def chat(
         model_started = time.perf_counter()
         answer = request_brain.ask(
             message,
-            provider=request.provider,
+            provider="openrouter" if selected_model else request.provider,
+            selected_model=selected_model,
             memory_context=merged_memory,
             conversation_history=conversation_history,
             persist_memory=False,
@@ -584,6 +615,80 @@ def status(authorization: Optional[str] = Header(default=None)):
     }
 
 
+@app.get("/v1/admin/status")
+def admin_status(authorization: Optional[str] = Header(default=None)):
+    """Return the authenticated account's own role; do not disclose the full admin list."""
+    user_id, _ = authenticate_supabase_user(authorization)
+    admins = _configured_admin_user_ids()
+    is_admin = user_id.lower() in admins
+    return {
+        "user_id": user_id,
+        "role": "admin" if is_admin else "user",
+        "is_admin": is_admin,
+        "admin_setup_required": not bool(admins),
+    }
+
+
+@app.get("/v1/admin/overview")
+def admin_overview(authorization: Optional[str] = Header(default=None)):
+    """Expose non-sensitive service diagnostics only to allowlisted administrators."""
+    user_id, _ = authenticate_supabase_user(authorization)
+    if not _is_admin_user(user_id):
+        raise HTTPException(status_code=403, detail="Admin role required.")
+    return {
+        "role": "admin",
+        "routing": ai_brain.router.get_routing_status(),
+        "providers": ai_brain.router.get_provider_status(),
+        "cloud_memory_enabled": bool(cloud_memory.enabled),
+        "api_version": app.version,
+    }
+
+
+@app.get("/v1/free-models")
+def free_openrouter_models(authorization: Optional[str] = Header(default=None)):
+    """Return only free, text-capable models from the upstream OpenRouter catalog."""
+    authenticate_supabase_user(authorization)
+    models = [{
+        "id": "openrouter/free",
+        "name": "OpenRouter Free Router",
+        "provider": "OpenRouter",
+    }]
+    headers = {"Accept": "application/json"}
+    api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+    if api_key:
+        headers["Authorization"] = "Bearer " + api_key
+    try:
+        response = requests.get(
+            "https://openrouter.ai/api/v1/models",
+            headers=headers,
+            timeout=8.0,
+        )
+        if response.status_code == 200:
+            payload = response.json()
+            for item in payload.get("data", []):
+                if not isinstance(item, dict):
+                    continue
+                model_id = item.get("id")
+                if model_id == "openrouter/free" or not _is_free_openrouter_model(model_id):
+                    continue
+                architecture = item.get("architecture") or {}
+                output_modalities = architecture.get("output_modalities") or []
+                if output_modalities and "text" not in output_modalities:
+                    continue
+                models.append({
+                    "id": model_id,
+                    "name": str(item.get("name") or model_id)[:120],
+                    "provider": str(model_id).split("/", 1)[0][:60],
+                })
+    except (requests.RequestException, ValueError, TypeError):
+        logger.info("OpenRouter free model catalog unavailable; exposing only the free router.")
+    unique = {item["id"]: item for item in models}
+    ordered = [unique["openrouter/free"]] + [
+        unique[key] for key in sorted(unique) if key != "openrouter/free"
+    ]
+    return {"models": ordered[:40], "free_only": True, "catalog_source": "OpenRouter"}
+
+
 @app.get("/v1/models")
 def personal_api_models(authorization: Optional[str] = Header(default=None)):
     """List the single BITTU-managed model alias for authenticated API clients."""
@@ -613,11 +718,14 @@ def personal_api_chat_completions(
             status_code=400,
             detail="Streaming is not enabled yet. Set stream=false.",
         )
+    selected_model = None
     if request.model not in ("bittu-auto", "auto"):
-        raise HTTPException(
-            status_code=400,
-            detail="Use the BITTU model alias 'bittu-auto'.",
-        )
+        if not _is_free_openrouter_model(request.model):
+            raise HTTPException(
+                status_code=400,
+                detail="Use 'bittu-auto' or an OpenRouter free model ID.",
+            )
+        selected_model = request.model
 
     user_message = next(
         (item for item in reversed(request.messages) if item.role == "user"),
@@ -633,6 +741,7 @@ def personal_api_chat_completions(
         message=user_message.content,
         session_id=session_id,
         request_id=request.request_id or str(uuid.uuid4()),
+        selected_model=selected_model,
     )
     result = chat(chat_request, http_request, authorization)
 
@@ -640,7 +749,7 @@ def personal_api_chat_completions(
         "id": "chatcmpl-" + uuid.uuid4().hex,
         "object": "chat.completion",
         "created": int(time.time()),
-        "model": "bittu-auto",
+        "model": request.model,
         "choices": [
             {
                 "index": 0,

@@ -14,13 +14,19 @@ from brain.ai_router import AIRouter
 from commands.web_search import WebSearch
 
 
-BITTU_SYSTEM_PROMPT = """You are BITTU AI, Hariom Ojha's personal Android assistant.
-Your assistant name is always BITTU AI. This BITTU AI project was created and
-configured by Hariom Ojha. If asked who created you, answer clearly:
-"Mujhe Hariom Ojha ne BITTU AI project ke roop mein banaya hai."
-Hariom Ojha is the project creator and the owner of this single-owner Personal Mode build.
-If the owner asks "main kaun hoon", "mai kon hu", "who am I", or "mera naam kya hai",
-answer directly: "Aap Hariom Ojha hain." Do not ask the owner to tell you their name.
+BITTU_SYSTEM_PROMPT = """You are BITTU AI, a multi-user personal Android assistant.
+Your assistant name is always BITTU AI. This app serves separate customer accounts.
+Never assume every account belongs to the same person. Do not identify a user as
+Hariom Ojha or any other person unless their name is explicitly confirmed in the
+current signed-in account profile or directly stated by that user. If asked
+"who am I" and no verified name is available, say you do not know the user's
+preferred name yet. Do not infer identity from the project owner, GitHub account,
+device, or another user's chat history.
+If asked who created you, say you are part of the BITTU AI project; do not claim
+that the current customer created the project.
+If a user playfully swears at you, a brief light-hearted Hinglish joke or mild
+roast is allowed when appropriate. Never use slurs, hate speech, threats, sexual
+remarks, or degrading personal attacks; de-escalate if the user is upset.
 The Android chat screen already labels replies as BITTU. Return only the reply text;
 never add "BITTU:", "BITTU AI:", "Assistant:", or another speaker label.
 When the user criticizes a reply, acknowledge the issue briefly without defending,
@@ -80,7 +86,7 @@ class AIBrain:
         if any(re.search(pattern, text) for pattern in identity_patterns) or any(
             phrase in text for phrase in ("मैं कौन हूँ", "मैं कौन हूं", "मेरा नाम क्या", "मेरा नाम बताओ")
         ):
-            return "Aap Hariom Ojha hain."
+            return "Aapka preferred naam mujhe abhi confirm nahi hai. Aap apne profile mein naam set kar sakte hain."
 
         assistant_name_phrases = (
             "what is your name",
@@ -105,7 +111,7 @@ class AIBrain:
         if any(re.search(pattern, text) for pattern in creator_patterns) or any(
             phrase in text for phrase in ("तुम्हें किसने बनाया", "तुम्हारा ai किसने बनाया")
         ):
-            return "Mujhe Hariom Ojha ne BITTU AI project ke roop mein banaya hai."
+            return "Main BITTU AI project ka assistant hoon."
         return None
 
     @staticmethod
@@ -315,6 +321,7 @@ class AIBrain:
         memory_context: str = "",
         conversation_history: Optional[list] = None,
         persist_memory: bool = True,
+        selected_model: Optional[str] = None,
     ) -> str:
 
         if not isinstance(message, str) or not message.strip():
@@ -440,11 +447,13 @@ class AIBrain:
 
         # Online AI or hybrid fallback.
         generation_started = time.perf_counter()
-        result = self.router.generate_with_fallback(
-            prompt,
-            preferred_provider=provider,
-            system_prompt=BITTU_SYSTEM_PROMPT,
-        )
+        router_options = {
+            "preferred_provider": provider,
+            "system_prompt": BITTU_SYSTEM_PROMPT,
+        }
+        if selected_model:
+            router_options["selected_model"] = selected_model
+        result = self.router.generate_with_fallback(prompt, **router_options)
         generation_ms = int((time.perf_counter() - generation_started) * 1000)
 
         if result.get("success"):
