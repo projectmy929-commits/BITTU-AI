@@ -29,6 +29,7 @@ class BittuDashboard(
     private val statusView: TextView,
     private val conversationView: TextView,
     private val onSend: (String) -> Unit,
+    private val onBhashaX: () -> Unit,
     private val onListen: () -> Unit,
     private val onGhost: () -> Unit,
     private val onWakeWord: () -> Unit,
@@ -164,6 +165,14 @@ class BittuDashboard(
         pageBody.addView(hero, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
             topMargin = dp(18); bottomMargin = dp(18)
         })
+        pageBody.addView(label("STUDY & PDF TOOLS", 11f, cyan, true))
+        pageBody.addView(actionCard("📘  Bhasha-X · PDF Translator  ↗", onBhashaX),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(54)).apply { topMargin = dp(8) })
+        pageBody.addView(label(
+            "English PDF ko Hindi mein translate karein. Online OCR/translation use hota hai; private documents upload na karein.",
+            10f, muted
+        ))
+
         pageBody.addView(label("QUICK ACTIONS", 11f, cyan, true))
         val actions = listOf(
             "✦  Ask Bittu" to { showTab(1) },
@@ -315,6 +324,16 @@ class BittuDashboard(
             pageBody.addView(actionCard(title, View.OnClickListener { onSend(command) }),
                 lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(6) })
         }
+
+        pageBody.addView(label("STUDY TOOLS", 11f, cyan, true).apply {
+            setPadding(0, dp(18), 0, dp(4))
+        })
+        pageBody.addView(actionCard("📘  Open Bhasha-X PDF Translator", onBhashaX),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(7) })
+        pageBody.addView(label(
+            "Bhasha-X browser mein khulega. OCR aur translation ke waqt PDF text third-party services ko bheja ja sakta hai.",
+            10f, muted
+        ))
 
         pageBody.addView(label("SMART ROUTINES", 11f, cyan, true).apply {
             setPadding(0, dp(18), 0, dp(4))
