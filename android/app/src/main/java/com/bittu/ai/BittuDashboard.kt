@@ -1692,7 +1692,7 @@ class BittuDashboard(
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    showTab(3)
+                    openPage("more")
                 }
             }
             card.addView(connectButton, lp(dp(78), dp(38)))
