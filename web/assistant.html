@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080d18">
+  <meta name="description" content="BITTU AI voice-first personal assistant workspace.">
+  <title>BITTU Flow — Voice assistant</title>
+  <link rel="stylesheet" href="./assistant.css">
+</head>
+<body>
+  <div class="ambient ambient-one"></div>
+  <div class="ambient ambient-two"></div>
+  <header class="topbar">
+    <a class="brand" href="./index.html" aria-label="BITTU AI home">
+      <span class="brand-mark">B</span>
+      <span class="brand-copy">BITTU <small>FLOW</small></span>
+    </a>
+    <div class="topbar-right">
+      <span id="modeBadge" class="mode-badge" aria-live="polite">DEMO MODE</span>
+      <button id="modeToggle" class="button button-ghost" type="button">Switch to personal mode</button>
+      <a class="back-link" href="./index.html">Back to BITTU <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-heading">WORKSPACE</div>
+      <nav class="side-nav" aria-label="Workspace sections">
+        <a class="nav-link active" href="#conversation"><span class="nav-icon">◉</span> Voice assistant</a>
+        <a class="nav-link" href="#shoppingSection"><span class="nav-icon">▤</span> Shopping list</a>
+        <a class="nav-link" href="#notesSection"><span class="nav-icon">▧</span> Notes</a>
+        <a class="nav-link" href="#remindersSection"><span class="nav-icon">◷</span> Reminders</a>
+        <a class="nav-link" href="#calendarSection"><span class="nav-icon">▦</span> Calendar</a>
+        <a class="nav-link" href="#draftsSection"><span class="nav-icon">✉</span> Email drafts</a>
+      </nav>
+
+      <div class="sidebar-card">
+        <div class="sidebar-card-icon">⌁</div>
+        <strong>Private by default</strong>
+        <p>Notes, lists and reminders stay in this browser. Raw audio is not saved by BITTU.</p>
+      </div>
+      <div class="sidebar-bottom">
+        <span class="connection-dot"></span>
+        <div><strong id="connectionLabel">Local workspace</strong><small id="connectionSub">No account connection needed</small></div>
+      </div>
+    </aside>
+
+    <section class="main-column">
+      <div class="page-heading">
+        <div>
+          <p class="eyebrow">YOUR PERSONAL WORKSPACE</p>
+          <h1>Talk naturally.<br><span>Get things done.</span></h1>
+          <p class="heading-copy">Ask BITTU to remember, organize, plan or draft. Review anything important before it happens.</p>
+        </div>
+        <div class="live-card">
+          <div class="live-orb"><span></span></div>
+          <div><strong>Hands-free, when you choose</strong><small>Push-to-talk only · never always listening</small></div>
+        </div>
+      </div>
+
+      <section id="conversation" class="conversation-card">
+        <div class="card-topline">
+          <div class="assistant-identity">
+            <div class="avatar">B</div>
+            <div><strong>BITTU Assistant</strong><small id="assistantSubline">Ready when you are</small></div>
+          </div>
+          <div class="state-wrap">
+            <span id="voiceState" class="state-pill" data-state="idle"><i></i><span id="voiceStateText">Idle</span></span>
+          </div>
+        </div>
+
+        <div id="messages" class="messages" aria-live="polite" aria-relevant="additions">
+          <div class="message-row assistant-row">
+            <div class="message-avatar">B</div>
+            <div class="message-bubble assistant-bubble">
+              <p>Hi! I'm BITTU. Try saying “Add milk and bread to my shopping list” or “Remind me tomorrow at 9 AM to pay the electricity bill.”</p>
+              <span class="message-meta">BITTU · Ready</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="followupCard" class="decision-card" hidden>
+          <div class="decision-kicker">ONE QUICK QUESTION</div>
+          <h3 id="followupQuestion">Which contact should I use?</h3>
+          <div id="followupChoices" class="choice-list"></div>
+        </div>
+
+        <div id="pendingCard" class="decision-card pending-card" hidden>
+          <div class="decision-kicker">REVIEW BEFORE ACTION</div>
+          <h3 id="pendingTitle">Schedule this meeting?</h3>
+          <dl id="pendingDetails" class="details-list"></dl>
+          <div class="decision-actions">
+            <button id="confirmAction" class="button button-primary" type="button">Confirm action</button>
+            <button id="cancelAction" class="button button-quiet" type="button">Cancel</button>
+          </div>
+          <p class="decision-footnote">Editing the time or details resets approval. Nothing happens until you confirm.</p>
+        </div>
+
+        <div class="voice-controls">
+          <button id="micButton" class="mic-button" type="button" aria-label="Start voice input">
+            <span class="mic-symbol">●</span><span id="micButtonLabel">Push to talk</span>
+          </button>
+          <div class="voice-options">
+            <label class="sr-only" for="languageSelect">Speech language</label>
+            <select id="languageSelect" aria-label="Speech language">
+              <option value="en-US">English</option>
+              <option value="hi-IN">Hindi</option>
+            </select>
+            <button id="readBackButton" class="icon-button" type="button" title="Read the last reply aloud">Read back</button>
+            <button id="stopSpeakingButton" class="icon-button" type="button" title="Stop spoken reply">Stop audio</button>
+          </div>
+        </div>
+
+        <div class="transcript-wrap">
+          <label for="transcriptInput">EDIT YOUR MESSAGE</label>
+          <textarea id="transcriptInput" rows="2" maxlength="2000" placeholder="Type here, or tap Push to talk…"></textarea>
+          <div class="composer-bottom">
+            <span class="privacy-hint">Review the transcript before sending.</span>
+            <button id="sendButton" class="button button-send" type="button">Send <span aria-hidden="true">↗</span></button>
+          </div>
+        </div>
+        <div class="quick-prompts">
+          <button class="prompt-chip" type="button" data-prompt="Add milk and bread to my shopping list">＋ Shopping</button>
+          <button class="prompt-chip" type="button" data-prompt="Make a note that the plumber is coming on Saturday">✎ Note</button>
+          <button class="prompt-chip" type="button" data-prompt="Remind me tomorrow at 9 AM to pay the electricity bill">◷ Reminder</button>
+          <button class="prompt-chip" type="button" data-prompt="What's on my calendar this afternoon?">▦ Calendar</button>
+          <button class="prompt-chip" type="button" data-prompt="Draft an email to Priya saying I'll send the report by Friday">✉ Draft email</button>
+        </div>
+        <p id="microphoneHelp" class="microphone-help">Microphone is off. Voice input starts only after you tap Push to talk. Browser speech recognition may process audio through your browser's speech service; BITTU does not save raw audio.</p>
+      </section>
+
+      <section class="lower-grid">
+        <article id="shoppingSection" class="data-card">
+          <div class="section-heading"><div><span class="section-icon">▤</span><h2>Shopping list</h2></div><span id="shoppingCount" class="count-pill">0</span></div>
+          <div id="shoppingList" class="compact-list empty-state">Your list is ready.</div>
+        </article>
+        <article id="notesSection" class="data-card">
+          <div class="section-heading"><div><span class="section-icon">▧</span><h2>Notes</h2></div><span id="notesCount" class="count-pill">0</span></div>
+          <div id="notesList" class="compact-list empty-state">Your saved notes appear here.</div>
+        </article>
+        <article id="remindersSection" class="data-card">
+          <div class="section-heading"><div><span class="section-icon">◷</span><h2>Reminders</h2></div><button id="notificationsButton" class="tiny-button" type="button">Notifications</button></div>
+          <div id="remindersList" class="compact-list empty-state">No reminders yet.</div>
+          <p class="card-footnote">Reminders are checked while this page is open. They are not guaranteed to fire after the tab is closed.</p>
+        </article>
+        <article id="calendarSection" class="data-card">
+          <div class="section-heading"><div><span class="section-icon">▦</span><h2>Calendar</h2></div><span id="calendarMode" class="tiny-status">Demo calendar</span></div>
+          <div id="eventsList" class="compact-list empty-state">Ask what is on your calendar.</div>
+          <p class="card-footnote">Sample events are demo data. No Google Calendar event is created from this page yet.</p>
+        </article>
+        <article id="draftsSection" class="data-card drafts-card">
+          <div class="section-heading"><div><span class="section-icon">✉</span><h2>Email drafts</h2></div><span id="draftsCount" class="count-pill">0</span></div>
+          <div id="draftsList" class="compact-list empty-state">Drafts are saved locally and never sent.</div>
+          <p class="card-footnote">Gmail is not connected. Sending is disabled.</p>
+        </article>
+      </section>
+
+      <section class="integrations-card">
+        <div class="integration-heading"><div><p class="eyebrow">CONNECTIONS</p><h2>Connected services</h2></div><span class="offline-badge">Setup required</span></div>
+        <div class="integration-grid">
+          <div class="integration-item">
+            <div class="integration-icon">AI</div>
+            <div><strong>BITTU AI provider</strong><small id="providerStatus">Demo replies · no provider call</small></div>
+            <label class="provider-select-label" for="providerSelect">Provider</label>
+            <select id="providerSelect" disabled><option value="">Demo mode</option></select>
+          </div>
+          <div class="integration-item">
+            <div class="integration-icon">G</div>
+            <div><strong>Google Calendar</strong><small id="calendarConnection">Not connected · demo data only</small></div>
+            <span class="integration-tag">Not verified</span>
+          </div>
+          <div class="integration-item">
+            <div class="integration-icon">✉</div>
+            <div><strong>Gmail</strong><small id="gmailConnection">Not connected · local drafts only</small></div>
+            <span class="integration-tag">Sending off</span>
+          </div>
+        </div>
+        <p class="integration-note">For real AI replies, switch to personal mode and sign in to BITTU. Google Calendar and Gmail OAuth are intentionally not enabled in this MVP; demo actions never touch real accounts.</p>
+        <div class="settings-row">
+          <label for="timeZoneInput">Time zone</label>
+          <input id="timeZoneInput" type="text" autocomplete="off" spellcheck="false">
+          <button id="saveTimeZone" class="tiny-button" type="button">Save</button>
+          <button id="clearLocalData" class="text-danger" type="button">Clear device data</button>
+        </div>
+      </section>
+
+      <footer class="page-footer">
+        <span>BITTU FLOW · A BITTU AI workspace</span>
+        <span>Push-to-talk only · No background listening</span>
+      </footer>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+    <span id="toastText"></span>
+    <button id="undoButton" type="button" hidden>Undo</button>
+  </div>
+
+  <script type="module" src="./assistant.js"></script>
+</body>
+</html>
