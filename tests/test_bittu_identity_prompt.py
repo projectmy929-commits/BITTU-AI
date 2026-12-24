@@ -123,7 +123,7 @@ class TestProviderSystemRole(unittest.TestCase):
         self.assertEqual(call["messages"][0]["role"], "system")
         self.assertEqual(call["messages"][0]["content"], "You are BITTU AI.")
         self.assertEqual(call["messages"][1]["role"], "user")
-        self.assertEqual(call["max_tokens"], 384)
+        self.assertEqual(call["max_tokens"], 320)
 
     def test_openrouter_provider_sends_system_role_and_caps_output(self):
         with patch("openai.OpenAI") as openai_client:
