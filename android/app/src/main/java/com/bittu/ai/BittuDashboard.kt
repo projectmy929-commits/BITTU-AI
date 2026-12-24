@@ -99,8 +99,10 @@ class BittuDashboard(
         page.addView(statusView.apply {
             text = "●  CHECKING BITTU SERVER..."
             textSize = 11f
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
             setTextColor(cyan)
-            setPadding(dp(4), dp(12), 0, dp(8))
+            setPadding(dp(4), dp(8), 0, dp(8))
         })
         val scroll = ScrollView(activity).apply {
             isFillViewport = true
@@ -176,12 +178,14 @@ class BittuDashboard(
     private fun openPage(destination: String) {
         if (destination != "bhashax") disposeBhashaXWebView()
         activePage = destination
+        pageBody.gravity = Gravity.TOP
         pageBody.removeAllViews()
         when (destination) {
             "home" -> homeScreen()
             "chat" -> chatScreen()
             "voice" -> voiceScreen()
-            "tools" -> toolsScreen()\n            "studios" -> studiosScreen()
+            "tools" -> toolsScreen()
+            "studios" -> studiosScreen()
             "bhashax" -> bhashaXScreen()
             "creator", "tiyan" -> creatorStudioScreen()
             "multi_ai" -> multiAiScreen()
