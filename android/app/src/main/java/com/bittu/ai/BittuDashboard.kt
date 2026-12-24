@@ -1,7 +1,9 @@
 package com.bittu.ai
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -12,6 +14,7 @@ import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.BatteryManager
 import android.util.Base64
 import android.view.Gravity
@@ -23,8 +26,14 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.util.UUID
 import android.webkit.WebView
 import android.webkit.WebSettings
+import android.webkit.WebChromeClient
+import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceError
+import android.webkit.ValueCallback
 
 class BittuDashboard(
     private val activity: Activity,
@@ -32,6 +41,7 @@ class BittuDashboard(
     private val conversationView: TextView,
     private val onSend: (String) -> Unit,
     private val onBhashaX: () -> Unit,
+    private val onChooseBhashaXPdf: (ValueCallback<Array<Uri>>) -> Boolean,
     private val onChooseImage: (String) -> Unit,
     private val onSearchPosters: (String) -> Unit,
     private val onListen: () -> Unit,
@@ -58,6 +68,10 @@ class BittuDashboard(
     private var activeTab = 0
     private var activePage = "home"
     private var posterResultsJson = "[]"
+    private val agentStore by lazy { BittuAgentStore(activity) }
+    private var bhashaXWebView: WebView? = null
+    private var bhashaXStatusView: TextView? = null
+    private var bhashaXDownloadBridge: BhashaXDownloadBridge? = null
 
     fun create(): View {
         page = LinearLayout(activity).apply {
@@ -144,6 +158,7 @@ class BittuDashboard(
 
     /** Each workspace feature gets its own focused page; bottom navigation remains persistent. */
     private fun openPage(destination: String) {
+        if (destination != "bhashax") disposeBhashaXWebView()
         activePage = destination
         pageBody.removeAllViews()
         when (destination) {
@@ -496,70 +511,390 @@ class BittuDashboard(
     }
 
     private fun bhashaXScreen() {
-        pageHeader("BHASHA-X PDF TRANSLATOR", "PDF text extract, Hindi translation aur export.")
-        pageBody.addView(moduleCard(
-            "📘  Open Bhasha-X",
-            "Browser mein translator khulega. OCR/translation mein third-party services use hoti hain.",
-        ) { onBhashaX() }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(78)).apply {
-            bottomMargin = dp(12)
-        })
+        pageHeader("BHASHA-X PDF TRANSLATOR", "Ab BhashaX BITTU ke andar hi khulega.")
         pageBody.addView(label(
-            "Privacy note: confidential, financial, medical ya personal PDF upload na karein. Is translator ka OCR/translation text external service ko bhej sakta hai.",
-            12f, muted
-        ))
+            "Privacy: PDF ka extracted text Hindi translation ke liye third-party MyMemory service ko bheja jata hai. OCR model files internet se load hoti hain. Confidential, medical, financial, identity ya password documents upload na karein.",
+            11f, muted
+        ).apply {
+            setPadding(0, dp(6), 0, dp(12))
+        })
+
+        if (bhashaXWebView == null) {
+            pageBody.addView(actionCard(
+                "✓  I UNDERSTAND · LOAD BHASHA-X INSIDE BITTU",
+                View.OnClickListener { loadBhashaXWebView() }
+            ), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(58)).apply {
+                topMargin = dp(8)
+                bottomMargin = dp(8)
+            })
+            pageBody.addView(actionCard(
+                "↗  OPEN BHASHA-X IN BROWSER INSTEAD",
+                View.OnClickListener { onBhashaX() }
+            ), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply {
+                topMargin = dp(5)
+            })
+        } else {
+            pageBody.addView(actionCard(
+                "↻  RELOAD TRANSLATOR",
+                View.OnClickListener { bhashaXWebView?.reload() }
+            ), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply {
+                bottomMargin = dp(8)
+            })
+            pageBody.addView(actionCard(
+                "↗  OPEN IN FULL BROWSER",
+                View.OnClickListener { onBhashaX() }
+            ), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply {
+                bottomMargin = dp(8)
+            })
+            bhashaXStatusView = label("Loading BhashaX…", 10f, cyan)
+            pageBody.addView(bhashaXStatusView)
+            pageBody.addView(
+                bhashaXWebView,
+                lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(620)).apply {
+                    topMargin = dp(6)
+                    bottomMargin = dp(12)
+                }
+            )
+        }
+
+        pageBody.addView(label(
+            "BITTU native PDF picker kholega. TXT/PDF exports Android ke Downloads/BITTU folder mein save honge. Supported: selectable-text PDFs aur scanned PDFs; internet zaroori hai.",
+            10f, muted
+        ).apply { setPadding(0, dp(10), 0, dp(4)) })
+    }
+
+    private fun loadBhashaXWebView() {
+        if (bhashaXWebView != null) return
+        val bridge = BhashaXDownloadBridge(activity)
+        bhashaXDownloadBridge = bridge
+        val webView = WebView(activity).apply {
+            setBackgroundColor(Color.rgb(255, 255, 255))
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = false
+                allowFileAccess = false
+                allowContentAccess = true
+                javaScriptCanOpenWindowsAutomatically = false
+                setSupportMultipleWindows(false)
+                loadWithOverviewMode = true
+                useWideViewPort = true
+                builtInZoomControls = true
+                displayZoomControls = false
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    safeBrowsingEnabled = true
+                }
+            }
+            addJavascriptInterface(bridge, "BhashaXAndroid")
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    if (filePathCallback == null) return false
+                    return onChooseBhashaXPdf(filePathCallback)
+                }
+            }
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest
+                ): Boolean {
+                    val target = request.url
+                    return !isAllowedBhashaXPage(target)
+                }
+
+                @Suppress("DEPRECATION")
+                override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                    val target = runCatching { Uri.parse(url.orEmpty()) }.getOrNull()
+                        ?: return true
+                    return !isAllowedBhashaXPage(target)
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    if (url?.startsWith(BHASHAX_URL) == true || url?.contains("projectmy929-commits.github.io/BhashaX") == true) {
+                        bhashaXStatusView?.text = "●  BHASHAX CONNECTED · PDF PICKER + DOWNLOADS READY"
+                        installBhashaXDownloadHook(view)
+                    }
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest,
+                    error: WebResourceError
+                ) {
+                    super.onReceivedError(view, request, error)
+                    if (request.isForMainFrame) {
+                        bhashaXStatusView?.text = "BhashaX load nahi hua. Internet check karke Reload dabayein."
+                    }
+                }
+            }
+            setDownloadListener { url, _, _, _, _ ->
+                if (url.startsWith("blob:") || url.startsWith("data:")) {
+                    bhashaXStatusView?.text = "Export prepare ho raha hai…"
+                } else {
+                    bhashaXStatusView?.text = "External download blocked. BhashaX ke built-in PDF/TXT export use karein."
+                }
+            }
+        }
+        bhashaXWebView = webView
+        bhashaXStatusView = label("Connecting to BhashaX…", 10f, cyan)
+        openPage("bhashax")
+    }
+
+    private fun isAllowedBhashaXPage(uri: Uri): Boolean =
+        uri.scheme == "https" &&
+            uri.host == "projectmy929-commits.github.io" &&
+            uri.path.orEmpty().startsWith("/BhashaX")
+
+    private fun installBhashaXDownloadHook(view: WebView?) {
+        val hook = """
+            (function () {
+              if (window.__bhashaxNativeDownloadHook) return;
+              window.__bhashaxNativeDownloadHook = true;
+              const originalClick = HTMLAnchorElement.prototype.click;
+              HTMLAnchorElement.prototype.click = function () {
+                if (!this.download || !this.href || !this.href.startsWith("blob:")) {
+                  return originalClick.call(this);
+                }
+                const fileName = this.download || "BhashaX-export.txt";
+                const objectUrl = this.href;
+                fetch(objectUrl).then(response => response.blob()).then(blob => {
+                  if (blob.size > 40 * 1024 * 1024) throw new Error("Export too large");
+                  const reader = new FileReader();
+                  reader.onloadend = function () {
+                    const dataUrl = String(reader.result || "");
+                    const comma = dataUrl.indexOf(",");
+                    if (comma > 0 && window.BhashaXAndroid) {
+                      window.BhashaXAndroid.saveDownload(
+                        fileName,
+                        blob.type || (fileName.toLowerCase().endsWith(".pdf") ? "application/pdf" : "text/plain"),
+                        dataUrl.slice(comma + 1)
+                      );
+                    }
+                  };
+                  reader.readAsDataURL(blob);
+                }).catch(error => console.error("BhashaX export failed", error));
+              };
+            })();
+        """.trimIndent()
+        view?.evaluateJavascript(hook, null)
+    }
+
+    private fun disposeBhashaXWebView() {
+        val webView = bhashaXWebView
+        bhashaXWebView = null
+        bhashaXStatusView = null
+        if (webView != null) {
+            runCatching { webView.stopLoading() }
+            runCatching { webView.loadUrl("about:blank") }
+            runCatching { webView.removeJavascriptInterface("BhashaXAndroid") }
+            (webView.parent as? ViewGroup)?.removeView(webView)
+            runCatching { webView.destroy() }
+        }
+        bhashaXDownloadBridge?.close()
+        bhashaXDownloadBridge = null
+    }
+
+    fun destroy() {
+        disposeBhashaXWebView()
     }
 
     private fun creatorStudioScreen() {
-        pageHeader("BITTU CREATOR STUDIO", "Writing, research, code review aur custom-agent templates — ek focused workspace.")
-        pageBody.addView(label("BUILD YOUR OWN AGENT", 11f, cyan, true))
-        val description = EditText(activity).apply {
-            hint = "Example: Hindi science tutor, website helper, writing assistant..."
+        pageHeader("BITTU AGENT STUDIO", "Create, save, run, remix aur share reusable AI assistant profiles.")
+        pageBody.addView(label("CREATE YOUR OWN AGENT", 11f, cyan, true))
+
+        val nameInput = EditText(activity).apply {
+            hint = "Agent name · e.g. Hindi Study Coach"
+            setHintTextColor(muted)
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            singleLine = true
+            maxLength = BittuAgentStore.MAX_NAME_LENGTH
+            background = rounded(Color.rgb(22, 29, 48), 16)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        val descriptionInput = EditText(activity).apply {
+            hint = "What should this agent help with?"
             setHintTextColor(muted)
             setTextColor(Color.WHITE)
             textSize = 13f
             minLines = 2
-            maxLines = 4
-            background = rounded(Color.rgb(22, 29, 48), 18)
+            maxLines = 3
+            background = rounded(Color.rgb(22, 29, 48), 16)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
-        pageBody.addView(description, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(92)).apply {
+        val instructionsInput = EditText(activity).apply {
+            hint = "Agent instructions · language, approach, rules and output format"
+            setHintTextColor(muted)
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            minLines = 4
+            maxLines = 6
+            background = rounded(Color.rgb(22, 29, 48), 16)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        pageBody.addView(nameInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(54)).apply {
             topMargin = dp(8)
         })
-        pageBody.addView(actionCard("＋  DESIGN MY AGENT", View.OnClickListener {
-            val goal = description.text.toString().trim()
-            if (goal.isBlank()) {
-                Toast.makeText(activity, "Agent ka purpose likhein.", Toast.LENGTH_SHORT).show()
+        pageBody.addView(descriptionInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(78)).apply {
+            topMargin = dp(8)
+        })
+        pageBody.addView(instructionsInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(118)).apply {
+            topMargin = dp(8)
+        })
+        pageBody.addView(actionCard("＋  SAVE MY AGENT", View.OnClickListener {
+            val name = nameInput.text.toString().trim()
+            val description = descriptionInput.text.toString().trim()
+            val instructions = instructionsInput.text.toString().trim()
+            if (name.isBlank() || instructions.isBlank()) {
+                Toast.makeText(activity, "Agent name aur instructions zaroori hain.", Toast.LENGTH_SHORT).show()
+                return@OnClickListener
+            }
+            val profile = BittuAgentProfile(
+                id = UUID.randomUUID().toString(),
+                name = name,
+                description = description,
+                instructions = instructions
+            )
+            if (agentStore.save(profile)) {
+                Toast.makeText(activity, "Agent is phone par save ho gaya.", Toast.LENGTH_SHORT).show()
+                openPage("creator")
             } else {
-                description.setText("")
-                onSend("Mere liye ek original AI agent design karo jiska purpose hai: $goal. Iska role, instructions, capabilities, safety limits aur 5 test prompts do.")
-                showTab(1)
+                Toast.makeText(activity, "Save nahi hua. 30 agents maximum; text length check karein.", Toast.LENGTH_LONG).show()
             }
         }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
 
-        pageBody.addView(label("SPECIALIST WORKSPACES", 11f, cyan, true).apply {
-            setPadding(0, dp(18), 0, dp(5))
+        pageBody.addView(label("MY AGENTS · ${agentStore.all().size}/${BittuAgentStore.MAX_AGENTS}", 11f, cyan, true).apply {
+            setPadding(0, dp(20), 0, dp(6))
         })
-        val templates = listOf(
-            "✍  Writing Assistant" to "Act as my writing assistant. Ask what I want to write, then help me prepare and improve a clear draft.",
-            "⌨  Code Reviewer" to "Act as a careful code reviewer. Ask me to paste code, then review correctness, security, bugs and tests.",
-            "⌕  Research Analyst" to "Act as a research analyst. Clarify my question, separate evidence from assumptions, and cite sources for current facts.",
-            "📚  Study Partner" to "Act as my Hindi-friendly study partner. Explain the topic simply, show an example, then give a short practice exercise.",
-            "🗒  Meeting Notes" to "Help me organize meeting notes I provide. Extract topics, decisions, open questions and action items.",
-            "🧳  Travel Planner" to "Help me plan a safe, practical trip. Ask for destination and dates, then organize a realistic itinerary.",
-            "🎬  Content Planner" to "Help me develop an original content idea, outline, caption and visual brief."
-        )
-        templates.forEach { (title, prompt) ->
-            pageBody.addView(actionCard(title, View.OnClickListener {
-                onSend(prompt)
-                showTab(1)
-            }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply {
+        val savedAgents = agentStore.all()
+        if (savedAgents.isEmpty()) {
+            pageBody.addView(label("Abhi koi saved agent nahi hai. Neeche se template add karein ya apna banayein.", 11f, muted))
+        } else {
+            savedAgents.forEach { profile -> addAgentProfileCard(profile) }
+        }
+
+        pageBody.addView(label("READY-MADE TEMPLATES", 11f, cyan, true).apply {
+            setPadding(0, dp(20), 0, dp(6))
+        })
+        BittuAgentTemplates.all.forEach { template ->
+            val added = savedAgents.any { it.templateId == template.id }
+            val card = column().apply {
+                background = rounded(Color.rgb(17, 25, 43), 16)
+                setPadding(dp(13), dp(9), dp(13), dp(9))
+                addView(label(template.name, 14f, Color.WHITE, true))
+                addView(label(template.description, 10f, muted))
+                addView(pill(if (added) "✓  ADDED TO MY AGENTS" else "＋  ADD TEMPLATE", if (added) Color.rgb(33, 76, 68) else blue).apply {
+                    setOnClickListener {
+                        val stored = agentStore.addTemplate(template)
+                        if (stored != null) {
+                            Toast.makeText(activity, "Template ready: ${stored.name}", Toast.LENGTH_SHORT).show()
+                            openPage("creator")
+                        } else {
+                            Toast.makeText(activity, "Agent library full hai. Pehle ek agent delete karein.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }.apply { setPadding(dp(12), dp(8), dp(12), dp(8)) })
+            }
+            pageBody.addView(card, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
                 topMargin = dp(7)
             })
         }
+
         pageBody.addView(label(
-            "Ye templates BITTU chat prompts hain; abhi persistent custom-agent runtime, remix/publish feed ya creator payouts integration nahi hai.",
+            "HOW IT WORKS: Profiles phone par locally save hote hain. Run karne par task aur instructions current BITTU AI model ko bheje jaate hain. Remix ek independent copy banata hai; Share instructions export karta hai. Abhi public agent marketplace, cloud sync, autonomous background runs ya creator payouts connected nahi hain.",
             10f, muted
-        ).apply { setPadding(0, dp(12), 0, 0) })
+        ).apply { setPadding(0, dp(16), 0, dp(8)) })
+    }
+
+    private fun addAgentProfileCard(profile: BittuAgentProfile) {
+        val card = column().apply {
+            background = roundedGradient(intArrayOf(Color.rgb(22, 39, 73), Color.rgb(14, 21, 39)), 18)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            addView(label(profile.name, 15f, Color.WHITE, true))
+            if (profile.description.isNotBlank()) {
+                addView(label(profile.description, 10f, muted))
+            }
+            addView(label(
+                profile.instructions.take(180) + if (profile.instructions.length > 180) "…" else "",
+                10f, muted
+            ).apply { setPadding(0, dp(3), 0, dp(5)) })
+            val actions = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            fun action(text: String, color: Int, callback: () -> Unit): TextView =
+                pill(text, color).apply {
+                    setOnClickListener { callback() }
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                }
+            val gap = dp(5)
+            actions.addView(action("▶ RUN", blue) { runAgent(profile) }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(0, 0, gap, 0) })
+            actions.addView(action("✧ REMIX", Color.rgb(80, 58, 133)) {
+                val copy = agentStore.remix(profile.id)
+                Toast.makeText(activity, if (copy != null) "Remix saved: ${copy.name}" else "Remix nahi bana. Library full ho sakti hai.", Toast.LENGTH_SHORT).show()
+                openPage("creator")
+            }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(0, 0, gap, 0) })
+            actions.addView(action("↗ SHARE", Color.rgb(34, 89, 87)) { shareAgent(profile) },
+                LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(0, 0, gap, 0) })
+            actions.addView(action("×", Color.rgb(103, 43, 55)) { confirmDeleteAgent(profile) },
+                LinearLayout.LayoutParams(dp(40), dp(38)))
+            addView(actions, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply { topMargin = dp(6) })
+        }
+        pageBody.addView(card, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
+            topMargin = dp(8)
+        })
+    }
+
+    private fun runAgent(profile: BittuAgentProfile) {
+        val taskInput = EditText(activity).apply {
+            hint = "What should ${profile.name} do?"
+            minLines = 3
+            maxLines = 6
+            setTextColor(Color.BLACK)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        AlertDialog.Builder(activity)
+            .setTitle("Run · ${profile.name}")
+            .setMessage("Task likhein. Agent ki saved instructions BITTU ke current chat request ke saath bheji jayengi.")
+            .setView(taskInput)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("RUN") { _, _ ->
+                val task = taskInput.text.toString().trim()
+                if (task.isBlank()) {
+                    Toast.makeText(activity, "Pehle task likhein.", Toast.LENGTH_SHORT).show()
+                } else {
+                    onSend(BittuAgentPrompt.compose(profile, task))
+                    showTab(1)
+                }
+            }
+            .show()
+    }
+
+    private fun shareAgent(profile: BittuAgentProfile) {
+        val text = "BITTU Agent: ${profile.name}\n${profile.description}\n\nInstructions:\n${profile.instructions}"
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        runCatching { activity.startActivity(Intent.createChooser(intent, "Share BITTU agent")) }
+            .onFailure { Toast.makeText(activity, "Share sheet open nahi hua.", Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun confirmDeleteAgent(profile: BittuAgentProfile) {
+        AlertDialog.Builder(activity)
+            .setTitle("Delete ${profile.name}?")
+            .setMessage("Is phone ki local agent library se ye profile delete ho jayegi. Chat history delete nahi hogi.")
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("DELETE") { _, _ ->
+                agentStore.delete(profile.id)
+                openPage("creator")
+            }
+            .show()
     }
 
     private fun searchScreen() {
