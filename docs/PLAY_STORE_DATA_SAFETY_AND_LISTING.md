@@ -1,6 +1,6 @@
 # BITTU AI — Play Console Data Safety & Store Listing (working draft)
 
-Last reviewed: 24 December 2026
+Last reviewed: 25 December 2026
 
 > Do not submit this worksheet unchanged. It is based on the repository source, not a live audit of every deployed service, SDK, provider configuration, or Play Console account. Verify the production environment and final AAB first.
 
@@ -70,7 +70,7 @@ Google Play's exact form wording can change. Answer for the shipped app, all inc
 - **Retention:** Account-linked chat, memory and request rows remain until user deletion or other configured removal. Provider logs/backups may have separate retention. Do not invent a fixed backup deletion period.
 - **Data not sold / ads:** Select only after the owner confirms there is no data sale or advertising use and verifies the final app dependencies.
 
-## Live Supabase verification — 24 December 2026
+## Live Supabase verification — 25 December 2026
 
 The connected BITTU-AI-Memory project was inspected read-only:
 
@@ -78,7 +78,7 @@ The connected BITTU-AI-Memory project was inspected read-only:
 - Edge Function delete-bittu-account is ACTIVE, version 2, and verify_jwt is true.
 - The three expected tables exist and RLS is enabled: bittu_messages, bittu_session_memories, bittu_chat_requests.
 - Database foreign-key metadata confirms ON DELETE CASCADE from all three tables to auth.users.
-- Current aggregate table row counts are 72 messages, 0 memory rows, and 38 request rows. These are project-wide counts, not assigned to or identifying any one user.
+- Current aggregate table row counts at the latest read-only check are 90 messages, 0 memory rows, and 49 request rows. These are project-wide counts, not assigned to or identifying any one user.
 - Supabase security check reports Leaked Password Protection Disabled. This is an outstanding Auth hardening item; enable it in Supabase Auth settings and re-run the security check.
 
 **Not verified:** No disposable account was created or deleted in this check. No claim is made that live account deletion passed. Function secrets were not inspected or exposed. The website URLs could not be independently loaded by the available public-page checker, so deployment availability remains unconfirmed.
