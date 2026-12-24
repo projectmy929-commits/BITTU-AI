@@ -31,7 +31,6 @@ class BittuDashboard(
     private val onSend: (String) -> Unit,
     private val onBhashaX: () -> Unit,
     private val onListen: () -> Unit,
-    private val onGhost: () -> Unit,
     private val onWakeWord: () -> Unit,
     private val onAssistantSetup: () -> Unit,
     private val onProfile: () -> Unit,
@@ -125,17 +124,59 @@ class BittuDashboard(
 
     private fun showTab(tab: Int) {
         activeTab = tab
+        openPage(
+            when (tab) {
+                0 -> "home"
+                1 -> "chat"
+                2 -> "voice"
+                else -> "tools"
+            }
+        )
+    }
+
+    /** Each workspace feature gets its own focused page; bottom navigation remains persistent. */
+    private fun openPage(destination: String) {
         pageBody.removeAllViews()
-        when (tab) {
-            0 -> homeScreen()
-            1 -> chatScreen()
-            2 -> voiceScreen()
-            else -> toolsScreen()
+        when (destination) {
+            "home" -> homeScreen()
+            "chat" -> chatScreen()
+            "voice" -> voiceScreen()
+            "tools" -> toolsScreen()
+            "bhashax" -> bhashaXScreen()
+            "creator" -> creatorStudioScreen()
+            "search" -> searchScreen()
+            "visual" -> visualStudioScreen()
+            "assistant" -> assistantSetupScreen()
+            "privacy" -> privacyScreen()
+            else -> homeScreen()
         }
-        val old = page.getChildAt(page.childCount - 1)
-        page.removeView(old)
+        if (page.childCount > 0) {
+            page.removeViewAt(page.childCount - 1)
+        }
         page.addView(bottomNav(), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(62)))
     }
+
+    private fun pageHeader(title: String, subtitle: String) {
+        pageBody.addView(actionCard("←  HOME", View.OnClickListener { openPage("home") }),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(12) })
+        pageBody.addView(label(title, 23f, Color.WHITE, true))
+        pageBody.addView(label(subtitle, 11f, muted).apply {
+            setPadding(0, dp(2), 0, dp(12))
+        })
+    }
+
+    private fun moduleCard(title: String, subtitle: String, action: () -> Unit): View =
+        column().apply {
+            background = roundedGradient(
+                intArrayOf(Color.rgb(22, 39, 73), Color.rgb(14, 21, 39)), 20
+            )
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            addView(label(title, 15f, Color.WHITE, true))
+            addView(label(subtitle, 10f, muted).apply {
+                setPadding(0, dp(3), 0, 0)
+            })
+            setOnClickListener { action() }
+        }
 
     private fun homeScreen() {
         pageBody.addView(label("Hello, welcome back 👋", 22f, Color.WHITE, true))
@@ -173,14 +214,65 @@ class BittuDashboard(
             10f, muted
         ))
 
-        pageBody.addView(label("QUICK ACTIONS", 11f, cyan, true))
+        pageBody.addView(label("YOUR WORKSPACES", 11f, cyan, true).apply {
+            setPadding(0, dp(12), 0, dp(7))
+        })
+        pageBody.addView(moduleCard(
+            "📘  Bhasha-X · PDF Translator",
+            "English PDF ko Hindi mein translate karein",
+        ) { openPage("bhashax") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
+            bottomMargin = dp(8)
+        })
+        pageBody.addView(moduleCard(
+            "✍  BITTU Creator Studio",
+            "Writing, research, code review aur custom agents",
+        ) { openPage("creator") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
+            bottomMargin = dp(8)
+        })
+        pageBody.addView(moduleCard(
+            "⌕  Web Search",
+            "SearXNG-powered search from the BITTU server",
+        ) { openPage("search") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
+            bottomMargin = dp(8)
+        })
+        pageBody.addView(moduleCard(
+            "🖼  Photo & Poster Studio",
+            "Image understanding aur movie-poster gallery status",
+        ) { openPage("visual") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
+            bottomMargin = dp(8)
+        })
+        pageBody.addView(moduleCard(
+            "🎙  Voice Assistant",
+            "Hindi, Hinglish aur English voice controls",
+        ) { showTab(2) }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
+            bottomMargin = dp(8)
+        })
+        pageBody.addView(moduleCard(
+            "⏻  Power Button Assistant",
+            "BITTU ko Android ka default digital assistant set karein",
+        ) { openPage("assistant") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
+            bottomMargin = dp(8)
+        })
+        pageBody.addView(moduleCard(
+            "⌘  Command Center",
+            "Phone actions, routines, memory aur app connections",
+        ) { showTab(3) }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
+            bottomMargin = dp(8)
+        })
+        pageBody.addView(moduleCard(
+            "🛡  Privacy & Security",
+            "Permissions, account safety aur data controls",
+        ) { openPage("privacy") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
+            bottomMargin = dp(8)
+        })
+
+        pageBody.addView(label("QUICK ACTIONS", 11f, cyan, true).apply {
+            setPadding(0, dp(14), 0, dp(4))
+        })
         val actions = listOf(
             "✦  Ask Bittu" to { showTab(1) },
-            "⌘  Command Mode & App Connections" to { showTab(3) },
             "◉  Talk to Bittu" to onListen,
-            "👻  Floating Ghost" to onGhost,
-            "⌁  Hey Bittu" to onWakeWord,
-            "⏻  Power Button · Start BITTU" to onAssistantSetup,
+            "⌁  Hey Bittu · Wake word" to onWakeWord,
             "♙  Personal Agent & Privacy" to onProfile,
             "⌖  Location / Maps" to onLocation,
             "♧  Notifications" to onNotifications,
@@ -192,13 +284,14 @@ class BittuDashboard(
             "↪  Sign out" to onLogout
         )
         actions.forEach { (name, action) ->
-            pageBody.addView(actionCard(name, action), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply {
+            pageBody.addView(actionCard(name, action), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply {
                 topMargin = dp(7)
             })
         }
     }
 
     private fun chatScreen() {
+        pageHeader("AI CHAT", "Aapke personal BITTU assistant ke saath private conversation.")
         pageBody.addView(label("AI CHAT", 12f, cyan, true))
         pageBody.addView(label("Talk naturally with Bittu", 22f, Color.WHITE, true))
         val chatCard = column().apply {
@@ -240,6 +333,7 @@ class BittuDashboard(
 
     private fun voiceScreen() {
         pageBody.gravity = Gravity.CENTER_HORIZONTAL
+        pageHeader("BITTU VOICE", "Tap to speak. Mic permission aur Android speech service zaroori hain.")
         pageBody.addView(label("BITTU VOICE", 11f, cyan, true))
         pageBody.addView(label("I'm listening", 24f, Color.WHITE, true))
         pageBody.addView(label("Tap the microphone and speak naturally", 11f, muted))
@@ -253,9 +347,6 @@ class BittuDashboard(
         })
         pageBody.addView(label("Hindi · Hinglish · English", 11f, muted).apply {
             gravity = Gravity.CENTER
-        })
-        pageBody.addView(actionCard("👻  Turn on floating Ghost", onGhost), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply {
-            topMargin = dp(24)
         })
         pageBody.addView(actionCard("Hey Bittu · Wake word", onWakeWord), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply {
             topMargin = dp(8)
@@ -276,6 +367,7 @@ class BittuDashboard(
      * general questions to the authenticated BITTU AI service.
      */
     private fun toolsScreen() {
+        pageHeader("COMMAND CENTER", "Phone ke local actions aur personal tools ek jagah.")
         pageBody.addView(label("BITTU COMMAND CENTER", 12f, cyan, true))
         pageBody.addView(label("Command Mode", 24f, Color.WHITE, true))
         pageBody.addView(label(
@@ -387,6 +479,170 @@ class BittuDashboard(
         }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(64)))
 
         addPluginHub()
+    }
+
+    private fun bhashaXScreen() {
+        pageHeader("BHASHA-X PDF TRANSLATOR", "PDF text extract, Hindi translation aur export.")
+        pageBody.addView(moduleCard(
+            "📘  Open Bhasha-X",
+            "Browser mein translator khulega. OCR/translation mein third-party services use hoti hain.",
+        ) { onBhashaX() }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(78)).apply {
+            bottomMargin = dp(12)
+        })
+        pageBody.addView(label(
+            "Privacy note: confidential, financial, medical ya personal PDF upload na karein. Is translator ka OCR/translation text external service ko bhej sakta hai.",
+            12f, muted
+        ))
+    }
+
+    private fun creatorStudioScreen() {
+        pageHeader("BITTU CREATOR STUDIO", "Teamily jaise agent templates ka apna, BITTU-native workspace — kisi external account ki zaroorat nahi.")
+        pageBody.addView(label("BUILD YOUR OWN AGENT", 11f, cyan, true))
+        val description = EditText(activity).apply {
+            hint = "Example: Hindi science tutor, website helper, writing assistant..."
+            setHintTextColor(muted)
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            minLines = 2
+            maxLines = 4
+            background = rounded(Color.rgb(22, 29, 48), 18)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        pageBody.addView(description, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(92)).apply {
+            topMargin = dp(8)
+        })
+        pageBody.addView(actionCard("＋  DESIGN MY AGENT", View.OnClickListener {
+            val goal = description.text.toString().trim()
+            if (goal.isBlank()) {
+                Toast.makeText(activity, "Agent ka purpose likhein.", Toast.LENGTH_SHORT).show()
+            } else {
+                description.setText("")
+                onSend("Mere liye ek original AI agent design karo jiska purpose hai: $goal. Iska role, instructions, capabilities, safety limits aur 5 test prompts do.")
+                showTab(1)
+            }
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
+
+        pageBody.addView(label("SPECIALIST WORKSPACES", 11f, cyan, true).apply {
+            setPadding(0, dp(18), 0, dp(5))
+        })
+        val templates = listOf(
+            "✍  Writing Assistant" to "Act as my writing assistant. Ask what I want to write, then help me prepare and improve a clear draft.",
+            "⌨  Code Reviewer" to "Act as a careful code reviewer. Ask me to paste code, then review correctness, security, bugs and tests.",
+            "⌕  Research Analyst" to "Act as a research analyst. Clarify my question, separate evidence from assumptions, and cite sources for current facts.",
+            "📚  Study Partner" to "Act as my Hindi-friendly study partner. Explain the topic simply, show an example, then give a short practice exercise.",
+            "🗒  Meeting Notes" to "Help me organize meeting notes I provide. Extract topics, decisions, open questions and action items.",
+            "🧳  Travel Planner" to "Help me plan a safe, practical trip. Ask for destination and dates, then organize a realistic itinerary.",
+            "🎬  Content Planner" to "Help me develop an original content idea, outline, caption and visual brief."
+        )
+        templates.forEach { (title, prompt) ->
+            pageBody.addView(actionCard(title, View.OnClickListener {
+                onSend(prompt)
+                showTab(1)
+            }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply {
+                topMargin = dp(7)
+            })
+        }
+        pageBody.addView(label(
+            "Ye templates BITTU chat prompts hain; abhi persistent custom-agent runtime, remix/publish feed ya creator payouts integration nahi hai.",
+            10f, muted
+        ).apply { setPadding(0, dp(12), 0, 0) })
+    }
+
+    private fun searchScreen() {
+        pageHeader("WEB SEARCH", "BITTU ke self-hosted SearXNG backend se web results maangein.")
+        val queryInput = EditText(activity).apply {
+            hint = "Kya search karna hai?"
+            setHintTextColor(muted)
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            minLines = 2
+            maxLines = 3
+            background = rounded(Color.rgb(22, 29, 48), 18)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        pageBody.addView(queryInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(82)))
+        pageBody.addView(actionCard("⌕  SEARCH THE WEB", View.OnClickListener {
+            val query = queryInput.text.toString().trim()
+            if (query.isBlank()) {
+                Toast.makeText(activity, "Search query likhein.", Toast.LENGTH_SHORT).show()
+            } else {
+                queryInput.setText("")
+                onSend("Search the web for $query")
+                showTab(1)
+            }
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
+        pageBody.addView(label("QUICK SEARCHES", 11f, cyan, true).apply {
+            setPadding(0, dp(18), 0, dp(4))
+        })
+        listOf(
+            "Latest technology news" to "Search the web for latest technology news",
+            "Learn a science topic" to "Search the web for beginner-friendly resources about science learning",
+            "Official documentation" to "Search the web for official documentation about Android development"
+        ).forEach { (title, prompt) ->
+            pageBody.addView(actionCard(title, View.OnClickListener {
+                onSend(prompt)
+                showTab(1)
+            }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(7) })
+        }
+        pageBody.addView(label(
+            "Search results are returned as source links and text in Chat. Visual image thumbnails are not yet connected.",
+            10f, muted
+        ).apply { setPadding(0, dp(12), 0, 0) })
+    }
+
+    private fun visualStudioScreen() {
+        pageHeader("PHOTO & POSTER STUDIO", "Image-based AI ke liye dedicated workspace.")
+        pageBody.addView(moduleCard(
+            "🖼  Photo understanding",
+            "Photo upload, object reading aur image explanation",
+        ) {
+            Toast.makeText(activity, "Image upload aur vision-model backend abhi connected nahi hai.", Toast.LENGTH_LONG).show()
+        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(74)).apply { bottomMargin = dp(8) })
+        pageBody.addView(moduleCard(
+            "🎞  Movie poster search",
+            "Movie title se poster thumbnails aur gallery",
+        ) {
+            Toast.makeText(activity, "Poster image gallery abhi connected nahi hai; search page text/source links deta hai.", Toast.LENGTH_LONG).show()
+        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(74)).apply { bottomMargin = dp(8) })
+        pageBody.addView(label(
+            "Abhi BITTU ka chat API text-only hai. Photo understanding ke liye compatible vision model aur image-upload endpoint; poster previews ke liye safe image-search results + thumbnail UI chahiye. Is page ko ready dikhane ke bajay integration pending rakha gaya hai.",
+            11f, muted
+        ))
+    }
+
+    private fun assistantSetupScreen() {
+        pageHeader("POWER BUTTON ASSISTANT", "Android settings se BITTU ko default digital assistant banayein.")
+        pageBody.addView(label(
+            "1. Neeche setup dabakar Android ka assistant selection kholein.\n2. BITTU AI select karein.\n3. Samsung Settings → Advanced features → Side button → Long press → Digital assistant set karein.\n4. Mic permission allow karke side button hold karke test karein.",
+            12f, Color.WHITE
+        ))
+        pageBody.addView(actionCard("⏻  SET BITTU AS DEFAULT ASSISTANT", onAssistantSetup),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(54)).apply { topMargin = dp(14) })
+        pageBody.addView(label(
+            "Note: Android/Samsung settings ke bina app khud power-button mapping force nahi kar sakta.",
+            10f, muted
+        ).apply { setPadding(0, dp(10), 0, 0) })
+    }
+
+    private fun privacyScreen() {
+        pageHeader("PRIVACY & SECURITY", "Security controls server aur Android platform par enforce hote hain, CSS se nahi.")
+        listOf(
+            "✓ Supabase sign-in and bearer-token verification",
+            "✓ User-scoped database Row Level Security",
+            "✓ HTTPS for BITTU API traffic",
+            "✓ Input and session validation",
+            "✓ Server-side model/search credentials",
+            "△ Current API rate limiter is process-local, not distributed",
+            "△ External PDF translator sends OCR/translation text to third-party services"
+        ).forEach { item ->
+            pageBody.addView(actionCard(item, View.OnClickListener { }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
+                topMargin = dp(7)
+            })
+        }
+        pageBody.addView(label(
+            "Never put API keys or Supabase service-role credentials in the APK. No app can be guaranteed unhackable; keep the backend updated and monitored.",
+            10f, muted
+        ).apply { setPadding(0, dp(12), 0, 0) })
     }
 
     private fun addPluginHub() {
