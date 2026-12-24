@@ -50,6 +50,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     private var ready = false
     private var stopping = false
     private var singleCommandMode = false
+    private var explicitStopRequested = false
     private var speechMuted = false
     private var recognitionGeneration = 0
     private var speechGeneration = 0
@@ -112,15 +113,18 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            disableWakeWordAutoResume()
             stopAssistant()
             return START_NOT_STICKY
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            disableWakeWordAutoResume()
             speak("Microphone permission nahi mili. BITTU app kholkar permission dein.")
             stopAssistant()
             return START_NOT_STICKY
         }
         singleCommandMode = intent?.getBooleanExtra(EXTRA_RETURN_TO_WAKE_WORD, false) ?: false
+        explicitStopRequested = false
         stopping = false
         updateVoiceNotification()
         if (ready) startRecognition()
@@ -283,8 +287,9 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         if (message.contains("bittu band", true) ||
             message.contains("stop listening", true) ||
             message.contains("सुनना बंद", true)) {
+            explicitStopRequested = true
+            disableWakeWordAutoResume()
             speak("Theek hai, listening band kar raha hoon.")
-            handler.postDelayed({ stopAssistant() }, 1200)
             return
         }
         if (isTorchCommand(message) &&
@@ -549,9 +554,21 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     private fun resumeAfterSpeech() {
         handler.post {
             if (!stopping) {
-                if (singleCommandMode) returnToWakeWord() else startRecognition()
+                when {
+                    explicitStopRequested -> stopAssistant()
+                    singleCommandMode -> returnToWakeWord()
+                    else -> startRecognition()
+                }
             }
         }
+    }
+
+    private fun disableWakeWordAutoResume() {
+        getSharedPreferences("bittu_wake_word_status", MODE_PRIVATE).edit()
+            .putString("message", "Listening stopped. Microphone released.")
+            .putBoolean("active", false)
+            .putBoolean("enabled", false)
+            .apply()
     }
 
     private fun finishUtterance(utteranceId: String?) {
