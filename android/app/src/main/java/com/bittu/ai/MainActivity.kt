@@ -23,6 +23,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.text.util.Linkify
+import android.webkit.ValueCallback
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
@@ -60,6 +61,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingContactAction: String = PhoneCommandRouter.ContactAction.CALL.name
     private var pendingWakeWordStart = false
     private var pendingVisionQuestion = "Is photo mein kya dikh raha hai? Simple Hindi mein samjhao."
+    private var pendingBhashaXFileCallback: ValueCallback<Array<Uri>>? = null
     private val networkExecutor = Executors.newSingleThreadExecutor()
     private val pendingAiMessages = ConcurrentHashMap.newKeySet<String>()
     private val serverHealthCheckInFlight = AtomicBoolean(false)
@@ -73,6 +75,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val NOTIFICATION_REQUEST = 104
         private const val ASSISTANT_ROLE_REQUEST = 106
         private const val IMAGE_PICK_REQUEST = 107
+        private const val BHASHAX_PDF_PICK_REQUEST = 108
         private const val API_BASE_URL = "https://bittu-ai.onrender.com"
         private const val API_URL = "$API_BASE_URL/chat"
         private const val PRIVACY_POLICY_URL = "https://bittu-ai-web.onrender.com/privacy.html"
@@ -338,6 +341,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             conversationView = conversation,
             onSend = { message -> handleVoiceCommand(message) },
             onBhashaX = { openBhashaX() },
+            onChooseBhashaXPdf = { callback -> launchBhashaXPdfPicker(callback) },
             onChooseImage = { question -> requestImageAnalysis(question) },
             onSearchPosters = { title -> searchMoviePosters(title) },
             onListen = { requestMicrophoneAndListen() },
@@ -985,6 +989,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } finally {
                 connection?.disconnect()
             }
+        }
+    }
+
+    private fun launchBhashaXPdfPicker(callback: ValueCallback<Array<Uri>>): Boolean {
+        pendingBhashaXFileCallback?.onReceiveValue(null)
+        pendingBhashaXFileCallback = callback
+        val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/pdf"))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return try {
+            startActivityForResult(picker, BHASHAX_PDF_PICK_REQUEST)
+            true
+        } catch (_: Exception) {
+            pendingBhashaXFileCallback = null
+            callback.onReceiveValue(null)
+            Toast.makeText(this, "PDF picker open nahi hua.", Toast.LENGTH_LONG).show()
+            false
         }
     }
 
@@ -1662,6 +1686,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             return
         }
+        if (requestCode == BHASHAX_PDF_PICK_REQUEST) {
+            val callback = pendingBhashaXFileCallback
+            pendingBhashaXFileCallback = null
+            val selectedUri = if (resultCode == RESULT_OK) data?.data else null
+            if (selectedUri != null) {
+                val grantedFlags = data?.flags?.and(Intent.FLAG_GRANT_READ_URI_PERMISSION) ?: 0
+                if (grantedFlags != 0) {
+                    runCatching {
+                        contentResolver.takePersistableUriPermission(selectedUri, grantedFlags)
+                    }
+                }
+                callback?.onReceiveValue(arrayOf(selectedUri))
+            } else {
+                callback?.onReceiveValue(null)
+            }
+            return
+        }
         if (requestCode != CONTACT_PICK_REQUEST) return
         if (resultCode != RESULT_OK) {
             speak("Contact selection cancel kar di gayi.")
@@ -1730,6 +1771,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         networkCallback = null
         speechGeneration++
+        pendingBhashaXFileCallback?.onReceiveValue(null)
+        pendingBhashaXFileCallback = null
+        dashboard?.destroy()
         speechRecognizer?.destroy()
         networkExecutor.shutdownNow()
         if (::tts.isInitialized) {
