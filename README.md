@@ -125,17 +125,16 @@ It adds authenticated ownership (`user_id` referencing `auth.users`), request ID
 
 The Android Home screen is a module launcher. Bhasha-X, BITTU Creator Studio, Web Search, Photo & Poster status, Voice, Power Button Assistant, Command Center, and Privacy each open a focused page while keeping bottom navigation available.
 
-- **BITTU Creator Studio:** built-in prompt templates for writing, code review, research, study notes, meeting notes, travel planning, content planning, and custom-agent design. These templates send a task to BITTU chat; they are not a persistent agent runtime or a creator-payout system.
+- **BITTU Agent Studio:** create and save up to 30 custom agent profiles, add 8 built-in specialist templates, run saved agents through the current BITTU model, remix profiles, share their instructions through Android's share sheet, and delete profiles. Profiles are stored locally in private app storage and namespaced by the signed-in account. This is a reusable prompt-profile system, not a separate autonomous model runtime. It has no public marketplace, cloud sync, creator-payout or earnings feature.
 - **Floating Ghost:** the overlay UI/service and `SYSTEM_ALERT_WINDOW` permission have been removed. The Home mascot remains only as static branding.
 - **Photo & Poster Studio:** source code now includes an Android photo picker, a consent warning, a bounded JPEG encoder, and an authenticated `POST /vision/analyze` endpoint. The endpoint uses the enabled OpenRouter free vision route, rate-limits authenticated requests, and does not persist the uploaded image to BITTU chat memory. The external provider's processing policy still applies. Source code also includes authenticated `POST /search/images` and an HTTPS-only in-app poster thumbnail gallery backed by SearXNG image results. These flows still require a successful CI build, live SearXNG image-result verification, provider response testing, and physical Android phone testing before release.
 - **Power Button Assistant:** Android VoiceInteractionService remains available. The user must select BITTU as the default assistant and configure the Samsung Side button in system settings; the app cannot force the OEM button mapping.
 
 ## Bhasha-X PDF Translator
 
-BITTU Home and Tools include a shortcut to the BhashaX browser app:
-https://projectmy929-commits.github.io/BhashaX/
+BITTU Home and Tools include a dedicated BhashaX workspace. The translator runs inside a restricted HTTPS Android WebView after an explicit privacy acknowledgement, while a native Android document picker supplies PDF files. The BhashaX PDF text/OCR/translation workflow can export TXT/PDF files through a size-limited, chunked native bridge to Android Downloads/BITTU (Android 10+) or the app-specific Downloads folder on older Android versions. A browser-open fallback is retained.
 
-The shortcut opens the translator in the user's browser after a privacy confirmation. BhashaX extracts PDF text, uses OCR for scanned pages, translates pages to Hindi, and can export TXT/PDF files. Its OCR and translation workflow uses third-party online services; do not upload confidential, personal, financial, or otherwise sensitive documents. The app remains a separate browser tool and is not embedded into BITTU's authenticated API.
+BhashaX still uses public third-party services: MyMemory receives extracted text for Hindi translation, and OCR model/libraries are fetched from their configured CDNs. Do not upload confidential, personal, financial, medical, identity or password documents. Internet access and third-party service availability/quotas are required. Embedded WebView integration has CI source/build coverage but still needs real-device PDF picker, OCR, translation and export testing.
 
 ## Security model and limits
 
