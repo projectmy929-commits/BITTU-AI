@@ -122,6 +122,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         }
         singleCommandMode = intent?.getBooleanExtra(EXTRA_RETURN_TO_WAKE_WORD, false) ?: false
         stopping = false
+        updateVoiceNotification()
         if (ready) startRecognition()
         return START_NOT_STICKY
     }
@@ -145,10 +146,10 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
 
     private fun updateVoiceNotification() {
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        val text = if (speechMuted) {
-            "Voice output muted. Microphone session is still active."
-        } else {
-            "Microphone active. Tap Stop to end listening."
+        val text = when {
+            speechMuted -> "Voice output muted. Microphone session is still active."
+            singleCommandMode -> "Listening for one command. Wake word will resume after reply."
+            else -> "Live Talk active. Speak after each reply; tap Stop to end."
         }
         manager.notify(NOTIFICATION_ID, buildVoiceNotification(text))
     }
@@ -222,12 +223,18 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                     if (generation != recognitionGeneration) return
                     val retryable = error == SpeechRecognizer.ERROR_NO_MATCH ||
                         error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-                    if (retryable && retryAttempt == 0 && !stopping) {
+                    if (retryable && !stopping) {
+                        // Continuous Live Talk must survive ordinary silence. A
+                        // wake-word handoff gets one retry, then returns to wake listening.
+                        if (singleCommandMode && retryAttempt >= 1) {
+                            returnToWakeWord()
+                            return
+                        }
                         handler.postDelayed({
                             if (!stopping && generation == recognitionGeneration) {
-                                startRecognition(retryAttempt = 1)
+                                startRecognition(retryAttempt = if (singleCommandMode) 1 else 0)
                             }
-                        }, 700L)
+                        }, 750L)
                         return
                     }
                     if (!stopping) {
@@ -239,9 +246,10 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                     if (generation != recognitionGeneration) return
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull().orEmpty().trim()
-                    if (text.isNotBlank()) processCommand(text)
-                    else if (!stopping) {
-                        if (singleCommandMode) returnToWakeWord() else stopAssistant()
+                    if (text.isNotBlank()) {
+                        processCommand(text)
+                    } else if (!stopping) {
+                        if (singleCommandMode) returnToWakeWord() else startRecognition()
                     }
                 }
                 override fun onPartialResults(partialResults: Bundle?) {}
