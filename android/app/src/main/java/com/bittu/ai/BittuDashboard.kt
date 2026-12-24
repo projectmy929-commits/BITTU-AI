@@ -1621,11 +1621,26 @@ class BittuDashboard(
             setPadding(0, dp(18), 0, dp(7))
         })
         addPluginHub()
-        pageBody.addView(moduleCard("Admin Console", "Server-verified admin role required", skullRed) {
-            openPage("admin")
-        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(70)).apply {
-            topMargin = dp(16); bottomMargin = dp(14)
-        })
+
+        // Do not expose the Admin Console entry to ordinary accounts.
+        // The shortcut is rendered only after the backend verifies the role.
+        if (!currentUserId.isNullOrBlank()) {
+            val verifiedAdminSlot = column()
+            pageBody.addView(verifiedAdminSlot, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2))
+            onCheckAdminStatus { isAdmin, _ ->
+                pageBody.post {
+                    if (activePage == "more" && isAdmin == true && verifiedAdminSlot.childCount == 0) {
+                        verifiedAdminSlot.addView(moduleCard(
+                            "Admin Console",
+                            "Server-verified administration and service overview",
+                            skullRed
+                        ) { openPage("admin") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(70)).apply {
+                            topMargin = dp(16); bottomMargin = dp(14)
+                        })
+                    }
+                }
+            }
+        }
     }
 
     private fun privacyScreen() {
