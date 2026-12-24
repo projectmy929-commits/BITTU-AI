@@ -137,6 +137,38 @@ $("signOut").addEventListener("click", async () => {
   showSignedIn(null);
 });
 
+$("deleteAccount").addEventListener("click", async () => {
+  const confirmed = window.confirm(
+    "Permanently delete your BITTU account, cloud chats, saved cloud memory and request records? This cannot be undone."
+  );
+  if (!confirmed) return;
+
+  const button = $("deleteAccount");
+  button.disabled = true;
+  button.textContent = "Deleting…";
+  showMessage(chatMessage, "Securely deleting your BITTU account…", false);
+  try {
+    const { data, error } = await supabase.functions.invoke("delete-bittu-account", {
+      body: {}
+    });
+    if (error) throw error;
+    if (!data?.success) throw new Error("The server did not confirm account deletion.");
+
+    // The Auth user is gone; clear only this browser's local session and chat ID.
+    try { await supabase.auth.signOut({ scope: "local" }); } catch (_) {}
+    localStorage.removeItem(sessionKey);
+    messages.replaceChildren();
+    $("prompt").value = "";
+    showSignedIn(null);
+    showMessage(authMessage, "Your BITTU account and associated cloud data were deleted.", false);
+  } catch (error) {
+    showMessage(chatMessage, error?.message || "Account deletion failed. Please retry.");
+  } finally {
+    button.disabled = false;
+    button.textContent = "Delete account";
+  }
+});
+
 $("chatForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const message = $("prompt").value.trim();
