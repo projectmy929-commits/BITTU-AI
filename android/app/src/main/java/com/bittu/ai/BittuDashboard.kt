@@ -67,16 +67,20 @@ class BittuDashboard(
     private val onPrivacyPolicy: () -> Unit,
     private val onDeleteAccount: () -> Unit
 ) {
-    private val blue = Color.rgb(58, 94, 255)
-    private val cyan = Color.rgb(69, 231, 245)
-    private val skullRed = Color.rgb(190, 42, 64)
+    // BITTU Premium Dark design tokens.
+    private val blue = Color.rgb(181, 18, 42)       // #B5122A primary accent
+    private val cyan = Color.rgb(225, 117, 133)     // restrained accent tint
+    private val skullRed = Color.rgb(181, 18, 42)
+    private val surface = Color.rgb(23, 23, 29)     // #17171D
+    private val fieldSurface = Color.rgb(32, 32, 39)
+    private val primaryText = Color.rgb(237, 237, 242)
     private val hubPrefs by lazy { activity.getSharedPreferences("bittu_ai_hub_v1", Context.MODE_PRIVATE) }
     private var selectedModelId = hubPrefs.getString("selected_model", "openrouter/free") ?: "openrouter/free"
     private var freeModelCatalog: List<Pair<String, String>> = listOf(
         "openrouter/free" to "OpenRouter Free Router"
     )
-    private val bg = Color.rgb(5, 8, 17)
-    private val muted = Color.rgb(155, 166, 190)
+    private val bg = Color.rgb(9, 9, 13)            // #09090D
+    private val muted = Color.rgb(158, 158, 168)
     private val bhashaXUrl = "https://projectmy929-commits.github.io/BhashaX/"
     private lateinit var page: LinearLayout
     private lateinit var input: EditText
@@ -93,26 +97,27 @@ class BittuDashboard(
         page = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
-            setPadding(dp(18), dp(22), dp(18), dp(12))
+            setPadding(dp(16), dp(16), dp(16), dp(10))
         }
-        page.addView(header(), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
+        page.addView(header(), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(54)))
         page.addView(statusView.apply {
             text = "●  CHECKING BITTU SERVER..."
-            textSize = 11f
+            textSize = 10f
             setTextColor(cyan)
-            setPadding(dp(4), dp(12), 0, dp(8))
+            setPadding(dp(3), dp(7), 0, dp(7))
         })
         val scroll = ScrollView(activity).apply {
             isFillViewport = true
             clipToPadding = false
+            scrollBarStyle = View.SCROLLBARS_INSIDE_OVERLAY
         }
         pageBody = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, dp(14))
+            setPadding(0, dp(8), 0, dp(16))
         }
         scroll.addView(pageBody)
         page.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        page.addView(bottomNav(), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(62)))
+        page.addView(bottomNav(), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(66)))
         showTab(0)
         return page
     }
@@ -122,18 +127,39 @@ class BittuDashboard(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val ghost = ImageView(activity).apply {
-            setImageResource(R.drawable.ic_bittu_ghost)
-            contentDescription = "BITTU ghost mascot"
+        val mark = ImageView(activity).apply {
+            setImageResource(R.drawable.ic_bittu_logo)
+            contentDescription = "BITTU AI logo"
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
-        row.addView(ghost, lp(dp(42), dp(42)))
+        row.addView(mark, lp(dp(38), dp(38)))
         val title = column().apply {
-            addView(label("BITTU AI", 19f, Color.WHITE, true))
-            addView(label("Your personal Android AI agent", 10f, muted))
+            addView(label("BITTU AI", 18f, primaryText, true))
+            addView(label("Personal AI assistant", 10f, muted))
         }
-        row.addView(title, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(10) })
-        row.addView(pill("●  PERSONAL", blue))
+        row.addView(title, LinearLayout.LayoutParams(0, -2, 1f).apply {
+            leftMargin = dp(9)
+        })
+        val notifications = TextView(activity).apply {
+            text = "♧"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(primaryText)
+            background = rounded(surface, 15)
+            contentDescription = "Notifications"
+            setOnClickListener { onNotifications() }
+        }
+        row.addView(notifications, lp(dp(42), dp(42)).apply { rightMargin = dp(7) })
+        val profile = TextView(activity).apply {
+            text = "●"
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTextColor(cyan)
+            background = rounded(surface, 15)
+            contentDescription = "Profile and personal settings"
+            setOnClickListener { onProfile() }
+        }
+        row.addView(profile, lp(dp(42), dp(42)))
         return row
     }
 
@@ -141,53 +167,66 @@ class BittuDashboard(
         val bar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = rounded(Color.rgb(15, 20, 35), 24)
-            setPadding(dp(5), dp(5), dp(5), dp(5))
+            background = rounded(surface, 22)
+            setPadding(dp(4), dp(5), dp(4), dp(5))
         }
-        listOf("⌂\nHome", "▤\nChat", "◉\nVoice", "⌘\nTools").forEachIndexed { index, title ->
+        val items = listOf(
+            "⌂\nHome", "▤\nChat", "✦\nStudio", "◇\nTIYAN", "⋯\nMore"
+        )
+        items.forEachIndexed { index, title ->
             val item = TextView(activity).apply {
                 text = title
                 gravity = Gravity.CENTER
                 textSize = 10f
-                setTextColor(if (activeTab == index) Color.WHITE else muted)
-                background = if (activeTab == index) rounded(blue, 20) else null
+                setTextColor(if (activeTab == index) primaryText else muted)
+                background = if (activeTab == index) rounded(Color.rgb(57, 17, 27), 16) else null
+                minHeight = dp(52)
+                contentDescription = title.substringAfter("\\n")
                 setOnClickListener { showTab(index) }
             }
             bar.addView(item, LinearLayout.LayoutParams(0, -1, 1f).apply {
-                setMargins(dp(3), 0, dp(3), 0)
+                setMargins(dp(2), 0, dp(2), 0)
             })
         }
         return bar
     }
 
     private fun showTab(tab: Int) {
-        activeTab = tab
         openPage(
             when (tab) {
                 0 -> "home"
                 1 -> "chat"
-                2 -> "voice"
-                else -> "tools"
+                2 -> "labs"
+                3 -> "tiyan"
+                else -> "more"
             }
         )
     }
 
-    /** Each workspace feature gets its own focused page; bottom navigation remains persistent. */
+    /** Each workspace has its own focused screen; the 5-tab navigation stays persistent. */
     private fun openPage(destination: String) {
         if (destination != "bhashax") disposeBhashaXWebView()
         activePage = destination
+        activeTab = when (destination) {
+            "home" -> 0
+            "chat" -> 1
+            "labs", "studio" -> 2
+            "creator", "tiyan" -> 3
+            else -> 4
+        }
         pageBody.removeAllViews()
         when (destination) {
             "home" -> homeScreen()
             "chat" -> chatScreen()
             "voice" -> voiceScreen()
             "tools" -> toolsScreen()
+            "more" -> moreScreen()
             "bhashax" -> bhashaXScreen()
             "creator", "tiyan" -> creatorStudioScreen()
             "multi_ai" -> multiAiScreen()
             "admin" -> adminScreen()
             "prompt_lab" -> promptLabScreen()
-            "labs" -> featureStudioScreen()
+            "labs", "studio" -> featureStudioScreen()
             "home_studio" -> homeStudioScreen()
             "search" -> searchScreen()
             "visual" -> visualStudioScreen()
@@ -195,18 +234,27 @@ class BittuDashboard(
             "privacy" -> privacyScreen()
             else -> homeScreen()
         }
-        if (page.childCount > 0) {
-            page.removeViewAt(page.childCount - 1)
-        }
-        page.addView(bottomNav(), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(62)))
+        if (page.childCount > 0) page.removeViewAt(page.childCount - 1)
+        page.addView(bottomNav(), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(66)))
     }
 
     private fun pageHeader(title: String, subtitle: String) {
-        pageBody.addView(actionCard("←  HOME", View.OnClickListener { openPage("home") }),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply { bottomMargin = dp(12) })
-        pageBody.addView(label(title, 23f, Color.WHITE, true))
+        val backTab = if (activeTab == 1) 0 else activeTab
+        val backLabel = when (backTab) {
+            0 -> "HOME"
+            1 -> "CHAT"
+            2 -> "STUDIO"
+            3 -> "TIYAN"
+            else -> "MORE"
+        }
+        pageBody.addView(actionCard("‹  BACK TO $backLabel", View.OnClickListener {
+            showTab(backTab)
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply {
+            bottomMargin = dp(12)
+        })
+        pageBody.addView(label(title, 22f, primaryText, true))
         pageBody.addView(label(subtitle, 11f, muted).apply {
-            setPadding(0, dp(2), 0, dp(12))
+            setPadding(0, dp(3), 0, dp(14))
         })
     }
 
@@ -215,167 +263,162 @@ class BittuDashboard(
         subtitle: String,
         accent: Int = blue,
         action: () -> Unit
-    ): View = column().apply {
-        background = roundedGradient(
-            intArrayOf(
-                Color.rgb(Color.red(accent) / 3, Color.green(accent) / 3, Color.blue(accent) / 3),
-                Color.rgb(14, 21, 39)
-            ), 20
-        )
-        setPadding(dp(15), dp(13), dp(15), dp(13))
-        addView(label(title, 15f, Color.WHITE, true))
-        addView(label(subtitle, 10f, muted).apply {
-            setPadding(0, dp(3), 0, 0)
-        })
+    ): View = LinearLayout(activity).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        background = rounded(surface, 18).apply {
+            setStroke(dp(1), Color.rgb(43, 43, 51))
+        }
+        setPadding(dp(13), dp(12), dp(12), dp(12))
+        val accentMark = View(activity).apply {
+            background = rounded(accent, 3)
+        }
+        addView(accentMark, lp(dp(4), dp(38)).apply { rightMargin = dp(11) })
+        val details = column().apply {
+            addView(label(title, 14f, primaryText, true))
+            addView(label(subtitle, 10f, muted).apply {
+                setPadding(0, dp(3), 0, 0)
+            })
+        }
+        addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+        addView(label("›", 22f, muted))
         setOnClickListener { action() }
     }
 
     private fun homeScreen() {
-        pageBody.addView(label("Hello, welcome back 👋", 22f, Color.WHITE, true))
-        pageBody.addView(label("Aapka private personal AI agent taiyaar hai.", 12f, muted))
-        val hero = column().apply {
-            gravity = Gravity.CENTER
-            background = roundedGradient(intArrayOf(Color.rgb(19, 37, 85), Color.rgb(12, 18, 39)), 26)
-            setPadding(dp(16), dp(18), dp(16), dp(18))
-        }
-        val character = ImageView(activity).apply {
-            val bitmap = loadBittuHero()
-            if (bitmap != null) {
-                setImageBitmap(bitmap)
-            } else {
-                setImageResource(R.drawable.ic_bittu_ghost)
+        pageBody.addView(label("Namaste 👋", 12f, cyan, true))
+        pageBody.addView(label("Aaj kya karna hai?", 25f, primaryText, true))
+        pageBody.addView(label(
+            "Chat, voice aur AI workspaces — sab ek hi jagah.",
+            12f, muted
+        ))
+
+        val composer = column().apply {
+            background = rounded(surface, 22).apply {
+                setStroke(dp(1), Color.rgb(49, 49, 58))
             }
-            contentDescription = "BITTU 3D AI assistant with futuristic holographic controls"
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
+            setPadding(dp(14), dp(13), dp(14), dp(13))
         }
-        hero.addView(character, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(286)))
-        hero.addView(label("💀 BITTU AI", 20f, Color.WHITE, true))
-        hero.addView(label("Your 3D personal Android assistant", 11f, muted))
-        hero.addView(pill("START A CHAT  →", blue).apply {
-            setOnClickListener { showTab(1) }
+        composer.addView(label("ASK BITTU", 10f, cyan, true))
+        val prompt = EditText(activity).apply {
+            hint = "Bittu se kuch bhi poochhein…"
+            setHintTextColor(muted)
+            setTextColor(primaryText)
+            textSize = 15f
+            minLines = 2
+            maxLines = 4
+            background = rounded(fieldSurface, 15)
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        composer.addView(prompt, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
+            topMargin = dp(7)
         })
-        pageBody.addView(hero, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
-            topMargin = dp(18); bottomMargin = dp(18)
+        val composerActions = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val liveTalk = compactButton("◉  Live Talk").apply {
+            setOnClickListener { onLiveTalk() }
+        }
+        composerActions.addView(liveTalk, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+            rightMargin = dp(7)
         })
-        pageBody.addView(label("YOUR WORKSPACES", 11f, cyan, true).apply {
-            setPadding(0, dp(12), 0, dp(7))
+        val ask = pill("ASK BITTU  ↑", blue).apply {
+            textSize = 12f
+            setPadding(dp(18), dp(13), dp(18), dp(13))
+            setOnClickListener {
+                val message = prompt.text.toString().trim()
+                if (message.isBlank()) {
+                    Toast.makeText(activity, "Pehle apna sawaal likhein.", Toast.LENGTH_SHORT).show()
+                } else {
+                    prompt.setText("")
+                    openPage("chat")
+                    onSend(message)
+                }
+            }
+        }
+        composerActions.addView(ask, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+            leftMargin = dp(7)
         })
-        pageBody.addView(moduleCard(
-            "💀  BITTU AI CHAT",
-            "Main assistant · Hindi, Hinglish, voice aur cloud memory",
-            accent = blue
-        ) { showTab(1) }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
-            bottomMargin = dp(8)
+        composer.addView(composerActions, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
+            topMargin = dp(9)
         })
-        pageBody.addView(moduleCard(
-            "💀  MULTI-AI HUB",
-            "Free AI models choose karein · switch aur auto fallback",
-            accent = skullRed
-        ) { openPage("multi_ai") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
-            bottomMargin = dp(8)
-        })
-        pageBody.addView(moduleCard(
-            "⚡  TIYAN AI · AGENT STUDIO",
-            "Specialist agents banayein, save karein aur run karein",
-            accent = blue
-        ) { openPage("tiyan") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
-            bottomMargin = dp(8)
-        })
-        pageBody.addView(moduleCard(
-            "📘  BHASHA-X · PDF TRANSLATOR",
-            "PDF padhein, OCR karein aur Hindi translation export karein",
-            accent = cyan
-        ) { openPage("bhashax") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
-            bottomMargin = dp(8)
-        })
-        pageBody.addView(moduleCard(
-            "✦  PROMPT LAB",
-            "Study, writing, coding aur research ke ready-made tools",
-            accent = skullRed
-        ) { openPage("prompt_lab") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
-            bottomMargin = dp(8)
-        })
-        pageBody.addView(moduleCard(
-            "✦  AI FEATURE STUDIO",
-            "Quiz, Flashcards, YouTube discussion, data analysis aur capability status",
-            accent = cyan
-        ) { openPage("labs") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
-            bottomMargin = dp(8)
-        })
-        pageBody.addView(moduleCard(
-            "✦  HOME STUDIO · BOT + AI EMPLOYEE",
-            "WhatsApp bot flows design karein aur AI employee se tasks karayein",
-            accent = Color.rgb(37, 145, 132)
-        ) { openPage("home_studio") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
-            bottomMargin = dp(8)
-        })
-        pageBody.addView(moduleCard(
-            "💀  ADMIN CONSOLE",
-            "Apne account ka verified role aur secure admin status dekhein",
-            accent = skullRed
-        ) { openPage("admin") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
-            bottomMargin = dp(8)
-        })
-        pageBody.addView(moduleCard(
-            "⌕  Web Search",
-            "SearXNG-powered search from the BITTU server",
-        ) { openPage("search") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
-            bottomMargin = dp(8)
-        })
-        pageBody.addView(moduleCard(
-            "🖼  Photo & Poster Studio",
-            "Image understanding aur movie-poster gallery status",
-        ) { openPage("visual") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
-            bottomMargin = dp(8)
-        })
-        pageBody.addView(moduleCard(
-            "🎙  Voice Assistant",
-            "Hindi, Hinglish aur English voice controls",
-        ) { showTab(2) }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
-            bottomMargin = dp(8)
-        })
-        pageBody.addView(moduleCard(
-            "⏻  Power Button Assistant",
-            "BITTU ko Android ka default digital assistant set karein",
-        ) { openPage("assistant") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
-            bottomMargin = dp(8)
-        })
-        pageBody.addView(moduleCard(
-            "⌘  Command Center",
-            "Phone actions, routines, memory aur app connections",
-        ) { showTab(3) }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
-            bottomMargin = dp(8)
-        })
-        pageBody.addView(moduleCard(
-            "🛡  Privacy & Security",
-            "Permissions, account safety aur data controls",
-        ) { openPage("privacy") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
-            bottomMargin = dp(8)
+        pageBody.addView(composer, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
+            topMargin = dp(18)
         })
 
         pageBody.addView(label("QUICK ACTIONS", 11f, cyan, true).apply {
-            setPadding(0, dp(14), 0, dp(4))
+            setPadding(0, dp(23), 0, dp(8))
         })
-        val actions = listOf(
-            "✦  Ask Bittu" to { showTab(1) },
-            "◉  Talk to Bittu" to onListen,
-            "⌁  Hey Bittu · Wake word" to onWakeWord,
-            "♙  Personal Agent & Privacy" to onProfile,
-            "⌖  Location / Maps" to onLocation,
-            "♧  Notifications" to onNotifications,
-            "▦  Installed Apps · bolo 'Apps dikhao'" to { onSend("installed apps dikhao") },
-            "🧪  BITTU Self Check" to onDiagnostics,
-            "⏹  Stop listening" to onStopListening,
-            "◼  Stop speaking" to onStopSpeech,
-            "🔇  Mute / unmute voice" to onToggleMute,
-            "↪  Sign out" to onLogout
-        )
-        actions.forEach { (name, action) ->
-            pageBody.addView(actionCard(name, action), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply {
-                topMargin = dp(7)
-            })
+        val quickRowOne = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        quickRowOne.addView(moduleCard("Translate", "PDF · BhashaX", cyan) {
+            openPage("bhashax")
+        }, LinearLayout.LayoutParams(0, dp(86), 1f).apply { rightMargin = dp(6) })
+        quickRowOne.addView(moduleCard("Research", "Web search", blue) {
+            openPage("search")
+        }, LinearLayout.LayoutParams(0, dp(86), 1f).apply { leftMargin = dp(6) })
+        pageBody.addView(quickRowOne, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(86)))
+
+        val quickRowTwo = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
         }
+        quickRowTwo.addView(moduleCard("Study", "Quiz · Notes · Flashcards", cyan) {
+            openPage("labs")
+        }, LinearLayout.LayoutParams(0, dp(86), 1f).apply {
+            topMargin = dp(9); rightMargin = dp(6)
+        })
+        quickRowTwo.addView(moduleCard("Photo tools", "Ask about an image", blue) {
+            openPage("visual")
+        }, LinearLayout.LayoutParams(0, dp(86), 1f).apply {
+            topMargin = dp(9); leftMargin = dp(6)
+        })
+        pageBody.addView(quickRowTwo, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(95)))
+
+        pageBody.addView(label("YOUR WORKSPACES", 11f, cyan, true).apply {
+            setPadding(0, dp(24), 0, dp(8))
+        })
+        val workspaceRowOne = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        workspaceRowOne.addView(moduleCard("AI Feature Studio", "Study & creation tools", blue) {
+            openPage("labs")
+        }, LinearLayout.LayoutParams(0, dp(96), 1f).apply { rightMargin = dp(6) })
+        workspaceRowOne.addView(moduleCard("Multi-AI Hub", "Choose free models", cyan) {
+            openPage("multi_ai")
+        }, LinearLayout.LayoutParams(0, dp(96), 1f).apply { leftMargin = dp(6) })
+        pageBody.addView(workspaceRowOne, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(96)))
+
+        val workspaceRowTwo = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        workspaceRowTwo.addView(moduleCard("TIYAN AI", "Build & run your agents", cyan) {
+            openPage("tiyan")
+        }, LinearLayout.LayoutParams(0, dp(96), 1f).apply {
+            topMargin = dp(9); rightMargin = dp(6)
+        })
+        workspaceRowTwo.addView(moduleCard("BhashaX", "PDF · OCR · Translation", blue) {
+            openPage("bhashax")
+        }, LinearLayout.LayoutParams(0, dp(96), 1f).apply {
+            topMargin = dp(9); leftMargin = dp(6)
+        })
+        pageBody.addView(workspaceRowTwo, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(105)))
+
+        pageBody.addView(label("MORE TOOLS", 11f, cyan, true).apply {
+            setPadding(0, dp(23), 0, dp(7))
+        })
+        pageBody.addView(moduleCard("Command Center", "Phone actions, routines and app connections", blue) {
+            openPage("tools")
+        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(74)).apply { bottomMargin = dp(8) })
+        pageBody.addView(moduleCard("Live Talk & Voice", "Speak naturally with BITTU", cyan) {
+            openPage("voice")
+        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(74)))
+        pageBody.addView(label(
+            "Image generation is not connected yet. Its workspace will appear here as Coming Soon when the provider is ready.",
+            10f, muted
+        ).apply { setPadding(dp(2), dp(12), dp(2), dp(8)) })
     }
 
 
@@ -391,7 +434,7 @@ class BittuDashboard(
     }
 
     private fun multiAiScreen() {
-        pageHeader("💀 MULTI-AI HUB", "Sirf free OpenRouter models. Selected model BITTU chats mein use hoga.")
+        pageHeader("Multi-AI Hub", "Available free models ko choose karein. Selected model BITTU chat mein use hoga.")
         pageBody.addView(label("CURRENT MODEL", 11f, cyan, true))
         val selectedLabel = label(selectedModelId, 15f, Color.WHITE, true)
         pageBody.addView(selectedLabel)
@@ -435,7 +478,7 @@ class BittuDashboard(
     }
 
     private fun adminScreen() {
-        pageHeader("💀 ADMIN CONSOLE", "Role server verify karta hai; app ya user khud ko Admin nahi bana sakta.")
+        pageHeader("ADMIN CONSOLE", "Role server verify karta hai; app ya user khud ko Admin nahi bana sakta.")
         pageBody.addView(label("SIGNED-IN ACCOUNT", 11f, cyan, true))
         val userId = currentUserId?.takeIf { it.isNotBlank() }
         pageBody.addView(label(userId ?: "Sign in required", 12f, Color.WHITE, true))
@@ -507,7 +550,7 @@ class BittuDashboard(
             textSize = 14f
             minLines = 3
             maxLines = 5
-            background = rounded(Color.rgb(22, 29, 48), 18)
+            background = rounded(Color.rgb(32, 32, 39), 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pageBody.addView(taskInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(116)).apply {
@@ -534,85 +577,139 @@ class BittuDashboard(
     }
 
     private fun chatScreen() {
-        pageHeader("AI CHAT", "Aapke personal BITTU assistant ke saath private conversation.")
-        pageBody.addView(label("AI CHAT", 12f, cyan, true))
-        pageBody.addView(label("Talk naturally with Bittu", 22f, Color.WHITE, true))
+        pageBody.addView(label("BITTU CHAT", 10f, cyan, true))
+        pageBody.addView(label("Aapki conversation", 23f, primaryText, true))
+        pageBody.addView(label(
+            "Hindi, Hinglish ya English mein baat karein. Model aur tools kabhi bhi badal sakte hain.",
+            11f, muted
+        ))
+        val modelRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        modelRow.addView(pill("●  PRIVATE CHAT", surface).apply {
+            setTextColor(cyan)
+        }, LinearLayout.LayoutParams(0, dp(34), 1f))
+        modelRow.addView(compactButton("MODEL  ⚙").apply {
+            setOnClickListener { openPage("multi_ai") }
+        }, lp(dp(105), dp(38)))
+        pageBody.addView(modelRow, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply {
+            topMargin = dp(9)
+        })
+
         val chatCard = column().apply {
-            background = rounded(Color.rgb(13, 18, 31), 22)
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            // The same conversation view is reused when the user revisits the Chat tab.
-            // Detach it from the previous card before adding it to this card.
+            background = rounded(surface, 20).apply {
+                setStroke(dp(1), Color.rgb(43, 43, 51))
+            }
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+            // Keep the existing transcript source, but present it in a calm,
+            // scrollable conversation surface instead of a large plain card.
             (conversationView.parent as? ViewGroup)?.removeView(conversationView)
-            addView(conversationView.apply {
-                setTextColor(Color.WHITE)
-                textSize = 14f
-                setPadding(0, dp(4), 0, dp(4))
-            })
+            addView(ScrollView(activity).apply {
+                isFillViewport = true
+                addView(conversationView.apply {
+                    setTextColor(primaryText)
+                    textSize = 14f
+                    setLineSpacing(dp(4).toFloat(), 1.05f)
+                    setPadding(dp(2), dp(4), dp(2), dp(4))
+                })
+            }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(290)))
         }
         pageBody.addView(chatCard, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
-            topMargin = dp(14); bottomMargin = dp(14)
+            topMargin = dp(11); bottomMargin = dp(12)
         })
+
         input = EditText(activity).apply {
-            hint = "Message Bittu..."
+            hint = "Bittu se kuch bhi poochhein…"
             setHintTextColor(muted)
-            setTextColor(Color.WHITE)
+            setTextColor(primaryText)
             textSize = 14f
-            setSingleLine(false)
-            background = rounded(Color.rgb(22, 29, 48), 18)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            minLines = 2
+            maxLines = 4
+            background = rounded(fieldSurface, 17)
+            setPadding(dp(13), dp(12), dp(13), dp(12))
         }
-        pageBody.addView(input, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(54)))
-        pageBody.addView(actionCard("➤  SEND MESSAGE", View.OnClickListener {
-            val text = input.text.toString().trim()
-            if (text.isNotEmpty()) {
-                input.setText("")
-                onSend(text)
+        pageBody.addView(input, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(78)))
+        val actions = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        actions.addView(compactButton("＋ Photo").apply {
+            setOnClickListener {
+                onChooseImage("Is photo mein kya dikh raha hai? Simple Hindi mein samjhao.")
             }
-        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
-        pageBody.addView(actionCard("◉  Speak instead", onListen), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply {
+        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(4) })
+        actions.addView(compactButton("◉ Voice").apply {
+            setOnClickListener { onListen() }
+        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+            leftMargin = dp(4); rightMargin = dp(4)
+        })
+        actions.addView(pill("SEND  ↑", blue).apply {
+            textSize = 12f
+            setPadding(dp(17), dp(13), dp(17), dp(13))
+            setOnClickListener {
+                val message = input.text.toString().trim()
+                if (message.isBlank()) {
+                    Toast.makeText(activity, "Message likhein.", Toast.LENGTH_SHORT).show()
+                } else {
+                    input.setText("")
+                    onSend(message)
+                }
+            }
+        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(4) })
+        pageBody.addView(actions, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
             topMargin = dp(8)
         })
+        pageBody.addView(label(
+            "Photo analysis sends the image to the configured vision provider. Do not attach passwords, IDs or confidential documents.",
+            10f, muted
+        ).apply { setPadding(dp(2), dp(7), dp(2), dp(10)) })
     }
 
     private fun voiceScreen() {
+        pageHeader("Live Talk", "BITTU se bina type kiye baat karein.")
         pageBody.gravity = Gravity.CENTER_HORIZONTAL
-        pageHeader("BITTU VOICE", "Live Talk mein BITTU reply ke baad dobara sunta hai. Stop button ya 'Bittu band' bolkar session khatam karein.")
-        pageBody.addView(label("BITTU VOICE", 11f, cyan, true))
-        pageBody.addView(label("I'm listening", 24f, Color.WHITE, true))
-        pageBody.addView(label("Tap the microphone and speak naturally", 11f, muted))
-        pageBody.addView(OrbView(activity), lp(dp(210), dp(210)).apply {
-            topMargin = dp(26); bottomMargin = dp(24)
-        })
-        pageBody.addView(pill("●  TAP TO SPEAK", blue).apply {
-            textSize = 14f
-            setPadding(dp(28), dp(16), dp(28), dp(16))
-            setOnClickListener { onListen() }
-        })
-        pageBody.addView(actionCard(
-            "◉  START LIVE TALK · CONTINUOUS CONVERSATION",
-            View.OnClickListener { onLiveTalk() }
-        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)).apply {
-            topMargin = dp(12)
-        })
-        pageBody.addView(label(
-            "Live Talk keeps the mic active in a visible foreground notification. It is turn-by-turn voice chat, not simultaneous full-duplex audio. Say 'Bittu band' or tap Stop to release the microphone.",
-            10f, muted
-        ).apply { setPadding(0, dp(8), 0, dp(6)) })
-        pageBody.addView(label("Hindi · Hinglish · English", 11f, muted).apply {
+        val voicePanel = column().apply {
             gravity = Gravity.CENTER
+            background = rounded(surface, 24).apply {
+                setStroke(dp(1), Color.rgb(49, 49, 58))
+            }
+            setPadding(dp(16), dp(20), dp(16), dp(20))
+        }
+        voicePanel.addView(label("READY TO LISTEN", 10f, cyan, true))
+        voicePanel.addView(OrbView(activity), lp(dp(184), dp(184)).apply {
+            topMargin = dp(12); bottomMargin = dp(12)
         })
-        pageBody.addView(actionCard("Hey Bittu · Wake word", onWakeWord), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply {
-            topMargin = dp(8)
+        voicePanel.addView(label("Tap to start speaking", 19f, primaryText, true))
+        voicePanel.addView(label(
+            "Microphone starts only after you choose a voice action.",
+            11f, muted
+        ))
+        voicePanel.addView(pill("◉  START LIVE TALK", blue).apply {
+            textSize = 13f
+            setPadding(dp(24), dp(15), dp(24), dp(15))
+            setOnClickListener { onLiveTalk() }
         })
-        pageBody.addView(actionCard("⏹  Stop listening", onStopListening), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply {
-            topMargin = dp(8)
+        pageBody.addView(voicePanel, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
+            topMargin = dp(10)
         })
-        pageBody.addView(actionCard("◼  Stop speaking", onStopSpeech), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply {
-            topMargin = dp(8)
+        pageBody.addView(actionCard("🎙  TAP-TO-SPEAK · ONE QUESTION", onListen),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(10) })
+        pageBody.addView(label("VOICE CONTROLS", 10f, cyan, true).apply {
+            setPadding(0, dp(21), 0, dp(7))
         })
-        pageBody.addView(actionCard("🔇  Mute / unmute voice", onToggleMute), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply {
-            topMargin = dp(8)
-        })
+        pageBody.addView(actionCard("Hey Bittu · Wake word", onWakeWord),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
+        pageBody.addView(actionCard("⏹  Stop listening", onStopListening),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
+        pageBody.addView(actionCard("◼  Stop speaking", onStopSpeech),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
+        pageBody.addView(actionCard("🔇  Mute / unmute voice", onToggleMute),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
+        pageBody.addView(label(
+            "Live Talk listens turn-by-turn while its visible foreground notification is active; it is not full-duplex audio. Say 'Bittu band' or tap Stop to release the microphone.",
+            10f, muted
+        ).apply { setPadding(0, dp(12), 0, dp(8)) })
     }
 
     /**
@@ -634,7 +731,7 @@ class BittuDashboard(
             textSize = 13f
             minLines = 2
             maxLines = 3
-            background = rounded(Color.rgb(22, 29, 48), 18)
+            background = rounded(Color.rgb(32, 32, 39), 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pageBody.addView(commandInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
@@ -705,7 +802,7 @@ class BittuDashboard(
             textSize = 13f
             minLines = 2
             maxLines = 3
-            background = rounded(Color.rgb(22, 29, 48), 18)
+            background = rounded(Color.rgb(32, 32, 39), 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pageBody.addView(noteInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
@@ -985,7 +1082,7 @@ class BittuDashboard(
             textSize = 13f
             setSingleLine(true)
             filters = arrayOf(InputFilter.LengthFilter(BittuAgentStore.MAX_NAME_LENGTH))
-            background = rounded(Color.rgb(22, 29, 48), 16)
+            background = rounded(Color.rgb(32, 32, 39), 16)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         val descriptionInput = EditText(activity).apply {
@@ -995,7 +1092,7 @@ class BittuDashboard(
             textSize = 13f
             minLines = 2
             maxLines = 3
-            background = rounded(Color.rgb(22, 29, 48), 16)
+            background = rounded(Color.rgb(32, 32, 39), 16)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         val instructionsInput = EditText(activity).apply {
@@ -1005,7 +1102,7 @@ class BittuDashboard(
             textSize = 13f
             minLines = 4
             maxLines = 6
-            background = rounded(Color.rgb(22, 29, 48), 16)
+            background = rounded(Color.rgb(32, 32, 39), 16)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pageBody.addView(nameInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(54)).apply {
@@ -1055,7 +1152,7 @@ class BittuDashboard(
         BittuAgentTemplates.all.forEach { template ->
             val added = savedAgents.any { it.templateId == template.id }
             val card = column().apply {
-                background = rounded(Color.rgb(17, 25, 43), 16)
+                background = rounded(Color.rgb(23, 23, 29), 16)
                 setPadding(dp(13), dp(9), dp(13), dp(9))
                 addView(label(template.name, 14f, Color.WHITE, true))
                 addView(label(template.description, 10f, muted))
@@ -1084,7 +1181,7 @@ class BittuDashboard(
 
     private fun addAgentProfileCard(profile: BittuAgentProfile) {
         val card = column().apply {
-            background = roundedGradient(intArrayOf(Color.rgb(22, 39, 73), Color.rgb(14, 21, 39)), 18)
+            background = roundedGradient(intArrayOf(Color.rgb(22, 39, 73), Color.rgb(32, 32, 39)), 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             addView(label(profile.name, 15f, Color.WHITE, true))
             if (profile.description.isNotBlank()) {
@@ -1183,7 +1280,7 @@ class BittuDashboard(
             textSize = 13f
             minLines = 2
             maxLines = 3
-            background = rounded(Color.rgb(22, 29, 48), 18)
+            background = rounded(Color.rgb(32, 32, 39), 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pageBody.addView(topicInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(78)).apply {
@@ -1220,7 +1317,7 @@ class BittuDashboard(
             setTextColor(Color.WHITE)
             textSize = 13f
             setSingleLine(true)
-            background = rounded(Color.rgb(22, 29, 48), 16)
+            background = rounded(Color.rgb(32, 32, 39), 16)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pageBody.addView(videoInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)))
@@ -1257,7 +1354,7 @@ class BittuDashboard(
             textSize = 12f
             minLines = 4
             maxLines = 8
-            background = rounded(Color.rgb(22, 29, 48), 18)
+            background = rounded(Color.rgb(32, 32, 39), 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pageBody.addView(dataInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(142)).apply {
@@ -1301,8 +1398,6 @@ class BittuDashboard(
         routes.forEach { (title, destination) ->
             pageBody.addView(actionCard(title, View.OnClickListener {
                 if (destination == "chat") showTab(1)
-                else if (destination == "voice") showTab(2)
-                else if (destination == "tools") showTab(3)
                 else openPage(destination)
             }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
                 topMargin = dp(7)
@@ -1342,7 +1437,7 @@ class BittuDashboard(
             textSize = 14f
             minLines = 2
             maxLines = 3
-            background = rounded(Color.rgb(22, 29, 48), 18)
+            background = rounded(Color.rgb(32, 32, 39), 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pageBody.addView(queryInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(82)))
@@ -1384,7 +1479,7 @@ class BittuDashboard(
             textSize = 13f
             minLines = 2
             maxLines = 3
-            background = rounded(Color.rgb(22, 29, 48), 18)
+            background = rounded(Color.rgb(32, 32, 39), 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pageBody.addView(questionInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(82)))
@@ -1407,7 +1502,7 @@ class BittuDashboard(
             setTextColor(Color.WHITE)
             textSize = 13f
             setSingleLine(true)
-            background = rounded(Color.rgb(22, 29, 48), 18)
+            background = rounded(Color.rgb(32, 32, 39), 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pageBody.addView(movieInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)))
@@ -1503,6 +1598,69 @@ class BittuDashboard(
         ).apply { setPadding(0, dp(10), 0, 0) })
     }
 
+    private fun moreScreen() {
+        pageBody.addView(label("MORE", 10f, cyan, true))
+        pageBody.addView(label("Tools & settings", 23f, primaryText, true))
+        pageBody.addView(label("Additional workspaces, device controls and account options.", 11f, muted))
+
+        pageBody.addView(label("AI WORKSPACES", 10f, cyan, true).apply {
+            setPadding(0, dp(20), 0, dp(7))
+        })
+        listOf(
+            Triple("Multi-AI Hub", "Choose a free model and change the active chat model", "multi_ai"),
+            Triple("BhashaX Translator", "PDF text extraction, OCR and translation", "bhashax"),
+            Triple("Web Research", "Search the web using the configured search service", "search"),
+            Triple("Photo & Poster Studio", "Ask about a selected photo or search movie posters", "visual"),
+            Triple("Prompt Lab", "Ready-made prompts for writing, coding and study", "prompt_lab"),
+            Triple("Home Studio", "Bot flows and AI employee workspace", "home_studio")
+        ).forEach { (title, subtitle, route) ->
+            pageBody.addView(moduleCard(title, subtitle, blue) { openPage(route) },
+                lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(70)).apply { bottomMargin = dp(7) })
+        }
+
+        pageBody.addView(label("PHONE & VOICE", 10f, cyan, true).apply {
+            setPadding(0, dp(18), 0, dp(7))
+        })
+        listOf(
+            Triple("Command Center", "Phone actions, timers, routines and app launch", "tools"),
+            Triple("Live Talk & Voice", "Tap-to-speak, wake word and speech controls", "voice"),
+            Triple("Default Assistant Setup", "Set BITTU as Android digital assistant", "assistant")
+        ).forEach { (title, subtitle, route) ->
+            pageBody.addView(moduleCard(title, subtitle, cyan) { openPage(route) },
+                lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(70)).apply { bottomMargin = dp(7) })
+        }
+
+        pageBody.addView(label("MEMORY & ACCOUNT", 10f, cyan, true).apply {
+            setPadding(0, dp(18), 0, dp(7))
+        })
+        pageBody.addView(moduleCard("Saved Memory", "Ask BITTU to show the current profile memory", blue) {
+            openPage("chat")
+            onSend("meri memory dikhao")
+        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(70)).apply { bottomMargin = dp(7) })
+        pageBody.addView(moduleCard("Privacy & Security", "Data handling, permissions and account controls", cyan) {
+            openPage("privacy")
+        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(70)).apply { bottomMargin = dp(7) })
+        pageBody.addView(actionCard("♙  Profile & Personal Mode", onProfile),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
+        pageBody.addView(actionCard("♧  Notifications", onNotifications),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
+        pageBody.addView(actionCard("↪  Sign out", onLogout),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
+        pageBody.addView(actionCard("⚠  Delete my BITTU account", onDeleteAccount),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
+
+        pageBody.addView(label("APP CONNECTIONS", 10f, cyan, true).apply {
+            setPadding(0, dp(18), 0, dp(7))
+        })
+        addPluginHub()
+
+        pageBody.addView(moduleCard("Admin Console", "Visible only to accounts whose server-side role is verified", skullRed) {
+            openPage("admin")
+        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(70)).apply {
+            topMargin = dp(16); bottomMargin = dp(14)
+        })
+    }
+
     private fun privacyScreen() {
         pageHeader("PRIVACY & SECURITY", "Security controls server aur Android platform par enforce hote hain, CSS se nahi.")
         listOf(
@@ -1543,7 +1701,7 @@ class BittuDashboard(
             val card = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = rounded(Color.rgb(18, 25, 42), 16)
+                background = rounded(Color.rgb(23, 23, 29), 16)
                 setPadding(dp(12), dp(8), dp(8), dp(8))
             }
             val details = column().apply {
@@ -1642,17 +1800,20 @@ class BittuDashboard(
         TextView(activity).apply {
             this.text = text
             textSize = 13f
-            setTextColor(Color.WHITE)
+            setTextColor(primaryText)
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), 0, dp(12), 0)
-            background = rounded(Color.rgb(18, 25, 42), 17)
+            setPadding(dp(15), dp(8), dp(12), dp(8))
+            minHeight = dp(48)
+            background = rounded(surface, 16).apply {
+                setStroke(dp(1), Color.rgb(42, 42, 50))
+            }
             setOnClickListener(action)
         }
 
     private fun pill(text: String, color: Int): TextView = TextView(activity).apply {
         this.text = text
         textSize = 10f
-        setTextColor(Color.WHITE)
+        setTextColor(primaryText)
         gravity = Gravity.CENTER
         background = rounded(color, 30)
         setPadding(dp(14), dp(9), dp(14), dp(9))
