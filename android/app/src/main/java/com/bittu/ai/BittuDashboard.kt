@@ -64,6 +64,7 @@ class BittuDashboard(
     private val cyan = Color.rgb(69, 231, 245)
     private val bg = Color.rgb(5, 8, 17)
     private val muted = Color.rgb(155, 166, 190)
+    private val bhashaXUrl = "https://projectmy929-commits.github.io/BhashaX/"
     private lateinit var page: LinearLayout
     private lateinit var input: EditText
     private lateinit var pageBody: LinearLayout
@@ -617,7 +618,7 @@ class BittuDashboard(
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    if (url?.startsWith(BHASHAX_URL) == true || url?.contains("projectmy929-commits.github.io/BhashaX") == true) {
+                    if (url?.startsWith(bhashaXUrl) == true || url?.contains("projectmy929-commits.github.io/BhashaX") == true) {
                         bhashaXStatusView?.text = "●  BHASHAX CONNECTED · PDF PICKER + DOWNLOADS READY"
                         installBhashaXDownloadHook(view)
                     }
@@ -645,7 +646,7 @@ class BittuDashboard(
         bhashaXWebView = webView
         bhashaXStatusView = label("Connecting to BhashaX…", 10f, cyan)
         openPage("bhashax")
-        webView.loadUrl(BHASHAX_URL)
+        webView.loadUrl(bhashaXUrl)
     }
 
     private fun isAllowedBhashaXPage(uri: Uri): Boolean =
