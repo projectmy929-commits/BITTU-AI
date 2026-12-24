@@ -26,10 +26,10 @@ class TestBittuIdentityPrompt(unittest.TestCase):
         self.assertEqual(answer, "Main BITTU AI hoon.")
         kwargs = router.generate_with_fallback.call_args.kwargs
         self.assertEqual(kwargs["system_prompt"], BITTU_SYSTEM_PROMPT)
-        self.assertIn("Your assistant name is always BITTU AI", kwargs["system_prompt"])
+        self.assertIn("Your name is BITTU AI", kwargs["system_prompt"])
         self.assertIn("Hariom Ojha", kwargs["system_prompt"])
-        self.assertIn("project was created and", kwargs["system_prompt"])
-        self.assertIn("Do not invent details", kwargs["system_prompt"])
+        self.assertIn("The project creator is Hariom Ojha", kwargs["system_prompt"])
+        self.assertIn("invent model-training facts", kwargs["system_prompt"])
         self.assertNotIn("Nemotron", router.generate_with_fallback.call_args.args[0])
         self.assertIn("Never insult, tease, scold, argue", BITTU_SYSTEM_PROMPT)
         self.assertIn("Never say you remember the user's name", BITTU_SYSTEM_PROMPT)
