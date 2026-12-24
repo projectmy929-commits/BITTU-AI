@@ -207,33 +207,6 @@ export function parseAssistantIntent(input, options = {}) {
     return { type: "calendar.query", range: /\bafternoon\b/i.test(text) ? "afternoon" : "today" };
   }
 
-  const calendarIntent = createCalendarIntent(text, context);
-  if (calendarIntent) return calendarIntent;
-
-  const shoppingMatch = text.match(/\b(?:add|put|include)\s+(.+?)\s+(?:to|in|on)\s+(?:my\s+)?(?:shopping|grocery)\s+list\b/i);
-  if (shoppingMatch) {
-    const items = shoppingMatch[1].split(/,| and /i).map((item) => item.trim().replace(/[.!?]+$/, "")).filter(Boolean);
-    if (items.length) return { type: "shopping.add", items };
-  }
-
-  if (/\b(?:remind me|set a reminder)\b/i.test(text)) {
-    const titleMatch = text.match(/\bto\s+(.+)$/i);
-    const date = resolveDatePhrase(text, context.now, context.timeZone);
-    const clock = resolveClock(text);
-    if (!titleMatch) return { type: "followup", question: "What should I remind you about?", followupType: "reminder-title" };
-    if (!date) return { type: "followup", question: "What date should I set the reminder for?", followupType: "reminder-date", originalText: text };
-    if (!clock) return { type: "followup", question: "What time should I set the reminder for?", followupType: "reminder-time", originalText: text };
-    const dueAt = makeZonedDateTime(date.year, date.month, date.day, clock.hour, clock.minute, context.timeZone);
-    return {
-      type: "reminder.create",
-      title: titleMatch[1].trim().replace(/[.!?]+$/, ""),
-      dueAt,
-      date: dateKey(date),
-      timeZone: context.timeZone,
-      displayTime: formatWhen(dueAt, context.timeZone)
-    };
-  }
-
   const emailMatch = text.match(/\bdraft(?:\s+an?)?\s+email\s+to\s+(.+?)\s+(?:saying|that)\s+([\s\S]+)/i);
   if (emailMatch) {
     const recipientQuery = emailMatch[1].trim().replace(/[.,!?]+$/, "");
@@ -258,6 +231,34 @@ export function parseAssistantIntent(input, options = {}) {
       recipient: candidates[0],
       body: emailMatch[2].trim(),
       subject: "Message from BITTU"
+    };
+  }
+
+  // Draft bodies are untrusted content; identify the draft before scanning its body for action phrases.
+  const calendarIntent = createCalendarIntent(text, context);
+  if (calendarIntent) return calendarIntent;
+
+  const shoppingMatch = text.match(/\b(?:add|put|include)\s+(.+?)\s+(?:to|in|on)\s+(?:my\s+)?(?:shopping|grocery)\s+list\b/i);
+  if (shoppingMatch) {
+    const items = shoppingMatch[1].split(/,| and /i).map((item) => item.trim().replace(/[.!?]+$/, "")).filter(Boolean);
+    if (items.length) return { type: "shopping.add", items };
+  }
+
+  if (/\b(?:remind me|set a reminder)\b/i.test(text)) {
+    const titleMatch = text.match(/\bto\s+(.+)$/i);
+    const date = resolveDatePhrase(text, context.now, context.timeZone);
+    const clock = resolveClock(text);
+    if (!titleMatch) return { type: "followup", question: "What should I remind you about?", followupType: "reminder-title" };
+    if (!date) return { type: "followup", question: "What date should I set the reminder for?", followupType: "reminder-date", originalText: text };
+    if (!clock) return { type: "followup", question: "What time should I set the reminder for?", followupType: "reminder-time", originalText: text };
+    const dueAt = makeZonedDateTime(date.year, date.month, date.day, clock.hour, clock.minute, context.timeZone);
+    return {
+      type: "reminder.create",
+      title: titleMatch[1].trim().replace(/[.!?]+$/, ""),
+      dueAt,
+      date: dateKey(date),
+      timeZone: context.timeZone,
+      displayTime: formatWhen(dueAt, context.timeZone)
     };
   }
 
