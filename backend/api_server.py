@@ -90,6 +90,11 @@ class VisionAnalyzeRequest(BaseModel):
     image_data_url: str = Field(..., min_length=100, max_length=6_000_000)
 
 
+class ImageSearchRequest(BaseModel):
+    query: str = Field(..., min_length=2, max_length=200)
+    limit: int = Field(default=10, ge=1, le=12)
+
+
 def _validate_vision_image_data_url(value: str) -> int:
     """Accept only a small base64 JPEG data URL; never log or persist its contents."""
     prefix = "data:image/jpeg;base64,"
@@ -394,6 +399,35 @@ def chat(
             status_code=500,
             detail="BITTU AI could not process the request.",
         ) from exc
+
+
+@app.post("/search/images")
+def search_images(
+    request: ImageSearchRequest,
+    http_request: Request,
+    authorization: Optional[str] = Header(default=None),
+):
+    """Return authenticated SearXNG image previews; image URLs must be HTTPS."""
+    query = request.query.strip()
+    if not security.validate_input(query, max_length=200):
+        raise HTTPException(status_code=400, detail="Invalid image search query.")
+    user_id, _ = authenticate_supabase_user(authorization)
+    client_id = f"{user_id}:{get_client_id(http_request)}"
+    if security.is_rate_limited(client_id):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many requests. Please try again shortly.",
+            headers={"Retry-After": "60"},
+        )
+    result = ai_brain.web_search.search_images(query, max_results=request.limit)
+    if not result.get("success"):
+        return {
+            "success": False,
+            "provider": result.get("provider", "searxng"),
+            "results": [],
+            "error": result.get("error") or "No image results were found.",
+        }
+    return result
 
 
 @app.post("/vision/analyze")
