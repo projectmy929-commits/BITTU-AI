@@ -664,36 +664,50 @@ class BittuDashboard(
                 }
                 const fileName = this.download || "BhashaX-export.txt";
                 const objectUrl = this.href;
-                fetch(objectUrl).then(response => response.blob()).then(blob => {
-                  if (blob.size > 40 * 1024 * 1024) throw new Error("Export too large");
+                fetch(objectUrl).then(response => {
+                  if (!response.ok) throw new Error("Export blob unavailable");
+                  return response.blob();
+                }).then(async blob => {
+                  if (blob.size <= 0 || blob.size > 40 * 1024 * 1024) {
+                    throw new Error("Export must be between 1 byte and 40 MB");
+                  }
                   if (!window.BhashaXAndroid) throw new Error("Native export bridge unavailable");
                   const mime = blob.type || (fileName.toLowerCase().endsWith(".pdf") ? "application/pdf" : "text/plain");
-                  const reader = new FileReader();
-                  reader.onloadend = function () {
-                    const dataUrl = String(reader.result || "");
-                    const comma = dataUrl.indexOf(",");
-                    if (comma <= 0) throw new Error("Could not read export");
-                    const data = dataUrl.slice(comma + 1);
-                    const downloadId = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
-                    if (!window.BhashaXAndroid.beginDownload(downloadId, fileName, mime)) {
-                      throw new Error("Could not start native download");
-                    }
-                    const chunkSize = 256 * 1024;
-                    for (let offset = 0; offset < data.length; offset += chunkSize) {
-                      const chunk = data.slice(offset, offset + chunkSize);
-                      if (!window.BhashaXAndroid.appendDownloadChunk(downloadId, chunk)) {
-                        window.BhashaXAndroid.abortDownload(downloadId);
+                  const downloadId = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
+                  if (!window.BhashaXAndroid.beginDownload(downloadId, fileName, mime)) {
+                    throw new Error("Could not start native download");
+                  }
+                  try {
+                    const chunkSize = 192 * 1024;
+                    for (let offset = 0; offset < blob.size; offset += chunkSize) {
+                      const buffer = await new Promise((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = () => resolve(reader.result);
+                        reader.onerror = () => reject(new Error("Could not read export chunk"));
+                        reader.readAsArrayBuffer(blob.slice(offset, offset + chunkSize));
+                      });
+                      const bytes = new Uint8Array(buffer);
+                      let binary = "";
+                      for (let index = 0; index < bytes.length; index += 0x8000) {
+                        binary += String.fromCharCode.apply(null, bytes.subarray(index, index + 0x8000));
+                      }
+                      const encoded = btoa(binary);
+                      if (!window.BhashaXAndroid.appendDownloadChunk(downloadId, encoded)) {
                         throw new Error("Export chunk could not be saved");
                       }
                     }
                     if (!window.BhashaXAndroid.finishDownload(downloadId)) {
-                      window.BhashaXAndroid.abortDownload(downloadId);
                       throw new Error("Export could not be finalized");
                     }
-                  };
-                  reader.readAsDataURL(blob);
+                  } catch (error) {
+                    window.BhashaXAndroid.abortDownload(downloadId);
+                    throw error;
+                  }
                 }).catch(error => {
                   console.error("BhashaX export failed", error);
+                  if (window.BhashaXAndroid) {
+                    window.BhashaXAndroid.abortDownload("");
+                  }
                 });
               };
             })();
