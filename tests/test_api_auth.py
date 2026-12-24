@@ -6,7 +6,31 @@ from unittest.mock import MagicMock, patch
 import requests
 from fastapi import HTTPException
 
-from backend.api_server import authenticate_supabase_user
+from backend.api_server import (
+    authenticate_supabase_user,
+    _is_free_openrouter_model,
+    _configured_admin_user_ids,
+    _is_admin_user,
+)
+
+
+class TestMultiAiAndAdminAllowlist(unittest.TestCase):
+    def test_only_free_openrouter_model_ids_are_accepted(self):
+        self.assertTrue(_is_free_openrouter_model("openrouter/free"))
+        self.assertTrue(_is_free_openrouter_model("tencent/hy4-flash:free"))
+        self.assertTrue(_is_free_openrouter_model("deepseek/deepseek-r1:free"))
+        self.assertFalse(_is_free_openrouter_model("openai/gpt-4.1"))
+        self.assertFalse(_is_free_openrouter_model("anthropic/claude-sonnet"))
+        self.assertFalse(_is_free_openrouter_model("openrouter/free:paid"))
+
+    @patch.dict("os.environ", {"BITTU_ADMIN_USER_IDS": "11111111-1111-4111-8111-111111111111"})
+    def test_admin_role_is_only_granted_by_server_allowlist(self):
+        self.assertTrue(_is_admin_user("11111111-1111-4111-8111-111111111111"))
+        self.assertFalse(_is_admin_user("22222222-2222-4222-8222-222222222222"))
+        self.assertEqual(
+            _configured_admin_user_ids(),
+            {"11111111-1111-4111-8111-111111111111"},
+        )
 
 
 class TestSupabaseAuthentication(unittest.TestCase):

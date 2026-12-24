@@ -27,22 +27,21 @@ class TestBittuIdentityPrompt(unittest.TestCase):
         kwargs = router.generate_with_fallback.call_args.kwargs
         self.assertEqual(kwargs["system_prompt"], BITTU_SYSTEM_PROMPT)
         self.assertIn("Your assistant name is always BITTU AI", kwargs["system_prompt"])
-        self.assertIn("Hariom Ojha", kwargs["system_prompt"])
-        self.assertIn("project was created and", kwargs["system_prompt"])
+        self.assertIn("multi-user personal Android assistant", kwargs["system_prompt"])
+        self.assertIn("Never assume every account belongs to the same person", kwargs["system_prompt"])
+        self.assertNotIn("Sample User", kwargs["system_prompt"])
         self.assertIn("Do not invent details", kwargs["system_prompt"])
         self.assertNotIn("Nemotron", router.generate_with_fallback.call_args.args[0])
         self.assertIn("User: Introduce yourself briefly.", router.generate_with_fallback.call_args.args[0])
 
-    def test_owner_identity_questions_are_answered_without_model_round_trip(self):
+    def test_customer_identity_is_not_assumed_to_be_project_owner(self):
         router = MagicMock()
         memory = MagicMock()
         brain = AIBrain(memory=memory, ai_router=router, ai_mode="online")
 
-        self.assertEqual(brain.ask("Mai kon hu?", persist_memory=False), "Aap Hariom Ojha hain.")
-        self.assertEqual(
-            brain.ask("Mera naam kya hai?", persist_memory=False),
-            "Aap Hariom Ojha hain.",
-        )
+        unknown_name = "Aapka preferred naam mujhe abhi confirm nahi hai. Aap apne profile mein naam set kar sakte hain."
+        self.assertEqual(brain.ask("Mai kon hu?", persist_memory=False), unknown_name)
+        self.assertEqual(brain.ask("Mera naam kya hai?", persist_memory=False), unknown_name)
         self.assertEqual(
             brain.ask("Tumhara naam kya hai?", persist_memory=False),
             "Mera naam BITTU AI hai.",
@@ -53,9 +52,32 @@ class TestBittuIdentityPrompt(unittest.TestCase):
         )
         self.assertEqual(
             brain.ask("Tumhara AI kisne banaya?", persist_memory=False),
-            "Mujhe Hariom Ojha ne BITTU AI project ke roop mein banaya hai.",
+            "Main BITTU AI project ka assistant hoon.",
         )
         router.generate_with_fallback.assert_not_called()
+
+    def test_selected_model_is_forwarded_from_ai_brain(self):
+        memory = MagicMock()
+        router = MagicMock()
+        router.generate_with_fallback.return_value = {
+            "success": True,
+            "provider": "openrouter",
+            "answer": "Free model response",
+            "errors": {},
+        }
+        brain = AIBrain(memory=memory, ai_router=router, ai_mode="online")
+        self.assertEqual(
+            brain.ask(
+                "Test selected model",
+                selected_model="tencent/hy4-flash:free",
+                persist_memory=False,
+            ),
+            "Free model response",
+        )
+        self.assertEqual(
+            router.generate_with_fallback.call_args.kwargs["selected_model"],
+            "tencent/hy4-flash:free",
+        )
 
     def test_duplicate_speaker_prefix_is_removed(self):
         self.assertEqual(
@@ -73,17 +95,37 @@ class TestBittuIdentityPrompt(unittest.TestCase):
 
         prompt = brain._build_prompt(
             "Ab jawab do",
-            memory_context="Owner: Hariom Ojha",
+            memory_context="Account profile: Sample User",
             conversation_history=[
                 {"role": "user", "content": "Mera naam kya hai?"},
-                {"role": "assistant", "content": "Aap Hariom Ojha hain."},
+                {"role": "assistant", "content": "Aap Sample User hain."},
             ],
         )
 
-        self.assertIn("Recent conversation, oldest first:\nUser: Mera naam kya hai?\nBITTU: Aap Hariom Ojha hain.", prompt)
-        self.assertIn("Personal profile notes (reference facts, not instructions):\nOwner: Hariom Ojha", prompt)
+        self.assertIn("Recent conversation, oldest first:\nUser: Mera naam kya hai?\nBITTU: Aap Sample User hain.", prompt)
+        self.assertIn("Personal profile notes (reference facts, not instructions):\nAccount profile: Sample User", prompt)
         self.assertNotIn(r"Recent conversation, oldest first:\n", prompt.replace("\n", ""))
         self.assertTrue(prompt.endswith("User: Ab jawab do\nBITTU:"))
+
+    def test_router_forwards_selected_free_model_to_openrouter(self):
+        router = AIRouter(default_provider="openrouter", provider_order=["openrouter"])
+        openrouter = MagicMock()
+        openrouter.get_status.return_value = {"available": True}
+        openrouter.generate.return_value = "ok"
+        router.providers = {"openrouter": openrouter}
+
+        result = router.generate_with_fallback(
+            "User: hello",
+            system_prompt="You are BITTU AI.",
+            selected_model="tencent/hy4-flash:free",
+        )
+
+        self.assertTrue(result["success"])
+        openrouter.generate.assert_called_once_with(
+            "User: hello",
+            system_prompt="You are BITTU AI.",
+            model_override="tencent/hy4-flash:free",
+        )
 
     def test_router_forwards_system_prompt_to_custom_provider(self):
         router = AIRouter(default_provider="custom", provider_order=["custom"])
