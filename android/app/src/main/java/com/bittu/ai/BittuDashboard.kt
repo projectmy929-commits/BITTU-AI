@@ -20,6 +20,7 @@ import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.text.InputFilter
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -664,20 +665,35 @@ class BittuDashboard(
                 const objectUrl = this.href;
                 fetch(objectUrl).then(response => response.blob()).then(blob => {
                   if (blob.size > 40 * 1024 * 1024) throw new Error("Export too large");
+                  if (!window.BhashaXAndroid) throw new Error("Native export bridge unavailable");
+                  const mime = blob.type || (fileName.toLowerCase().endsWith(".pdf") ? "application/pdf" : "text/plain");
                   const reader = new FileReader();
                   reader.onloadend = function () {
                     const dataUrl = String(reader.result || "");
                     const comma = dataUrl.indexOf(",");
-                    if (comma > 0 && window.BhashaXAndroid) {
-                      window.BhashaXAndroid.saveDownload(
-                        fileName,
-                        blob.type || (fileName.toLowerCase().endsWith(".pdf") ? "application/pdf" : "text/plain"),
-                        dataUrl.slice(comma + 1)
-                      );
+                    if (comma <= 0) throw new Error("Could not read export");
+                    const data = dataUrl.slice(comma + 1);
+                    const downloadId = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
+                    if (!window.BhashaXAndroid.beginDownload(downloadId, fileName, mime)) {
+                      throw new Error("Could not start native download");
+                    }
+                    const chunkSize = 256 * 1024;
+                    for (let offset = 0; offset < data.length; offset += chunkSize) {
+                      const chunk = data.slice(offset, offset + chunkSize);
+                      if (!window.BhashaXAndroid.appendDownloadChunk(downloadId, chunk)) {
+                        window.BhashaXAndroid.abortDownload(downloadId);
+                        throw new Error("Export chunk could not be saved");
+                      }
+                    }
+                    if (!window.BhashaXAndroid.finishDownload(downloadId)) {
+                      window.BhashaXAndroid.abortDownload(downloadId);
+                      throw new Error("Export could not be finalized");
                     }
                   };
                   reader.readAsDataURL(blob);
-                }).catch(error => console.error("BhashaX export failed", error));
+                }).catch(error => {
+                  console.error("BhashaX export failed", error);
+                });
               };
             })();
         """.trimIndent()
@@ -712,8 +728,8 @@ class BittuDashboard(
             setHintTextColor(muted)
             setTextColor(Color.WHITE)
             textSize = 13f
-            singleLine = true
-            maxLength = BittuAgentStore.MAX_NAME_LENGTH
+            setSingleLine(true)
+            filters = arrayOf(InputFilter.LengthFilter(BittuAgentStore.MAX_NAME_LENGTH))
             background = rounded(Color.rgb(22, 29, 48), 16)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
