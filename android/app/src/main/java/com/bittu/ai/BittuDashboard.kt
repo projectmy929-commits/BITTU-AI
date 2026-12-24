@@ -452,13 +452,24 @@ class BittuDashboard(
 
     private fun multiAiScreen() {
         pageHeader("Multi-AI Hub", "Sirf free OpenRouter models. Selected model BITTU chats mein use hoga.")
-        pageBody.addView(label("CURRENT MODEL", 11f, cyan, true))
-        val selectedLabel = label(selectedModelId, 15f, Color.WHITE, true)
+        pageBody.addView(statePanel(
+            "ACTIVE MODEL",
+            "$selectedModelId · requests use the current BITTU server configuration.",
+            cyan,
+            "✦"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(10) })
+        val selectedLabel = label(selectedModelId, 15f, primaryText, true)
         pageBody.addView(selectedLabel)
         pageBody.addView(label(
             "Free models par provider ki request limits ho sakti hain. Ye unlimited service nahi hai. Paid models yahan allow nahi hain.",
             10f, muted
         ).apply { setPadding(0, dp(5), 0, dp(12)) })
+        pageBody.addView(statePanel(
+            "FREE MODEL CATALOGUE",
+            "Provider model availability and request quotas can change. Refresh the list to check the current server catalogue.",
+            muted,
+            "◌"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(10) })
         pageBody.addView(actionCard("↻  LOAD / REFRESH FREE MODEL LIST", View.OnClickListener {
             selectedLabel.text = "Loading free model catalogue…"
             onLoadFreeModels { models ->
@@ -727,8 +738,13 @@ class BittuDashboard(
     }
     private fun toolsScreen() {
         pageHeader("COMMAND CENTER", "Phone ke local actions aur personal tools ek jagah.")
-        pageBody.addView(label("BITTU COMMAND CENTER", 12f, cyan, true))
-        pageBody.addView(label("Command Mode", 24f, Color.WHITE, true))
+        pageBody.addView(statePanel(
+            "ON-DEVICE COMMAND ROUTER",
+            "Local phone actions are handled before cloud AI. Permissions and Android system confirmation remain under your control.",
+            cyan,
+            "⌘"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(10) })
+        pageBody.addView(label("Command Mode", 24f, primaryText, true))
         pageBody.addView(label(
             "Hindi, Hinglish ya English mein command likhein. Phone actions local router se chalti hain.",
             12f, muted
@@ -862,12 +878,12 @@ class BittuDashboard(
 
     private fun bhashaXScreen() {
         pageHeader("BHASHA-X PDF TRANSLATOR", "Ab BhashaX BITTU ke andar hi khulega.")
-        pageBody.addView(label(
-            "Privacy: PDF ka extracted text Hindi translation ke liye third-party MyMemory service ko bheja jata hai. OCR model files internet se load hoti hain. Confidential, medical, financial, identity ya password documents upload na karein.",
-            11f, muted
-        ).apply {
-            setPadding(0, dp(6), 0, dp(12))
-        })
+        pageBody.addView(statePanel(
+            "DOCUMENT PRIVACY",
+            "Extracted PDF text translation ke liye third-party MyMemory service ko bheja ja sakta hai. OCR model files internet se load hoti hain. Confidential, medical, financial, identity ya password documents upload na karein.",
+            BittuDesignSystem.Warning,
+            "!"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(10) })
 
         if (bhashaXWebView == null) {
             pageBody.addView(actionCard(
@@ -896,7 +912,11 @@ class BittuDashboard(
             ), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply {
                 bottomMargin = dp(8)
             })
-            bhashaXStatusView = label("Loading BhashaX…", 10f, cyan)
+            bhashaXStatusView = label("Loading BhashaX…", 10f, cyan).apply {
+                background = BittuDesignSystem.panel(activity, 14)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                contentDescription = "BhashaX loading status"
+            }
             pageBody.addView(bhashaXStatusView)
             pageBody.addView(
                 bhashaXWebView,
@@ -1150,7 +1170,12 @@ class BittuDashboard(
         })
         val savedAgents = agentStore.all()
         if (savedAgents.isEmpty()) {
-            pageBody.addView(label("Abhi koi saved agent nahi hai. Neeche se template add karein ya apna banayein.", 11f, muted))
+            pageBody.addView(statePanel(
+                "NO AGENTS YET",
+                "Apna pehla agent banayein ya neeche se specialist template add karein. Profiles is phone par locally save hote hain.",
+                muted,
+                "＋"
+            ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(8) })
         } else {
             savedAgents.forEach { profile -> addAgentProfileCard(profile) }
         }
@@ -1425,9 +1450,12 @@ class BittuDashboard(
             "Direct PDF / Excel / XLSX file analytics — Bhasha-X handles PDF translation/OCR; this page currently analyzes pasted text and tables."
         )
         pending.forEach { item ->
-            pageBody.addView(actionCard("△  $item", View.OnClickListener {
-                Toast.makeText(activity, item, Toast.LENGTH_LONG).show()
-            }), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
+            pageBody.addView(statePanel(
+                "COMING SOON",
+                item,
+                BittuDesignSystem.Warning,
+                "△"
+            ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
                 topMargin = dp(7)
             })
         }
@@ -1523,10 +1551,12 @@ class BittuDashboard(
                 onSearchPosters(title)
             }
         }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
-        pageBody.addView(label(
-            "Poster gallery SearXNG image results par depend karti hai. Kuch movies ke liye image preview na milna possible hai.",
-            10f, muted
-        ).apply { setPadding(0, dp(8), 0, dp(10)) })
+        pageBody.addView(statePanel(
+            "IMAGE SEARCH",
+            "Poster gallery BITTU ke SearXNG image-search endpoint par depend karti hai. Results na milne par title ya spelling badalkar search karein.",
+            muted,
+            "▧"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { topMargin = dp(8) })
         renderPosterGallery()
     }
 
@@ -1598,7 +1628,8 @@ class BittuDashboard(
         val roleHeld = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             runCatching {
                 val manager = activity.getSystemService(android.app.role.RoleManager::class.java)
-                manager?.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT) == true &&
+                manager != null &&
+                    manager.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT) &&
                     manager.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)
             }.getOrDefault(false)
         } else false
