@@ -771,7 +771,7 @@ class BittuDashboard(
         pageBody.addView(actionCard("🔇  Mute / unmute voice", onToggleMute),
             lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
         pageBody.addView(label(
-            "Live Talk listens turn-by-turn while its visible foreground notification is active; it is not full-duplex audio. Say 'Bittu band' or tap Stop to release the microphone.",
+            "Hey Bittu starts only after you enable it and grant microphone + notification permission. It can resume when you reopen BITTU; the visible notification stays available. Tap Stop or say 'Bittu band' to turn it off.",
             10f, muted
         ).apply { setPadding(0, dp(12), 0, dp(8)) })
     }
