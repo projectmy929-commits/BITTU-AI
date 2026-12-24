@@ -61,6 +61,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingContactAction: String = PhoneCommandRouter.ContactAction.CALL.name
     private var pendingWakeWordStart = false
     private var pendingLiveTalkStart = false
+    private var pendingAssistantListen = false
+    private var assistantInvocationPending = false
+    private var sessionRestoreComplete = false
     private var pendingVisionQuestion = "Is photo mein kya dikh raha hai? Simple Hindi mein samjhao."
     private var pendingBhashaXFileCallback: ValueCallback<Array<Uri>>? = null
     private val networkExecutor = Executors.newSingleThreadExecutor()
@@ -82,6 +85,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val PRIVACY_POLICY_URL = "https://bittu-ai-web.onrender.com/privacy.html"
         private const val BHASHAX_URL = "https://projectmy929-commits.github.io/BhashaX/"
         const val EXTRA_START_LISTENING = "com.bittu.ai.EXTRA_START_LISTENING"
+        const val EXTRA_ASSISTANT_INVOCATION = "com.bittu.ai.EXTRA_ASSISTANT_INVOCATION"
         const val EXTRA_PENDING_TORCH_COMMAND = "com.bittu.ai.EXTRA_PENDING_TORCH_COMMAND"
         const val EXTRA_CONTACT_ACTION = "com.bittu.ai.EXTRA_CONTACT_ACTION"
         private const val CONTACT_PICK_REQUEST = 105
@@ -92,6 +96,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         pendingContactAction = savedInstanceState?.getString(STATE_PENDING_CONTACT_ACTION)
             ?: PhoneCommandRouter.ContactAction.CALL.name
+        assistantInvocationPending = isAssistantInvocation(intent)
 
         bittuCore = BittuV2Core(this)
         authRepository = SupabaseAuthRepository(this)
@@ -109,6 +114,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
+                    sessionRestoreComplete = true
                     if (session != null) {
                         createAssistantDashboard()
                         status.text = if (cloudMemorySynced) {
@@ -116,6 +122,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         } else {
                             "BITTU signed in. Local memory kept; cloud sync pending."
                         }
+                        if (assistantInvocationPending) consumeAssistantInvocation()
+                    } else if (assistantInvocationPending) {
+                        // The system assistant must still be useful without an account:
+                        // allow local phone commands, but keep cloud AI/auth gated.
+                        bittuCore.setAccountId(null)
+                        createAssistantDashboard()
+                        status.text = "Guest assistant ready. Sign in for cloud AI and memory."
                     } else {
                         showAuthScreen("Sign in to use AI chat and permanent cloud memory.")
                     }
@@ -123,7 +136,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (_: Exception) {
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        showAuthScreen("Sign-in check needs internet. You can use local commands offline.")
+                        sessionRestoreComplete = true
+                        if (assistantInvocationPending) {
+                            bittuCore.setAccountId(null)
+                            createAssistantDashboard()
+                            status.text = "Offline guest assistant ready. Cloud AI needs sign-in and internet."
+                        } else {
+                            showAuthScreen("Sign-in check needs internet. You can use local commands offline.")
+                        }
                     }
                 }
             }
@@ -374,8 +394,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         registerNetworkMonitor()
         handleContactPickerIntent(intent)
 
-        if (intent.getBooleanExtra(EXTRA_START_LISTENING, false)) {
-            status.post { requestMicrophoneAndListen() }
+        if (assistantInvocationPending || isAssistantInvocation(intent)) {
+            consumeAssistantInvocation()
         }
         intent.getStringExtra(EXTRA_PENDING_TORCH_COMMAND)?.let { command ->
             status.post {
@@ -627,15 +647,51 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (intent != null) {
             setIntent(intent)
             if (handlePasswordRecoveryIntent(intent)) return
-            if (dashboardCreated) {
-                handleContactPickerIntent(intent)
-                if (intent.getBooleanExtra(EXTRA_START_LISTENING, false)) {
-                    intent.removeExtra(EXTRA_START_LISTENING)
-                    status.post {
-                        if (!isFinishing && !isDestroyed) requestMicrophoneAndListen()
-                    }
+            if (isAssistantInvocation(intent)) {
+                assistantInvocationPending = true
+                if (sessionRestoreComplete && !dashboardCreated) {
+                    bittuCore.setAccountId(null)
+                    createAssistantDashboard()
                 }
+                if (dashboardCreated) consumeAssistantInvocation()
+            } else if (dashboardCreated) {
+                handleContactPickerIntent(intent)
             }
+        }
+    }
+
+    private fun isAssistantInvocation(source: Intent?): Boolean {
+        return source?.getBooleanExtra(EXTRA_START_LISTENING, false) == true ||
+            source?.getBooleanExtra(EXTRA_ASSISTANT_INVOCATION, false) == true ||
+            source?.action == Intent.ACTION_ASSIST
+    }
+
+    /** Consume one system assistant invocation and start one user-requested voice turn. */
+    private fun consumeAssistantInvocation() {
+        if (!assistantInvocationPending && !isAssistantInvocation(intent)) return
+        assistantInvocationPending = false
+        intent?.removeExtra(EXTRA_START_LISTENING)
+        intent?.removeExtra(EXTRA_ASSISTANT_INVOCATION)
+        dashboard?.showVoiceWorkspace()
+        status.post {
+            if (!isFinishing && !isDestroyed) startAssistantListening()
+        }
+    }
+
+    private fun startAssistantListening() {
+        stopListening()
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            status.text = "Speech recognition is unavailable on this phone."
+            speak("Is phone par speech recognition available nahi hai. Google speech services check karein.")
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED) {
+            status.text = "BITTU sun raha hai..."
+            startListening()
+        } else {
+            pendingAssistantListen = true
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MIC_REQUEST)
         }
     }
 
@@ -1093,6 +1149,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             PackageManager.PERMISSION_GRANTED) {
             startListening()
         } else {
+            pendingAssistantListen = false
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MIC_REQUEST)
         }
     }
@@ -1910,15 +1967,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             MIC_REQUEST -> {
                 if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
                     when {
+                        pendingAssistantListen -> {
+                            pendingAssistantListen = false
+                            statusOrNull("BITTU sun raha hai...")
+                            startListening()
+                        }
                         pendingLiveTalkStart -> startLiveTalkService()
                         pendingWakeWordStart -> startWakeWordService()
                         else -> startListening()
                     }
                 } else {
+                    pendingAssistantListen = false
                     pendingLiveTalkStart = false
                     pendingWakeWordStart = false
-                    Toast.makeText(this, "Microphone permission zaroori hai.",
-                        Toast.LENGTH_SHORT).show()
+                    statusOrNull("Microphone permission denied. Assistant voice is paused.")
+                    Toast.makeText(this, "BITTU ko sunne ke liye microphone permission allow karein.",
+                        Toast.LENGTH_LONG).show()
                 }
             }
             CAMERA_REQUEST -> {
