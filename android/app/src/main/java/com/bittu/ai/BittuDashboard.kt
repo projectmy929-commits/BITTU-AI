@@ -144,7 +144,7 @@ class BittuDashboard(
             background = rounded(Color.rgb(15, 20, 35), 24)
             setPadding(dp(5), dp(5), dp(5), dp(5))
         }
-        listOf("⌂\nHome", "▤\nChat", "◉\nVoice", "⌘\nTools").forEachIndexed { index, title ->
+        listOf("⌂\nHome", "▤\nChat", "◉\nVoice", "✦\nStudio").forEachIndexed { index, title ->
             val item = TextView(activity).apply {
                 text = title
                 gravity = Gravity.CENTER
@@ -167,7 +167,7 @@ class BittuDashboard(
                 0 -> "home"
                 1 -> "chat"
                 2 -> "voice"
-                else -> "tools"
+                else -> "studios"
             }
         )
     }
