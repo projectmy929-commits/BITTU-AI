@@ -102,7 +102,7 @@ def _validate_vision_image_data_url(value: str) -> int:
         raise HTTPException(status_code=400, detail="Invalid image data.")
     if not image_bytes or len(image_bytes) > 4 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Image must be smaller than 4 MB.")
-    if not image_bytes.startswith(b"\\xff\\xd8\\xff"):
+    if not image_bytes.startswith(b"\xff\xd8\xff"):
         raise HTTPException(status_code=415, detail="Image data is not a valid JPEG.")
     return len(image_bytes)
 
@@ -406,8 +406,6 @@ def analyze_vision_image(
     question = request.question.strip()
     if not security.validate_input(question, max_length=1500):
         raise HTTPException(status_code=400, detail="Invalid image question.")
-    image_bytes = _validate_vision_image_data_url(request.image_data_url)
-
     user_id, _ = authenticate_supabase_user(authorization)
     client_id = f"{user_id}:{get_client_id(http_request)}"
     if security.is_rate_limited(client_id):
@@ -417,6 +415,8 @@ def analyze_vision_image(
             headers={"Retry-After": "60"},
         )
 
+    # Authenticate and rate-limit before decoding any user-supplied image bytes.
+    image_bytes = _validate_vision_image_data_url(request.image_data_url)
     vision_provider = ai_brain.router.providers.get("openrouter")
     if vision_provider is None or not vision_provider.get_status().get("available"):
         raise HTTPException(
