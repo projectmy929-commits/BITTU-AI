@@ -36,7 +36,7 @@ class CustomProvider:
         try:
             return max(5.0, min(60.0, float(os.getenv("BITTU_MODEL_TIMEOUT", "20"))))
         except (TypeError, ValueError):
-            return 60.0
+            return 20.0
 
     @staticmethod
     def _is_allowed_url(value: str) -> bool:
