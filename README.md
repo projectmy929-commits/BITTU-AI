@@ -150,7 +150,7 @@ It adds authenticated ownership (`user_id` referencing `auth.users`), request ID
 
 ## Android workspace pages
 
-The Android Home screen is a module launcher. Bhasha-X, BITTU Creator Studio, Web Search, Photo & Poster status, Voice, Power Button Assistant, Command Center, and Privacy each open a focused page while keeping bottom navigation available.
+The Android UI follows the BITTU Premium Dark design system: #09090D background, #17171D surfaces, restrained #B5122A accent, and #EDEDF2 primary text. Home contains a chat composer, Live Talk, Translate/Generate/Research/Study quick actions and dedicated AI Feature Studio, Multi-AI, TIYAN and BhashaX workspaces. Five bottom tabs are Home, Chat, Studio, TIYAN and More. More groups Command Center, voice, search/photo tools, Prompt Lab, Home Studio, saved-memory shortcut, Plugin Hub, privacy and account controls. Image generation is marked Coming Soon until its provider is integrated. See docs/ANDROID_DESIGN_SYSTEM.md.
 
 - **BITTU Agent Studio:** create and save up to 30 custom agent profiles, add 8 built-in specialist templates, run saved agents through the current BITTU model, remix profiles, share their instructions through Android's share sheet, and delete profiles. Profiles are stored locally in private app storage and namespaced by the signed-in account. This is a reusable prompt-profile system, not a separate autonomous model runtime. It has no public marketplace, cloud sync, creator-payout or earnings feature.
 - **Floating Ghost:** the overlay UI/service and `SYSTEM_ALERT_WINDOW` permission have been removed. The Home mascot remains only as static branding.
