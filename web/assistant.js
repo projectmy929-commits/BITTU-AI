@@ -12,7 +12,7 @@ import {
 
 const SUPABASE_URL = "https://pwxnrkaqgqpktyflmvxq.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_s0cWWKgXsXUBzcNKjLnxoA_9Z__-qlN";
-const API_BASE = "https://bittu-ai.onrender.com";
+const API_BASE = window.BITTU_CONFIG?.apiBase || "https://bittu-ai.onrender.com";
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 });
