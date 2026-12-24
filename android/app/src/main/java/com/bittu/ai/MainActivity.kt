@@ -388,7 +388,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onToggleMute = { toggleSpeechMute() },
             onLogout = { confirmSignOut() },
             onPrivacyPolicy = { openPrivacyPolicy() },
-            onDeleteAccount = { confirmDeleteAccount() }
+            onDeleteAccount = { confirmDeleteAccount() },
+            onSignIn = { showAuthScreen("Sign in to unlock BITTU cloud AI and memory.") }
         )
         setContentView(dashboard!!.create())
         registerNetworkMonitor()
