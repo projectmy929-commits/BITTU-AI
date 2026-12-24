@@ -141,7 +141,7 @@ class TestBITTUProviders(unittest.TestCase):
         self.assertEqual(answer, "Free model response")
         call = provider.client.chat.completions.create.call_args
         self.assertEqual(call.kwargs["model"], "tencent/hy4-flash:free")
-        self.assertEqual(call.kwargs["max_tokens"], 768)
+        self.assertEqual(call.kwargs["max_tokens"], 384)
         self.assertEqual(
             call.kwargs["extra_body"],
             {"reasoning": {"effort": "none", "exclude": True}},
