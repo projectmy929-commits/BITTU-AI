@@ -48,6 +48,10 @@ class TestBittuIdentityPrompt(unittest.TestCase):
             "Mera naam BITTU AI hai.",
         )
         self.assertEqual(
+            brain.ask("What is your assistant name?", persist_memory=False),
+            "Mera naam BITTU AI hai.",
+        )
+        self.assertEqual(
             brain.ask("Tumhara AI kisne banaya?", persist_memory=False),
             "Mujhe Hariom Ojha ne BITTU AI project ke roop mein banaya hai.",
         )
