@@ -1546,11 +1546,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        runOnUiThread {
-            if (!isFinishing && !isDestroyed && pendingAiMessages.isEmpty()) {
-                status.text = "Internet available — checking BITTU server..."
-            }
-        }
+        // Only show "checking" when a new probe is actually scheduled.
+        // A throttled or already-running probe must not leave a stale checking label.
         checkBittuServerHealth()
     }
 
@@ -1560,6 +1557,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (now - lastServerHealthCheckAt < 15000L) return
         if (!serverHealthCheckInFlight.compareAndSet(false, true)) return
         lastServerHealthCheckAt = now
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed && pendingAiMessages.isEmpty()) {
+                status.text = "Checking BITTU server…"
+            }
+        }
 
         healthExecutor.execute {
             var connection: HttpURLConnection? = null
