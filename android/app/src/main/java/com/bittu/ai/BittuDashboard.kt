@@ -1,6 +1,8 @@
 package com.bittu.ai
 
 import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -10,6 +12,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.util.Base64
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -135,9 +138,20 @@ class BittuDashboard(
             background = roundedGradient(intArrayOf(Color.rgb(19, 37, 85), Color.rgb(12, 18, 39)), 26)
             setPadding(dp(16), dp(18), dp(16), dp(18))
         }
-        hero.addView(OrbView(activity), lp(dp(138), dp(138)))
-        hero.addView(label("I'm Bittu", 19f, Color.WHITE, true))
-        hero.addView(label("Ask anything. I'll help you.", 11f, muted))
+        val character = ImageView(activity).apply {
+            val bitmap = loadBittuHero()
+            if (bitmap != null) {
+                setImageBitmap(bitmap)
+            } else {
+                setImageResource(R.drawable.ic_bittu_ghost)
+            }
+            contentDescription = "BITTU 3D AI assistant with futuristic holographic controls"
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+        }
+        hero.addView(character, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(286)))
+        hero.addView(label("BITTU AI", 20f, Color.WHITE, true))
+        hero.addView(label("Your 3D personal Android assistant", 11f, muted))
         hero.addView(pill("START A CHAT  →", blue).apply {
             setOnClickListener { showTab(1) }
         })
@@ -240,6 +254,20 @@ class BittuDashboard(
             topMargin = dp(8)
         })
     }
+
+    /**
+     * The generated hero artwork ships inside the APK as text-safe Base64 chunks.
+     * It is decoded locally once per Home view and never requires a network request.
+     */
+    private fun loadBittuHero(): Bitmap? = runCatching {
+        val encoded = (1..4).joinToString(separator = "") { part ->
+            activity.assets.open("bittu_hero_%02d.txt".format(java.util.Locale.ROOT, part))
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText().trim() }
+        }
+        val bytes = Base64.decode(encoded, Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    }.getOrNull()
 
     private fun actionCard(text: String, action: () -> Unit): View =
         actionCard(text, View.OnClickListener { action() })
