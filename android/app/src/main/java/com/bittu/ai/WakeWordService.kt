@@ -38,6 +38,7 @@ class WakeWordService : Service() {
         private const val STATUS_PREFS = "bittu_wake_word_status"
         private const val STATUS_MESSAGE = "message"
         private const val STATUS_ACTIVE = "active"
+        private const val STATUS_ENABLED = "enabled"
     }
 
     private val running = AtomicBoolean(false)
@@ -58,13 +59,21 @@ class WakeWordService : Service() {
             stopWakeWord()
             return START_NOT_STICKY
         }
+        val optedIn = getSharedPreferences(STATUS_PREFS, MODE_PRIVATE)
+            .getBoolean(STATUS_ENABLED, false)
+        if (!optedIn) {
+            stopWakeWord()
+            return START_NOT_STICKY
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             saveStatus("Microphone permission missing. Hey Bittu is not listening.", false)
             updateNotification("Microphone permission required. Open BITTU to enable.")
             stopWakeWord()
             return START_NOT_STICKY
         }
-        if (!running.get()) {
+        if (running.get()) {
+            saveStatus("Hey Bittu is listening offline.", true)
+        } else {
             try {
                 startWakeWord()
             } catch (error: Exception) {
@@ -79,9 +88,10 @@ class WakeWordService : Service() {
                 saveStatus(message, false)
                 updateNotification(message)
                 stopWakeWord()
+                return START_NOT_STICKY
             }
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun startWakeWord() {
@@ -163,13 +173,17 @@ class WakeWordService : Service() {
                 }
             }
         } catch (error: Exception) {
-            if (running.get()) Log.e(TAG, "Wake-word audio loop failed", error)
+            if (running.get()) {
+                Log.e(TAG, "Wake-word audio loop failed", error)
+                saveStatus("Wake-word audio failed. Open BITTU and enable it again.", false)
+            }
             stopWakeWord()
         }
     }
 
     private fun onWakePhraseDetected() {
         if (!running.compareAndSet(true, false)) return
+        saveStatus("Wake phrase detected. BITTU is opening the voice session.", false)
         releaseAudioEngine()
 
         val voiceIntent = Intent(this, VoiceAssistantService::class.java).apply {
@@ -278,8 +292,15 @@ class WakeWordService : Service() {
             .apply()
     }
 
+    private fun setWakeWordEnabled(enabled: Boolean) {
+        getSharedPreferences(STATUS_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(STATUS_ENABLED, enabled)
+            .apply()
+    }
+
     private fun stopWakeWord() {
         running.set(false)
+        setWakeWordEnabled(false)
         releaseAudioEngine()
         stopForegroundCompat()
         stopSelf()
