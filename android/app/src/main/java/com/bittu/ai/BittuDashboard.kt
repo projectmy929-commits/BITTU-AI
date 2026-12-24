@@ -30,6 +30,7 @@ class BittuDashboard(
     private val conversationView: TextView,
     private val onSend: (String) -> Unit,
     private val onBhashaX: () -> Unit,
+    private val onChooseImage: (String) -> Unit,
     private val onListen: () -> Unit,
     private val onWakeWord: () -> Unit,
     private val onAssistantSetup: () -> Unit,
@@ -583,23 +584,35 @@ class BittuDashboard(
     }
 
     private fun visualStudioScreen() {
-        pageHeader("PHOTO & POSTER STUDIO", "Image-based AI ke liye dedicated workspace.")
-        pageBody.addView(moduleCard(
-            "🖼  Photo understanding",
-            "Photo upload, object reading aur image explanation",
-        ) {
-            Toast.makeText(activity, "Image upload aur vision-model backend abhi connected nahi hai.", Toast.LENGTH_LONG).show()
-        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(74)).apply { bottomMargin = dp(8) })
-        pageBody.addView(moduleCard(
-            "🎞  Movie poster search",
-            "Movie title se poster thumbnails aur gallery",
-        ) {
-            Toast.makeText(activity, "Poster image gallery abhi connected nahi hai; search page text/source links deta hai.", Toast.LENGTH_LONG).show()
-        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(74)).apply { bottomMargin = dp(8) })
+        pageHeader("PHOTO & POSTER STUDIO", "Choose a photo and ask BITTU to explain what is visible.")
+        val questionInput = EditText(activity).apply {
+            hint = "Example: Is photo mein kya dikh raha hai? Hindi mein samjhao."
+            setHintTextColor(muted)
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            minLines = 2
+            maxLines = 3
+            background = rounded(Color.rgb(22, 29, 48), 18)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        pageBody.addView(questionInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(82)))
+        pageBody.addView(actionCard("🖼  CHOOSE PHOTO & ASK BITTU", View.OnClickListener {
+            val question = questionInput.text.toString().trim()
+                .ifBlank { "Is photo mein kya dikh raha hai? Simple Hindi mein samjhao." }
+            onChooseImage(question)
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(54)).apply { topMargin = dp(9) })
         pageBody.addView(label(
-            "Abhi BITTU ka chat API text-only hai. Photo understanding ke liye compatible vision model aur image-upload endpoint; poster previews ke liye safe image-search results + thumbnail UI chahiye. Is page ko ready dikhane ke bajay integration pending rakha gaya hai.",
+            "Privacy: photo BITTU server se OpenRouter ke free vision route par analyze hogi. BITTU is API par image ko chat memory mein save nahi karta. Confidential documents, IDs, passwords ya private photos upload na karein.",
             11f, muted
-        ))
+        ).apply { setPadding(0, dp(12), 0, dp(18)) })
+
+        pageBody.addView(label("MOVIE POSTERS", 11f, cyan, true))
+        pageBody.addView(moduleCard(
+            "🎞  Poster thumbnails",
+            "Movie title se in-app poster gallery abhi connect nahi hai.",
+        ) {
+            Toast.makeText(activity, "Poster thumbnail gallery abhi pending hai.", Toast.LENGTH_LONG).show()
+        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(74)).apply { topMargin = dp(8) })
     }
 
     private fun assistantSetupScreen() {
