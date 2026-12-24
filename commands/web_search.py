@@ -120,6 +120,24 @@ class WebSearch:
                     if isinstance(engine, str) and engine.strip()
                 ]
                 engines.update(clean_engines)
+                image_url = str(
+                    item.get("img_src") or item.get("image") or ""
+                ).strip()
+                thumbnail_url = str(
+                    item.get("thumbnail_src") or item.get("thumbnail") or image_url
+                ).strip()
+                clean_image_url = (
+                    image_url
+                    if urlsplit(image_url).scheme == "https"
+                    and self._safe_result_url(image_url)
+                    else ""
+                )
+                clean_thumbnail_url = (
+                    thumbnail_url
+                    if urlsplit(thumbnail_url).scheme == "https"
+                    and self._safe_result_url(thumbnail_url)
+                    else clean_image_url
+                )
                 results.append({
                     "title": str(item.get("title") or "")[:300],
                     "url": url,
@@ -127,6 +145,8 @@ class WebSearch:
                     "score": item.get("score"),
                     "engines": clean_engines,
                     "category": str(item.get("category") or "")[:80],
+                    "image_url": clean_image_url,
+                    "thumbnail_url": clean_thumbnail_url,
                 })
                 if len(results) >= max_results:
                     break
@@ -224,6 +244,57 @@ class WebSearch:
             if result.get("success") or not self.api_key:
                 return result
         return self._search_tavily(query, max_results)
+
+    def search_images(self, query: str, max_results: int = 10) -> Dict[str, Any]:
+        """Search SearXNG's image category and return only HTTPS image previews."""
+        if not isinstance(query, str) or not query.strip():
+            return {"success": False, "provider": "searxng", "error": "Image query cannot be empty."}
+        if not self.searxng_base_url:
+            return {
+                "success": False,
+                "provider": "none",
+                "error": "Image search requires the configured SearXNG service.",
+                "results": [],
+            }
+        try:
+            max_results = max(1, min(12, int(max_results)))
+        except (TypeError, ValueError):
+            max_results = 10
+
+        result = self._search_searxng(query.strip(), max_results * 2, categories="images")
+        if not result.get("success"):
+            return result
+        image_results = []
+        seen_images = set()
+        for item in result.get("results", []):
+            image_url = str(item.get("image_url") or "").strip()
+            thumbnail_url = str(item.get("thumbnail_url") or image_url).strip()
+            if (
+                not self._safe_result_url(image_url)
+                or urlsplit(image_url).scheme != "https"
+                or not self._safe_result_url(thumbnail_url)
+                or urlsplit(thumbnail_url).scheme != "https"
+                or image_url in seen_images
+            ):
+                continue
+            seen_images.add(image_url)
+            image_results.append({
+                "title": str(item.get("title") or "Image result")[:160],
+                "image_url": image_url,
+                "thumbnail_url": thumbnail_url,
+                "source_url": str(item.get("url") or "")[:1000],
+                "engine": ", ".join(item.get("engines") or [])[:200],
+            })
+            if len(image_results) >= max_results:
+                break
+        return {
+            "success": bool(image_results),
+            "provider": "searxng",
+            "query": query.strip(),
+            "result_count": len(image_results),
+            "results": image_results,
+            "error": None if image_results else "No safe HTTPS image previews were returned.",
+        }
 
     def format_results(self, search_data: Dict[str, Any]) -> str:
         """Format search results as untrusted reference context for the AI."""
