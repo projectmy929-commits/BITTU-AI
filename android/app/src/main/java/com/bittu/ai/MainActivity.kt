@@ -60,6 +60,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingTorchCommand: String? = null
     private var pendingContactAction: String = PhoneCommandRouter.ContactAction.CALL.name
     private var pendingWakeWordStart = false
+    private var pendingLiveTalkStart = false
     private var pendingVisionQuestion = "Is photo mein kya dikh raha hai? Simple Hindi mein samjhao."
     private var pendingBhashaXFileCallback: ValueCallback<Array<Uri>>? = null
     private val networkExecutor = Executors.newSingleThreadExecutor()
@@ -350,6 +351,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onChooseImage = { question -> requestImageAnalysis(question) },
             onSearchPosters = { title -> searchMoviePosters(title) },
             onListen = { requestMicrophoneAndListen() },
+            onLiveTalk = { startLiveTalkSession() },
             onWakeWord = { startWakeWordAssistant() },
             onAssistantSetup = { requestAssistantRole() },
             onProfile = {
@@ -1092,6 +1094,48 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             startListening()
         } else {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MIC_REQUEST)
+        }
+    }
+
+    /**
+     * Start an explicit, visible, turn-by-turn voice conversation.
+     * The foreground service listens again after each spoken reply until the
+     * user says "Bittu band" or taps Stop. It is not simultaneous full-duplex audio.
+     */
+    private fun startLiveTalkSession() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            pendingLiveTalkStart = true
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_REQUEST)
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingLiveTalkStart = true
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MIC_REQUEST)
+            return
+        }
+        startLiveTalkService()
+    }
+
+    private fun startLiveTalkService() {
+        pendingLiveTalkStart = false
+        try {
+            // Release any tap-to-speak recognizer or wake-word microphone before
+            // starting the single foreground voice session.
+            stopListening()
+            val voiceIntent = Intent(this, VoiceAssistantService::class.java).apply {
+                action = VoiceAssistantService.ACTION_START
+                putExtra(VoiceAssistantService.EXTRA_RETURN_TO_WAKE_WORD, false)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(voiceIntent)
+            } else {
+                startService(voiceIntent)
+            }
+            status.text = "BITTU LIVE TALK active. Har reply ke baad phir boliye. Stop ke liye button ya 'Bittu band' boliye."
+        } catch (_: Exception) {
+            status.text = "Live Talk start nahi hua. BITTU ko kholkar microphone aur notification permissions check karein."
+            Toast.makeText(this, "BITTU Live Talk start nahi ho paya.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -1845,7 +1889,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else "Location permission nahi di gayi.")
             }
             NOTIFICATION_REQUEST -> {
-                if (pendingWakeWordStart) {
+                if (pendingLiveTalkStart) {
+                    if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                        startLiveTalkSession()
+                    } else {
+                        pendingLiveTalkStart = false
+                        speak("Live Talk ke liye visible notification permission zaroori hai.")
+                    }
+                } else if (pendingWakeWordStart) {
                     if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
                         startWakeWordAssistant()
                     } else {
@@ -1859,10 +1910,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             MIC_REQUEST -> {
                 if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
                     when {
+                        pendingLiveTalkStart -> startLiveTalkService()
                         pendingWakeWordStart -> startWakeWordService()
                         else -> startListening()
                     }
                 } else {
+                    pendingLiveTalkStart = false
                     pendingWakeWordStart = false
                     Toast.makeText(this, "Microphone permission zaroori hai.",
                         Toast.LENGTH_SHORT).show()

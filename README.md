@@ -11,7 +11,7 @@ BITTU AI is a Hindi/Hinglish personal Android assistant with its own authenticat
 - **Authentication:** Supabase Auth email/password. Android stores access/refresh tokens encrypted with AES-GCM using Android Keystore.
 - **Cloud memory:** Supabase PostgreSQL. User-scoped Row Level Security protects `bittu_messages`, `bittu_session_memories`, and `bittu_chat_requests`.
 - **Search:** Self-hosted SearXNG JSON endpoint first; Tavily is an optional managed fallback when a server-side key is configured. Actual upstream engines vary by deployment and may be unavailable or rate-limited; each result records the engines that returned it.
-- **Voice:** Android speech recognition and text-to-speech services, subject to device language packs and permissions. Tap-to-speak supports Hindi/English language switching on Android 14+ when the selected speech provider supports it; persistent wake-word mode is on-device and foreground-notified.
+- **Voice:** Android speech recognition and text-to-speech services, subject to device language packs and permissions. Tap-to-speak supports Hindi/English language switching on Android 14+ when the selected speech provider supports it. **Live Talk** starts a visible microphone foreground service that listens, sends each spoken turn to the authenticated BITTU API, speaks the reply, then listens again until the user says “Bittu band” or taps Stop. This is turn-by-turn voice conversation, not simultaneous full-duplex streaming. Persistent wake-word mode remains on-device and foreground-notified.
 
 ## Online model routing
 
@@ -23,6 +23,18 @@ The default provider order is:
 The router tries the next enabled provider when the current one is unavailable or returns an error. Gemini, Groq, DeepSeek, Claude, and other integrations are not selected unless explicitly added to `AI_PROVIDER_ORDER`.
 
 **Important:** BITTU's custom provider is the API connector, not an AI model or a GPU host. A working online brain still needs a running model server and a model. Render's existing free API service is not a GPU inference server. Until `BITTU_MODEL_BASE_URL` and `BITTU_MODEL_NAME` are configured for a reachable model endpoint (or an OpenRouter key is supplied), online model generation will remain unavailable. No model is silently invented or downloaded by the backend.
+
+## Live Talk and device testing
+
+1. Install the signed APK and sign in.
+2. Open Voice → **Start Live Talk · Continuous Conversation**.
+3. Grant microphone and notification permissions when Android asks.
+4. Wait for the visible “BITTU voice session active” notification, then speak a short question.
+5. Let BITTU finish speaking, then ask the next question. The service automatically starts listening again.
+6. Say “Bittu band” or press **Stop listening** to end the session and release the microphone.
+7. Test on Wi-Fi and mobile data separately. Speech recognition availability and TTS voice quality depend on the phone's selected speech services and installed language data.
+
+Live Talk uses Android speech recognition plus the BITTU server chat API and Android text-to-speech. It reduces repeated taps, but the AI answer still waits for a complete server response; it is not live token-by-token or full-duplex audio streaming.
 
 ## Tiyan, Multi-AI and Admin workspaces
 
