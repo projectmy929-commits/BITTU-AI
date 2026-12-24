@@ -1,10 +1,10 @@
 # BITTU AI
 
-BITTU AI is a Hindi/Hinglish personal Android assistant with its own authenticated API, cloud memory, configurable online model routing, offline commands, voice integration, and automated APK builds.
+BITTU AI is a Hindi/Hinglish personal Android assistant with its own authenticated API, cloud memory, configurable online model routing, offline commands, voice integration, and automated APK and signed Play Store AAB builds.
 
 ## Architecture
 
-- **Android app:** Kotlin, Android SDK 35, min SDK 23, Gradle 8.11.1, Java/Kotlin 17.
+- **Android app:** Kotlin, Android SDK 36, min SDK 23, Gradle 8.11.1, Java/Kotlin 17.
 - **BITTU API:** FastAPI on Render. Android uses the existing authenticated `/chat` route; external clients can use the OpenAI-compatible `/v1/chat/completions` route.
 - **Online brain:** Owner-hosted OpenAI-compatible model endpoint first (`custom` provider), then the configured OpenRouter free model. Gemini is not in the default route order.
 - **Offline brain:** Local command handling and supported offline responses remain available.
@@ -119,6 +119,14 @@ The migration is `supabase/migrations/20261221080000_secure_bittu_memory_with_au
 
 It adds authenticated ownership (`user_id` referencing `auth.users`), request IDs, an idempotency table, and authenticated-only RLS. Never expose a Supabase service-role key in Android or this repository. Enable leaked-password protection in Supabase Auth.
 
+## BITTU Command Center and local plugins
+
+- **Command Mode:** a dedicated Tools tab with Hindi/Hinglish/English command entry and one-tap native phone actions.
+- **Smart Routines:** Study Sprint (volume down + 25-minute timer) and Quick Break (5-minute timer). Android Clock asks the user to review/confirm timer actions.
+- **Personal Memory Vault:** save and view notes through the existing local/cloud memory path.
+- **Device Status:** quick battery percentage and current network transport.
+- **On-device Plugin Hub:** user-enabled launch connectors for installed apps. A connector only launches the chosen app; it does not read private messages, email, files, or app account data. Real cloud-account integrations require separate OAuth/API scopes, provider approval, and explicit user consent.
+
 ## Android voice and device controls
 
 - Speech-to-text depends on the Android speech recognition provider, language packs, microphone permission, and device/network conditions.
@@ -126,12 +134,13 @@ It adds authenticated ownership (`user_id` referencing `auth.users`), request ID
 - Wake-word and foreground voice services require user permission and can be affected by Android/OEM background and battery policies.
 - Local controls (such as flashlight, dialer handoff, maps, notifications, accessibility screen reading, and supported timers/alarms) must be verified on the actual phone. A successful CI build does not prove device behavior.
 
-## GitHub Actions and APKs
+## GitHub Actions and release artifacts
 
 - **BITTU AI Quality Gate** runs Python checks/tests and Android build verification.
-- **BITTU AI Android APK** builds a debug APK and, on trusted pushes/dispatches to `main`, a signed release APK when signing secrets are configured.
+- **BITTU AI Android APK** builds a debug APK and, on trusted pushes/dispatches to `main`, a signed release APK plus Play Store AAB when signing secrets are configured.
 - Required release secrets: `BITTU_KEYSTORE_BASE64`, `BITTU_KEYSTORE_PASSWORD`, `BITTU_KEY_ALIAS`, and `BITTU_KEY_PASSWORD`.
 - Pull-request builds do not receive release signing secrets. Do not distribute a debug APK as a production release.
+- Android application ID remains com.bittu.ai; the next configured baseline versionCode is 137 so an update can replace the previously shared build (verify the Play Console's latest uploaded code before final upload).
 
 ## Development
 
@@ -146,6 +155,12 @@ Build the Android debug APK:
 
 ```bash
 gradle -p android assembleDebug
+```
+
+Build the Play Store AAB (requires the stable release signing keystore):
+
+```bash
+gradle -p android bundleRelease
 ```
 
 Repository: https://github.com/projectmy929-commits/BITTU-AI

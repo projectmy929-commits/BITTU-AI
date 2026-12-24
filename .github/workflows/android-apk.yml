@@ -66,7 +66,7 @@ jobs:
         run: yes | sdkmanager --licenses || true
 
       - name: Install Android SDK packages
-        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -108,6 +108,19 @@ jobs:
       - name: Build signed release APK
         if: github.event_name != 'pull_request'
         run: gradle -p android assembleRelease --no-daemon --stacktrace
+
+      - name: Build Play Store AAB
+        if: github.event_name != 'pull_request'
+        run: gradle -p android bundleRelease --no-daemon --stacktrace
+
+      - name: Upload Play Store AAB
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BITTU-AI-Play-Store-AAB
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
