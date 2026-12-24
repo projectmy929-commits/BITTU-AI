@@ -44,7 +44,9 @@ class BittuDashboard(
     private val onStopListening: () -> Unit,
     private val onStopSpeech: () -> Unit,
     private val onToggleMute: () -> Unit,
-    private val onLogout: () -> Unit
+    private val onLogout: () -> Unit,
+    private val onPrivacyPolicy: () -> Unit,
+    private val onDeleteAccount: () -> Unit
 ) {
     private val blue = Color.rgb(58, 94, 255)
     private val cyan = Color.rgb(69, 231, 245)
@@ -477,6 +479,19 @@ class BittuDashboard(
             Toast.makeText(activity, deviceStatusSummary(), Toast.LENGTH_LONG).show()
         }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(64)))
 
+        pageBody.addView(label("ACCOUNT & PRIVACY", 11f, cyan, true).apply {
+            setPadding(0, dp(20), 0, dp(4))
+        })
+        pageBody.addView(actionCard("🔒  READ BITTU PRIVACY POLICY", onPrivacyPolicy),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(7) })
+        pageBody.addView(actionCard("↪  SIGN OUT", onLogout),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(7) })
+        pageBody.addView(actionCard("⚠  DELETE MY BITTU ACCOUNT", onDeleteAccount),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(7) })
+        pageBody.addView(label(
+            "Account deletion permanently removes your BITTU account and associated cloud chat, memory and request records.",
+            10f, muted
+        ))
         addPluginHub()
     }
 
