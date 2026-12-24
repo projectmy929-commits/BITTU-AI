@@ -2,6 +2,8 @@ package com.bittu.ai
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -38,6 +40,9 @@ import android.webkit.ValueCallback
 
 class BittuDashboard(
     private val activity: Activity,
+    private val currentUserId: String?,
+    private val onLoadFreeModels: ((List<Pair<String, String>>) -> Unit) -> Unit,
+    private val onCheckAdminStatus: ((Boolean, String) -> Unit) -> Unit,
     private val statusView: TextView,
     private val conversationView: TextView,
     private val onSend: (String) -> Unit,
@@ -62,6 +67,12 @@ class BittuDashboard(
 ) {
     private val blue = Color.rgb(58, 94, 255)
     private val cyan = Color.rgb(69, 231, 245)
+    private val skullRed = Color.rgb(190, 42, 64)
+    private val hubPrefs by lazy { activity.getSharedPreferences("bittu_ai_hub_v1", Context.MODE_PRIVATE) }
+    private var selectedModelId = hubPrefs.getString("selected_model", "openrouter/free") ?: "openrouter/free"
+    private var freeModelCatalog: List<Pair<String, String>> = listOf(
+        "openrouter/free" to "OpenRouter Free Router"
+    )
     private val bg = Color.rgb(5, 8, 17)
     private val muted = Color.rgb(155, 166, 190)
     private val bhashaXUrl = "https://projectmy929-commits.github.io/BhashaX/"
@@ -170,7 +181,10 @@ class BittuDashboard(
             "voice" -> voiceScreen()
             "tools" -> toolsScreen()
             "bhashax" -> bhashaXScreen()
-            "creator" -> creatorStudioScreen()
+            "creator", "tiyan" -> creatorStudioScreen()
+            "multi_ai" -> multiAiScreen()
+            "admin" -> adminScreen()
+            "prompt_lab" -> promptLabScreen()
             "search" -> searchScreen()
             "visual" -> visualStudioScreen()
             "assistant" -> assistantSetupScreen()
@@ -192,18 +206,25 @@ class BittuDashboard(
         })
     }
 
-    private fun moduleCard(title: String, subtitle: String, action: () -> Unit): View =
-        column().apply {
-            background = roundedGradient(
-                intArrayOf(Color.rgb(22, 39, 73), Color.rgb(14, 21, 39)), 20
-            )
-            setPadding(dp(15), dp(13), dp(15), dp(13))
-            addView(label(title, 15f, Color.WHITE, true))
-            addView(label(subtitle, 10f, muted).apply {
-                setPadding(0, dp(3), 0, 0)
-            })
-            setOnClickListener { action() }
-        }
+    private fun moduleCard(
+        title: String,
+        subtitle: String,
+        accent: Int = blue,
+        action: () -> Unit
+    ): View = column().apply {
+        background = roundedGradient(
+            intArrayOf(
+                Color.rgb(Color.red(accent) / 3, Color.green(accent) / 3, Color.blue(accent) / 3),
+                Color.rgb(14, 21, 39)
+            ), 20
+        )
+        setPadding(dp(15), dp(13), dp(15), dp(13))
+        addView(label(title, 15f, Color.WHITE, true))
+        addView(label(subtitle, 10f, muted).apply {
+            setPadding(0, dp(3), 0, 0)
+        })
+        setOnClickListener { action() }
+    }
 
     private fun homeScreen() {
         pageBody.addView(label("Hello, welcome back 👋", 22f, Color.WHITE, true))
@@ -225,7 +246,7 @@ class BittuDashboard(
             adjustViewBounds = true
         }
         hero.addView(character, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(286)))
-        hero.addView(label("BITTU AI", 20f, Color.WHITE, true))
+        hero.addView(label("💀 BITTU AI", 20f, Color.WHITE, true))
         hero.addView(label("Your 3D personal Android assistant", 11f, muted))
         hero.addView(pill("START A CHAT  →", blue).apply {
             setOnClickListener { showTab(1) }
@@ -237,15 +258,38 @@ class BittuDashboard(
             setPadding(0, dp(12), 0, dp(7))
         })
         pageBody.addView(moduleCard(
-            "📘  Bhasha-X · PDF Translator",
-            "English PDF ko Hindi mein translate karein",
-        ) { openPage("bhashax") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
+            "💀  MULTI-AI HUB",
+            "Free AI models choose karein · switch aur auto fallback",
+            accent = skullRed
+        ) { openPage("multi_ai") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
             bottomMargin = dp(8)
         })
         pageBody.addView(moduleCard(
-            "✍  BITTU Creator Studio",
-            "Writing, research, code review aur custom agents",
-        ) { openPage("creator") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
+            "⚡  TIYAN AI · AGENT STUDIO",
+            "Specialist agents banayein, save karein aur run karein",
+            accent = blue
+        ) { openPage("tiyan") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
+            bottomMargin = dp(8)
+        })
+        pageBody.addView(moduleCard(
+            "📘  BHASHA-X · PDF TRANSLATOR",
+            "PDF padhein, OCR karein aur Hindi translation export karein",
+            accent = cyan
+        ) { openPage("bhashax") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
+            bottomMargin = dp(8)
+        })
+        pageBody.addView(moduleCard(
+            "✦  PROMPT LAB",
+            "Study, writing, coding aur research ke ready-made tools",
+            accent = skullRed
+        ) { openPage("prompt_lab") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
+            bottomMargin = dp(8)
+        })
+        pageBody.addView(moduleCard(
+            "💀  ADMIN CONSOLE",
+            "Apne account ka verified role aur secure admin status dekhein",
+            accent = skullRed
+        ) { openPage("admin") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
             bottomMargin = dp(8)
         })
         pageBody.addView(moduleCard(
@@ -306,6 +350,131 @@ class BittuDashboard(
             pageBody.addView(actionCard(name, action), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply {
                 topMargin = dp(7)
             })
+        }
+    }
+
+
+    private fun multiAiScreen() {
+        pageHeader("💀 MULTI-AI HUB", "Sirf free OpenRouter models. Selected model BITTU chats mein use hoga.")
+        pageBody.addView(label("CURRENT MODEL", 11f, cyan, true))
+        val selectedLabel = label(selectedModelId, 15f, Color.WHITE, true)
+        pageBody.addView(selectedLabel)
+        pageBody.addView(label(
+            "Free models par provider ki request limits ho sakti hain. Ye unlimited service nahi hai. Paid models yahan allow nahi hain.",
+            10f, muted
+        ).apply { setPadding(0, dp(5), 0, dp(12)) })
+        pageBody.addView(actionCard("↻  LOAD / REFRESH FREE MODEL LIST", View.OnClickListener {
+            selectedLabel.text = "Loading free model catalogue…"
+            onLoadFreeModels { models ->
+                pageBody.post {
+                    freeModelCatalog = models.ifEmpty { listOf("openrouter/free" to "OpenRouter Free Router") }
+                    if (activePage == "multi_ai") openPage("multi_ai")
+                }
+            }
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { bottomMargin = dp(10) })
+        pageBody.addView(label("AVAILABLE FREE MODELS", 11f, cyan, true).apply {
+            setPadding(0, dp(8), 0, dp(5))
+        })
+        freeModelCatalog.forEach { (id, name) ->
+            val active = id == selectedModelId
+            pageBody.addView(actionCard(
+                (if (active) "✓  " else "○  ") + name + "\n" + id,
+                View.OnClickListener {
+                    selectedModelId = id
+                    hubPrefs.edit().putString("selected_model", id).apply()
+                    Toast.makeText(activity, "Model selected: $id", Toast.LENGTH_SHORT).show()
+                    openPage("multi_ai")
+                }
+            ), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(62)).apply { bottomMargin = dp(7) })
+        }
+        pageBody.addView(actionCard("AUTO · OPENROUTER FREE ROUTER", View.OnClickListener {
+            selectedModelId = "openrouter/free"
+            hubPrefs.edit().putString("selected_model", selectedModelId).apply()
+            openPage("multi_ai")
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(6) })
+        pageBody.addView(label(
+            "API keys Android app mein store nahi hoti. BITTU server par OpenRouter key configured honi chahiye. Model choose karke Chat ya Voice se sawal poochhein.",
+            10f, muted
+        ).apply { setPadding(0, dp(14), 0, 0) })
+    }
+
+    private fun adminScreen() {
+        pageHeader("💀 ADMIN CONSOLE", "Role server verify karta hai; app ya user khud ko Admin nahi bana sakta.")
+        pageBody.addView(label("SIGNED-IN ACCOUNT", 11f, cyan, true))
+        val userId = currentUserId?.takeIf { it.isNotBlank() }
+        pageBody.addView(label(userId ?: "Sign in required", 12f, Color.WHITE, true))
+        if (userId != null) {
+            pageBody.addView(actionCard("▣  COPY MY ACCOUNT ID", View.OnClickListener {
+                val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("BITTU account ID", userId))
+                Toast.makeText(activity, "Account ID copied.", Toast.LENGTH_SHORT).show()
+            }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply { topMargin = dp(8) })
+        }
+        val roleLabel = label(
+            if (userId == null) "Please sign in to verify your role." else "Checking verified role…",
+            13f, muted, true
+        )
+        pageBody.addView(roleLabel.apply { setPadding(0, dp(14), 0, dp(8)) })
+        if (userId != null) {
+            onCheckAdminStatus { isAdmin, message ->
+                pageBody.post {
+                    roleLabel.text = if (isAdmin) "✓ ADMIN ACCESS VERIFIED" else "USER ACCOUNT · STANDARD ACCESS"
+                    roleLabel.setTextColor(if (isAdmin) cyan else muted)
+                    pageBody.addView(label(message, 11f, muted).apply {
+                        setPadding(0, dp(4), 0, dp(10))
+                    })
+                    if (!isAdmin) {
+                        pageBody.addView(label(
+                            "Admin role trusted server allowlist se enable hota hai. Apna Account ID copy karke secure setup ke liye share karein; baaki customers normal User rahenge.",
+                            10f, muted
+                        ).apply { setPadding(0, dp(8), 0, 0) })
+                    } else {
+                        pageBody.addView(label(
+                            "Admin privileges verified by BITTU server. Do not share this account session.",
+                            10f, cyan
+                        ).apply { setPadding(0, dp(8), 0, 0) })
+                    }
+                }
+            }
+        }
+        pageBody.addView(label(
+            "Security: Admin permissions backend par enforce hoti hain. Is screen ko dekh paana Admin access nahi deta.",
+            10f, muted
+        ).apply { setPadding(0, dp(14), 0, 0) })
+    }
+
+    private fun promptLabScreen() {
+        pageHeader("✦ PROMPT LAB", "Study, Writing, Coding aur Research ke ready-made workspaces.")
+        val taskInput = EditText(activity).apply {
+            hint = "Apna topic, question ya task likhein…"
+            setHintTextColor(muted)
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            minLines = 3
+            maxLines = 5
+            background = rounded(Color.rgb(22, 29, 48), 18)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        pageBody.addView(taskInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(116)).apply {
+            topMargin = dp(10)
+        })
+        val modes = listOf(
+            "📘  STUDY COACH" to "Is topic ko simple Hindi/Hinglish mein step-by-step samjhao, example aur 5 practice questions do: ",
+            "✍  WRITING DESK" to "Is kaam ke liye clear, polished Hindi/Hinglish draft banao; zaroorat ho to placeholders use karo: ",
+            "💻  CODE REVIEW" to "Is code/task ko carefully review karo, bugs aur safe fixes batao: ",
+            "⌕  RESEARCH BRIEF" to "Is topic par verified sources ke saath concise research brief taiyar karo; current facts web search se verify karo: ",
+            "💡  IDEA GENERATOR" to "Is idea ke 5 original practical versions do, har ek ke pros/cons ke saath: "
+        )
+        modes.forEach { (title, prompt) ->
+            pageBody.addView(actionCard(title, View.OnClickListener {
+                val task = taskInput.text.toString().trim()
+                if (task.isBlank()) {
+                    Toast.makeText(activity, "Pehle apna task ya topic likhein.", Toast.LENGTH_SHORT).show()
+                } else {
+                    openPage("chat")
+                    onSend(prompt + task)
+                }
+            }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
         }
     }
 
@@ -734,7 +903,7 @@ class BittuDashboard(
     }
 
     private fun creatorStudioScreen() {
-        pageHeader("BITTU AGENT STUDIO", "Create, save, run, remix aur share reusable AI assistant profiles.")
+        pageHeader("TIYAN AI · AGENT STUDIO", "Specialist agents create, save, run, remix aur share karein.")
         pageBody.addView(label("CREATE YOUR OWN AGENT", 11f, cyan, true))
 
         val nameInput = EditText(activity).apply {
