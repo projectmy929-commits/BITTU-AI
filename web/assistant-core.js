@@ -207,6 +207,9 @@ export function parseAssistantIntent(input, options = {}) {
     return { type: "calendar.query", range: /\bafternoon\b/i.test(text) ? "afternoon" : "today" };
   }
 
+  const calendarIntent = createCalendarIntent(text, context);
+  if (calendarIntent) return calendarIntent;
+
   const shoppingMatch = text.match(/\b(?:add|put|include)\s+(.+?)\s+(?:to|in|on)\s+(?:my\s+)?(?:shopping|grocery)\s+list\b/i);
   if (shoppingMatch) {
     const items = shoppingMatch[1].split(/,| and /i).map((item) => item.trim().replace(/[.!?]+$/, "")).filter(Boolean);
@@ -302,4 +305,15 @@ export function resolveContactFollowup(followup, contact) {
 
 export function formatDateTime(iso, timeZone = getTimeZone()) {
   return formatWhen(iso, timeZone);
+}
+
+
+export function isDuplicateCalendarEvent(events, candidate) {
+  const attendeeName = String(candidate.attendee?.name || candidate.attendee || "").trim().toLowerCase();
+  return (events || []).some((event) =>
+    String(event.title || "").trim().toLowerCase() === String(candidate.title || "").trim().toLowerCase() &&
+    event.startAt === candidate.startAt &&
+    Number(event.durationMinutes) === Number(candidate.durationMinutes) &&
+    String(event.attendee?.name || event.attendee || "").trim().toLowerCase() === attendeeName
+  );
 }
