@@ -1772,7 +1772,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         "model_empty_response" ->
             "Primary free model ne blank reply diya. BITTU ne alternate free model bhi try kiya, lekin text nahi mila. Ek baar dobara poochhein."
         else ->
-            "BITTU online AI abhi jawab generate nahi kar paaya. Server diagnostics mein failure reason record hua hai."
+            "Abhi jawab nahi mil paaya. AI service mein temporary problem ho sakti hai. Kripya dobara try karein."
     }
 
     private fun speechErrorMessage(error: Int): String = when (error) {
