@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Cache-Control": "no-store",
 };
@@ -12,6 +12,15 @@ function respond(status: number, body: Record<string, unknown>) {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
+}
+
+function readKeyMap(name: string): Record<string, string> {
+  try {
+    const value = JSON.parse(Deno.env.get(name) ?? "{}");
+    return value && typeof value === "object" ? value as Record<string, string> : {};
+  } catch {
+    return {};
+  }
 }
 
 Deno.serve(async (request: Request) => {
@@ -30,8 +39,8 @@ Deno.serve(async (request: Request) => {
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const publishableKeys = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}");
-  const secretKeys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+  const publishableKeys = readKeyMap("SUPABASE_PUBLISHABLE_KEYS");
+  const secretKeys = readKeyMap("SUPABASE_SECRET_KEYS");
   const publishableKey = publishableKeys.default ?? Deno.env.get("SUPABASE_ANON_KEY");
   const secretKey = secretKeys.default ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
