@@ -23,6 +23,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.webkit.WebView
+import android.webkit.WebSettings
 
 class BittuDashboard(
     private val activity: Activity,
@@ -31,6 +33,7 @@ class BittuDashboard(
     private val onSend: (String) -> Unit,
     private val onBhashaX: () -> Unit,
     private val onChooseImage: (String) -> Unit,
+    private val onSearchPosters: (String) -> Unit,
     private val onListen: () -> Unit,
     private val onWakeWord: () -> Unit,
     private val onAssistantSetup: () -> Unit,
@@ -51,6 +54,8 @@ class BittuDashboard(
     private lateinit var input: EditText
     private lateinit var pageBody: LinearLayout
     private var activeTab = 0
+    private var activePage = "home"
+    private var posterResultsJson = "[]"
 
     fun create(): View {
         page = LinearLayout(activity).apply {
@@ -137,6 +142,7 @@ class BittuDashboard(
 
     /** Each workspace feature gets its own focused page; bottom navigation remains persistent. */
     private fun openPage(destination: String) {
+        activePage = destination
         pageBody.removeAllViews()
         when (destination) {
             "home" -> homeScreen()
@@ -578,7 +584,7 @@ class BittuDashboard(
             }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(7) })
         }
         pageBody.addView(label(
-            "Search results are returned as source links and text in Chat. Visual image thumbnails are not yet connected.",
+            "For image previews and movie posters, open Photo & Poster Studio from Home.",
             10f, muted
         ).apply { setPadding(0, dp(12), 0, 0) })
     }
@@ -606,14 +612,96 @@ class BittuDashboard(
             11f, muted
         ).apply { setPadding(0, dp(12), 0, dp(18)) })
 
-        pageBody.addView(label("MOVIE POSTERS", 11f, cyan, true))
-        pageBody.addView(moduleCard(
-            "🎞  Poster thumbnails",
-            "Movie title se in-app poster gallery abhi connect nahi hai.",
-        ) {
-            Toast.makeText(activity, "Poster thumbnail gallery abhi pending hai.", Toast.LENGTH_LONG).show()
-        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(74)).apply { topMargin = dp(8) })
+        pageBody.addView(label("MOVIE POSTER SEARCH", 11f, cyan, true).apply {
+            setPadding(0, dp(16), 0, dp(5))
+        })
+        val movieInput = EditText(activity).apply {
+            hint = "Movie title likhein — e.g. Interstellar"
+            setHintTextColor(muted)
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            singleLine = true
+            background = rounded(Color.rgb(22, 29, 48), 18)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        pageBody.addView(movieInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)))
+        pageBody.addView(actionCard("🎞  SEARCH MOVIE POSTERS", View.OnClickListener {
+            val title = movieInput.text.toString().trim()
+            if (title.isBlank()) {
+                Toast.makeText(activity, "Movie ka naam likhein.", Toast.LENGTH_SHORT).show()
+            } else {
+                onSearchPosters(title)
+            }
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
+        pageBody.addView(label(
+            "Poster gallery SearXNG image results par depend karti hai. Kuch movies ke liye image preview na milna possible hai.",
+            10f, muted
+        ).apply { setPadding(0, dp(8), 0, dp(10)) })
+        renderPosterGallery()
     }
+
+    fun showPosterResults(resultsJson: String) {
+        posterResultsJson = resultsJson
+        if (activePage == "visual") openPage("visual")
+    }
+
+    private fun renderPosterGallery() {
+        val results = runCatching { org.json.JSONArray(posterResultsJson) }.getOrNull()
+        if (results == null || results.length() == 0) {
+            pageBody.addView(label("Abhi poster results nahi hain. Movie title search karein.", 11f, muted))
+            return
+        }
+        val html = StringBuilder()
+        html.append(
+            "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>" +
+            "<meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; img-src https:; style-src 'unsafe-inline';\">" +
+            "<style>body{margin:0;background:#080e1e;color:#fff;font-family:Arial,sans-serif}" +
+            ".grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:4px}" +
+            ".card{background:#121b30;border-radius:14px;overflow:hidden;padding:7px}" +
+            "img{width:100%;height:210px;object-fit:contain;background:#0b1224;border-radius:8px}" +
+            ".title{font-size:12px;line-height:1.4;padding:7px 2px;}</style></head><body><div class='grid'>"
+        )
+        for (index in 0 until results.length()) {
+            val item = results.optJSONObject(index) ?: continue
+            val rawImage = item.optString("thumbnail_url", item.optString("image_url", ""))
+            val uri = runCatching { android.net.Uri.parse(rawImage) }.getOrNull() ?: continue
+            if (uri.scheme != "https" || uri.host.isNullOrBlank()) continue
+            val title = htmlEscape(item.optString("title", "Movie poster"))
+            val image = htmlEscape(rawImage)
+            html.append("<div class='card'><img loading='lazy' referrerpolicy='no-referrer' src='")
+                .append(image)
+                .append("' alt='Movie poster'><div class='title'>")
+                .append(title)
+                .append("</div></div>")
+        }
+        html.append("</div></body></html>")
+        val webView = WebView(activity).apply {
+            settings.javaScriptEnabled = false
+            settings.domStorageEnabled = false
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            if (android.os.Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        pageBody.addView(webView, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(440)).apply {
+            topMargin = dp(8)
+        })
+        webView.loadDataWithBaseURL(
+            "https://bittu-ai.onrender.com/",
+            html.toString(),
+            "text/html",
+            "UTF-8",
+            null
+        )
+    }
+
+    private fun htmlEscape(value: String): String = value
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+        .replace("'", "&#39;")
 
     private fun assistantSetupScreen() {
         pageHeader("POWER BUTTON ASSISTANT", "Android settings se BITTU ko default digital assistant banayein.")
