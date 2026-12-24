@@ -1,6 +1,7 @@
 package com.bittu.ai
 
 import android.app.Activity
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -9,15 +10,19 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.BatteryManager
+import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.util.Base64
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 
 class BittuDashboard(
     private val activity: Activity,
@@ -101,11 +106,11 @@ class BittuDashboard(
             background = rounded(Color.rgb(15, 20, 35), 24)
             setPadding(dp(5), dp(5), dp(5), dp(5))
         }
-        listOf("⌂\nHome", "▤\nChat", "◉\nVoice").forEachIndexed { index, title ->
+        listOf("⌂\nHome", "▤\nChat", "◉\nVoice", "⌘\nTools").forEachIndexed { index, title ->
             val item = TextView(activity).apply {
                 text = title
                 gravity = Gravity.CENTER
-                textSize = 11f
+                textSize = 10f
                 setTextColor(if (activeTab == index) Color.WHITE else muted)
                 background = if (activeTab == index) rounded(blue, 20) else null
                 setOnClickListener { showTab(index) }
@@ -123,7 +128,8 @@ class BittuDashboard(
         when (tab) {
             0 -> homeScreen()
             1 -> chatScreen()
-            else -> voiceScreen()
+            2 -> voiceScreen()
+            else -> toolsScreen()
         }
         val old = page.getChildAt(page.childCount - 1)
         page.removeView(old)
@@ -161,6 +167,7 @@ class BittuDashboard(
         pageBody.addView(label("QUICK ACTIONS", 11f, cyan, true))
         val actions = listOf(
             "✦  Ask Bittu" to { showTab(1) },
+            "⌘  Command Mode & App Connections" to { showTab(3) },
             "◉  Talk to Bittu" to onListen,
             "👻  Floating Ghost" to onGhost,
             "⌁  Hey Bittu" to onWakeWord,
@@ -253,6 +260,211 @@ class BittuDashboard(
         pageBody.addView(actionCard("🔇  Mute / unmute voice", onToggleMute), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply {
             topMargin = dp(8)
         })
+    }
+
+    /**
+     * Command Center: run existing Android-native commands before sending
+     * general questions to the authenticated BITTU AI service.
+     */
+    private fun toolsScreen() {
+        pageBody.addView(label("BITTU COMMAND CENTER", 12f, cyan, true))
+        pageBody.addView(label("Command Mode", 24f, Color.WHITE, true))
+        pageBody.addView(label(
+            "Hindi, Hinglish ya English mein command likhein. Phone actions local router se chalti hain.",
+            12f, muted
+        ))
+        val commandInput = EditText(activity).apply {
+            hint = "Example: WhatsApp kholo / torch chalu / 10 minute timer"
+            setHintTextColor(muted)
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            minLines = 2
+            maxLines = 3
+            background = rounded(Color.rgb(22, 29, 48), 18)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        pageBody.addView(commandInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
+            topMargin = dp(12)
+        })
+        pageBody.addView(actionCard("⌘  EXECUTE COMMAND", View.OnClickListener {
+            val command = commandInput.text.toString().trim()
+            if (command.isBlank()) {
+                Toast.makeText(activity, "Pehle command likhein.", Toast.LENGTH_SHORT).show()
+            } else {
+                commandInput.setText("")
+                onSend(command)
+            }
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
+
+        pageBody.addView(label("ONE-TAP COMMANDS", 11f, cyan, true).apply {
+            setPadding(0, dp(18), 0, dp(4))
+        })
+        val commands = listOf(
+            "▶  Open YouTube" to "youtube kholo",
+            "✉  Open WhatsApp" to "whatsapp kholo",
+            "🔦  Flashlight ON" to "torch chalu",
+            "◼  Flashlight OFF" to "torch band",
+            "⌁  Wi-Fi settings" to "wifi settings",
+            "ᛒ  Bluetooth settings" to "bluetooth settings",
+            "⏱  25-minute timer" to "set timer 25 minutes",
+            "▦  Show installed apps" to "installed apps dikhao",
+            "⌕  Search latest AI news" to "Search the web for latest AI news",
+            "🧠  View saved memory" to "meri memory dikhao"
+        )
+        commands.forEach { (title, command) ->
+            pageBody.addView(actionCard(title, View.OnClickListener { onSend(command) }),
+                lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(6) })
+        }
+
+        pageBody.addView(label("SMART ROUTINES", 11f, cyan, true).apply {
+            setPadding(0, dp(18), 0, dp(4))
+        })
+        pageBody.addView(label(
+            "Routine start karne par BITTU sirf selected safe commands chalata hai. Timer aur alarm ko Clock app mein review karke confirm karein.",
+            11f, muted
+        ))
+        pageBody.addView(actionCard("📚  STUDY SPRINT · volume down + 25-minute timer", View.OnClickListener {
+            onSend("volume down")
+            onSend("set timer 25 minutes")
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(54)).apply { topMargin = dp(7) })
+        pageBody.addView(actionCard("☕  QUICK BREAK · 5-minute timer", View.OnClickListener {
+            onSend("set timer 5 minutes")
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(7) })
+
+        pageBody.addView(label("PERSONAL MEMORY VAULT", 11f, cyan, true).apply {
+            setPadding(0, dp(18), 0, dp(4))
+        })
+        val noteInput = EditText(activity).apply {
+            hint = "Koi baat yaad rakhni hai..."
+            setHintTextColor(muted)
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            minLines = 2
+            maxLines = 3
+            background = rounded(Color.rgb(22, 29, 48), 18)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        pageBody.addView(noteInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
+            topMargin = dp(8)
+        })
+        pageBody.addView(actionCard("＋  SAVE TO MY MEMORY", View.OnClickListener {
+            val note = noteInput.text.toString().trim()
+            if (note.isBlank()) {
+                Toast.makeText(activity, "Pehle note likhein.", Toast.LENGTH_SHORT).show()
+            } else {
+                noteInput.setText("")
+                onSend("yaad rakhna: $note")
+            }
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(7) })
+        pageBody.addView(actionCard("▤  SHOW MY SAVED MEMORY", View.OnClickListener {
+            onSend("meri memory dikhao")
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(7) })
+
+        pageBody.addView(label("DEVICE STATUS", 11f, cyan, true).apply {
+            setPadding(0, dp(18), 0, dp(4))
+        })
+        pageBody.addView(actionCard(deviceStatusSummary(), View.OnClickListener {
+            Toast.makeText(activity, deviceStatusSummary(), Toast.LENGTH_LONG).show()
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(64)))
+
+        addPluginHub()
+    }
+
+    private fun addPluginHub() {
+        pageBody.addView(label("APP CONNECTIONS · PLUGIN HUB", 11f, cyan, true).apply {
+            setPadding(0, dp(20), 0, dp(4))
+        })
+        pageBody.addView(label(
+            "Connect karne par BITTU is phone par us app ko launch kar sakta hai. Yeh app ke private messages, email, files ya account data ko read nahi karta.",
+            11f, muted
+        ))
+        val registry = BittuPluginRegistry(activity)
+        val plugins = registry.availablePlugins().take(16)
+        if (plugins.isEmpty()) {
+            pageBody.addView(label("Koi launchable app nahi mili.", 12f, muted))
+            return
+        }
+        plugins.forEach { plugin ->
+            val connected = registry.isConnected(plugin)
+            val card = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(Color.rgb(18, 25, 42), 16)
+                setPadding(dp(12), dp(8), dp(8), dp(8))
+            }
+            val details = column().apply {
+                addView(label(plugin.name, 13f, Color.WHITE, true))
+                addView(label(
+                    if (connected) "CONNECTED ON THIS DEVICE" else "AVAILABLE · NOT CONNECTED",
+                    9f, if (connected) cyan else muted
+                ))
+            }
+            card.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+            val connectButton = compactButton(if (connected) "OFF" else "CONNECT").apply {
+                setOnClickListener {
+                    if (registry.isConnected(plugin)) {
+                        registry.disconnect(plugin)
+                        Toast.makeText(activity, "${plugin.name} disconnected.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val ok = registry.connect(plugin)
+                        Toast.makeText(
+                            activity,
+                            if (ok) "${plugin.name} connected on this device." else "App connect nahi ho paya.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    showTab(3)
+                }
+            }
+            card.addView(connectButton, lp(dp(78), dp(38)))
+            val openButton = compactButton("OPEN").apply {
+                isEnabled = connected
+                alpha = if (connected) 1f else .45f
+                setOnClickListener {
+                    if (registry.open(plugin)) {
+                        Toast.makeText(activity, "${plugin.name} khol raha hoon.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(activity, "App launch nahi ho paya.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            card.addView(openButton, lp(dp(66), dp(38)).apply { leftMargin = dp(5) })
+            pageBody.addView(card, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(60)).apply {
+                topMargin = dp(7)
+            })
+        }
+        pageBody.addView(label(
+            "Plugin access: open-app handoff only. Real Gmail, Calendar, Drive ya messaging account sync ke liye alag OAuth/API setup aur user consent chahiye.",
+            10f, muted
+        ).apply { setPadding(0, dp(9), 0, 0) })
+    }
+
+    private fun deviceStatusSummary(): String {
+        val battery = runCatching {
+            val manager = activity.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+            manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        }.getOrDefault(-1)
+        val connectivity = runCatching {
+            val manager = activity.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val capabilities = manager.getNetworkCapabilities(manager.activeNetwork)
+            when {
+                capabilities == null -> "Offline"
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi connected"
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile data connected"
+                else -> "Internet route available"
+            }
+        }.getOrDefault("Network status unavailable")
+        val batteryText = if (battery in 0..100) "Battery: $battery%" else "Battery: unavailable"
+        return "$batteryText\n$connectivity"
+    }
+
+    private fun compactButton(text: String): TextView = TextView(activity).apply {
+        this.text = text
+        textSize = 9f
+        setTextColor(Color.WHITE)
+        gravity = Gravity.CENTER
+        background = rounded(blue, 12)
+        setPadding(dp(5), dp(4), dp(5), dp(4))
     }
 
     /**
