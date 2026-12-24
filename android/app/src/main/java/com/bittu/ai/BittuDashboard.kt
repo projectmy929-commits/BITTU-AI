@@ -92,7 +92,14 @@ class BittuDashboard(
     private val agentStore by lazy { BittuAgentStore(activity, agentStorageScope) }
     private var bhashaXWebView: WebView? = null
     private var bhashaXStatusView: TextView? = null
+    private var thinking = false
+    private var thinkingIndicator: View? = null
     private var bhashaXDownloadBridge: BhashaXDownloadBridge? = null
+
+    fun setThinking(isThinking: Boolean) {
+        thinking = isThinking
+        thinkingIndicator?.visibility = if (isThinking) View.VISIBLE else View.GONE
+    }
 
     fun create(): View {
         page = LinearLayout(activity).apply {
@@ -661,7 +668,28 @@ class BittuDashboard(
             }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(290)))
         }
         pageBody.addView(chatCard, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
-            topMargin = dp(11); bottomMargin = dp(12)
+            topMargin = dp(11); bottomMargin = dp(8)
+        })
+        val thinkingPanel = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = BittuDesignSystem.elevatedPanel(activity, 16)
+            setPadding(dp(13), dp(10), dp(13), dp(10))
+            visibility = if (thinking) View.VISIBLE else View.GONE
+            val spinner = android.widget.ProgressBar(activity).apply {
+                isIndeterminate = true
+                indeterminateTintList = android.content.res.ColorStateList.valueOf(cyan)
+                contentDescription = "BITTU is generating a reply"
+            }
+            addView(spinner, lp(dp(24), dp(24)).apply { rightMargin = dp(12) })
+            addView(column().apply {
+                addView(label("BITTU सोच रहा है…", 12f, primaryText, true))
+                addView(label("Aapke sawaal ka jawab tayyar ho raha hai.", 10f, muted))
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        thinkingIndicator = thinkingPanel
+        pageBody.addView(thinkingPanel, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
+            bottomMargin = dp(10)
         })
         input = EditText(activity).apply {
             hint = "Bittu se kuch bhi poochhein…"
