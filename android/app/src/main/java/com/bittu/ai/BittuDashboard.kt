@@ -316,7 +316,7 @@ class BittuDashboard(
     private fun studiosScreen() {
         pageBody.gravity = Gravity.TOP
         pageHeader("STUDIOS & TOOLS", "Har kaam ke liye alag workspace. Kisi card ko kholkar us feature par focus karein.")
-        pageBody.addView(label("AI & AUTOMATION", 11f, cyan, true), lp(bottom = 7))
+        pageBody.addView(label("AI & AUTOMATION", 11f, cyan, true), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(7) })
         val ai = listOf(
             Triple("🤖  HOME STUDIO", "WhatsApp bot flows · AI employee", "home_studio"),
             Triple("✦  AI FEATURE STUDIO", "Quiz · Flashcards · YouTube · Data", "labs"),
@@ -327,7 +327,7 @@ class BittuDashboard(
             pageBody.addView(moduleCard(title, subtitle, blue) { openPage(route) },
                 lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply { bottomMargin = dp(8) })
         }
-        pageBody.addView(label("STUDY & CREATION", 11f, cyan, true), lp(top = 12, bottom = 7))
+        pageBody.addView(label("STUDY & CREATION", 11f, cyan, true), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { topMargin = dp(12); bottomMargin = dp(7) })
         listOf(
             Triple("📘  BHASHA-X PDF TRANSLATOR", "PDF · OCR · Hindi translation", "bhashax"),
             Triple("✎  PROMPT LAB", "Study · Writing · Coding · Research", "prompt_lab"),
@@ -337,7 +337,7 @@ class BittuDashboard(
             pageBody.addView(moduleCard(title, subtitle, cyan) { openPage(route) },
                 lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply { bottomMargin = dp(8) })
         }
-        pageBody.addView(label("PHONE & ACCOUNT", 11f, cyan, true), lp(top = 12, bottom = 7))
+        pageBody.addView(label("PHONE & ACCOUNT", 11f, cyan, true), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { topMargin = dp(12); bottomMargin = dp(7) })
         listOf(
             Triple("⌘  COMMAND CENTER", "Phone commands · routines · memory", "tools"),
             Triple("⏻  POWER BUTTON ASSISTANT", "Set BITTU as Android digital assistant", "assistant"),
