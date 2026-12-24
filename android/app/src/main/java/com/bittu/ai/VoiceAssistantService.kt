@@ -24,6 +24,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -566,6 +567,25 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun publishChatTranscript(speaker: String, text: String) {
+        // Queue recent voice turns so they can be restored when the chat Activity resumes.
+        // This is local transcript UI state; cloud conversation storage remains on /chat.
+        val prefs = getSharedPreferences("bittu_voice_chat", MODE_PRIVATE)
+        val pending = try {
+            JSONArray(prefs.getString("pending_events", "[]") ?: "[]")
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        pending.put(
+            JSONObject()
+                .put("speaker", speaker)
+                .put("text", text.take(8000))
+        )
+        val bounded = JSONArray()
+        for (i in (pending.length() - 80).coerceAtLeast(0) until pending.length()) {
+            bounded.put(pending.getJSONObject(i))
+        }
+        prefs.edit().putString("pending_events", bounded.toString()).apply()
+
         sendBroadcast(
             Intent(ACTION_CHAT_TRANSCRIPT)
                 .setPackage(packageName)
