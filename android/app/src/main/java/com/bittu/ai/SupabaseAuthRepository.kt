@@ -170,6 +170,53 @@ class SupabaseAuthRepository(context: Context) {
     fun currentEmail(): String? = tokenStore.get("email")
     fun hasStoredSession(): Boolean = !tokenStore.get("refresh_token").isNullOrBlank()
 
+    /**
+     * Permanently delete the signed-in Supabase account through the protected
+     * Edge Function. The admin secret remains server-side and is never shipped
+     * inside this Android application.
+     */
+    @Synchronized
+    fun deleteAccount() {
+        val accessToken = validAccessToken()
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL("$SUPABASE_URL/functions/v1/delete-bittu-account")
+                .openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15000
+                readTimeout = 30000
+                doOutput = true
+                useCaches = false
+                setRequestProperty("apikey", SUPABASE_PUBLISHABLE_KEY)
+                setRequestProperty("Authorization", "Bearer $accessToken")
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Connection", "close")
+            }
+            connection.outputStream.use {
+                it.write("{}".toByteArray(Charsets.UTF_8))
+            }
+            val code = connection.responseCode
+            val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                val detail = runCatching {
+                    JSONObject(body).optString("error")
+                }.getOrDefault("")
+                throw IOException(
+                    if (detail.isNotBlank()) "Account deletion failed: $detail"
+                    else "Account deletion failed (HTTP $code). Try again."
+                )
+            }
+            if (!runCatching { JSONObject(body).optBoolean("success", false) }.getOrDefault(false)) {
+                throw IOException("Server did not confirm account deletion. Please retry.")
+            }
+            clearSession()
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
     @Synchronized
     fun signOut() {
         val token = tokenStore.get("access_token")
