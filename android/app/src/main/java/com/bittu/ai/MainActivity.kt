@@ -1527,10 +1527,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun checkAdminStatus(callback: (Boolean, String) -> Unit) {
+    private fun checkAdminStatus(callback: (Boolean?, String) -> Unit) {
         networkExecutor.execute {
             var connection: HttpURLConnection? = null
-            var isAdmin = false
+            var isAdmin: Boolean? = null
             var message = "Admin status could not be verified. Internet aur sign-in session check karein."
             try {
                 val token = authRepository.validAccessToken()

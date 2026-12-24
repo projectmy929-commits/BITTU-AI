@@ -42,7 +42,7 @@ class BittuDashboard(
     private val activity: Activity,
     private val currentUserId: String?,
     private val onLoadFreeModels: ((List<Pair<String, String>>) -> Unit) -> Unit,
-    private val onCheckAdminStatus: ((Boolean, String) -> Unit) -> Unit,
+    private val onCheckAdminStatus: ((Boolean?, String) -> Unit) -> Unit,
     private val onLoadAdminOverview: ((String) -> Unit) -> Unit,
     private val statusView: TextView,
     private val conversationView: TextView,
@@ -259,6 +259,13 @@ class BittuDashboard(
             setPadding(0, dp(12), 0, dp(7))
         })
         pageBody.addView(moduleCard(
+            "💀  BITTU AI CHAT",
+            "Main assistant · Hindi, Hinglish, voice aur cloud memory",
+            accent = blue
+        ) { showTab(1) }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
+            bottomMargin = dp(8)
+        })
+        pageBody.addView(moduleCard(
             "💀  MULTI-AI HUB",
             "Free AI models choose karein · switch aur auto fallback",
             accent = skullRed
@@ -419,17 +426,21 @@ class BittuDashboard(
         if (userId != null) {
             onCheckAdminStatus { isAdmin, message ->
                 pageBody.post {
-                    roleLabel.text = if (isAdmin) "✓ ADMIN ACCESS VERIFIED" else "USER ACCOUNT · STANDARD ACCESS"
-                    roleLabel.setTextColor(if (isAdmin) cyan else muted)
+                    roleLabel.text = when (isAdmin) {
+                        true -> "✓ ADMIN ACCESS VERIFIED"
+                        false -> "USER ACCOUNT · STANDARD ACCESS"
+                        null -> "ROLE NOT VERIFIED"
+                    }
+                    roleLabel.setTextColor(if (isAdmin == true) cyan else muted)
                     pageBody.addView(label(message, 11f, muted).apply {
                         setPadding(0, dp(4), 0, dp(10))
                     })
-                    if (!isAdmin) {
+                    if (isAdmin == false) {
                         pageBody.addView(label(
                             "Admin role trusted server allowlist se enable hota hai. Apna Account ID copy karke secure setup ke liye share karein; baaki customers normal User rahenge.",
                             10f, muted
                         ).apply { setPadding(0, dp(8), 0, 0) })
-                    } else {
+                    } else if (isAdmin == true) {
                         pageBody.addView(label(
                             "Admin privileges verified by BITTU server. Do not share this account session.",
                             10f, cyan
@@ -444,6 +455,11 @@ class BittuDashboard(
                                 }
                             }
                         }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(6) })
+                    } else {
+                        pageBody.addView(label(
+                            "Role server se verify nahi ho paya. Admin rights abhi assume nahi kiye gaye.",
+                            10f, muted
+                        ).apply { setPadding(0, dp(8), 0, 0) })
                     }
                 }
             }
