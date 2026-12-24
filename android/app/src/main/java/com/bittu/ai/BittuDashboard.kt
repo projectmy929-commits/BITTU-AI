@@ -65,7 +65,8 @@ class BittuDashboard(
     private val onToggleMute: () -> Unit,
     private val onLogout: () -> Unit,
     private val onPrivacyPolicy: () -> Unit,
-    private val onDeleteAccount: () -> Unit
+    private val onDeleteAccount: () -> Unit,
+    private val onSignIn: () -> Unit
 ) {
     // BITTU Premium Dark design tokens.
     private val blue = BittuDesignSystem.Accent
@@ -1807,14 +1808,27 @@ class BittuDashboard(
         }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(70)).apply { bottomMargin = dp(7) })
         pageBody.addView(actionCard("↗  Privacy policy", onPrivacyPolicy),
             lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
-        pageBody.addView(actionCard("↪  Sign out", onLogout),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
-        pageBody.addView(actionCard("⚠  Delete my BITTU account", onDeleteAccount),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
-        pageBody.addView(label(
-            "Account deletion is permanent. Verify the account and data scope before confirming.",
-            10f, muted
-        ).apply { setPadding(0, dp(12), 0, dp(8)) })
+        if (currentUserId.isNullOrBlank()) {
+            pageBody.addView(statePanel(
+                "GUEST / OFFLINE MODE",
+                "Local phone commands and one-turn assistant input are available. Sign in is required for cloud AI, saved cloud memory and account-scoped features.",
+                BittuDesignSystem.Warning,
+                "!"
+            ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
+                topMargin = dp(8); bottomMargin = dp(7)
+            })
+            pageBody.addView(actionCard("↗  SIGN IN TO UNLOCK CLOUD AI", onSignIn),
+                lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { bottomMargin = dp(7) })
+        } else {
+            pageBody.addView(actionCard("↪  Sign out", onLogout),
+                lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
+            pageBody.addView(actionCard("⚠  Delete my BITTU account", onDeleteAccount),
+                lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
+            pageBody.addView(label(
+                "Account deletion is permanent. Verify the account and data scope before confirming.",
+                10f, muted
+            ).apply { setPadding(0, dp(12), 0, dp(8)) })
+        }
     }
 
     private fun privacyScreen() {
