@@ -146,11 +146,11 @@ The Android client suppresses duplicate submissions while the same normalized pr
 
 The migration is `supabase/migrations/20261221080000_secure_bittu_memory_with_auth_and_idempotency.sql`.
 
-It adds authenticated ownership (`user_id` referencing `auth.users`), request IDs, an idempotency table, and authenticated-only RLS. Never expose a Supabase service-role key in Android or this repository. Enable leaked-password protection in Supabase Auth.
+It adds authenticated ownership (`user_id` referencing `auth.users`), request IDs, an idempotency table, and authenticated-only RLS. Never expose a Supabase service-role key in Android or this repository. Leaked-password screening requires Supabase Pro or above; on Free, apply strong password rules where configurable.
 
 ## Android workspace pages
 
-The Android Home screen is a module launcher. Bhasha-X, BITTU Creator Studio, Web Search, Photo & Poster status, Voice, Power Button Assistant, Command Center, and Privacy each open a focused page while keeping bottom navigation available.
+The Android UI now follows the BITTU Premium Dark system: #09090D background, #17171D surfaces, restrained #B5122A accent, and #EDEDF2 primary text. Home is a compact assistant dashboard with a chat composer, Live Talk entry, Translate/Generate/Research/Study quick actions, and dedicated AI Feature Studio, Multi-AI, TIYAN and BhashaX workspace entry points. Bottom navigation has five tabs: Home, Chat, Studio, TIYAN and More. More contains Command Center, voice controls, web/photo tools, saved-memory shortcut, privacy, app connections and account controls. Image generation is explicitly labelled Coming Soon because its provider is not connected. Full token and layout guidance is in docs/ANDROID_DESIGN_SYSTEM.md.
 
 - **BITTU Agent Studio:** create and save up to 30 custom agent profiles, add 8 built-in specialist templates, run saved agents through the current BITTU model, remix profiles, share their instructions through Android's share sheet, and delete profiles. Profiles are stored locally in private app storage and namespaced by the signed-in account. This is a reusable prompt-profile system, not a separate autonomous model runtime. It has no public marketplace, cloud sync, creator-payout or earnings feature.
 - **Floating Ghost:** the overlay UI/service and `SYSTEM_ALERT_WINDOW` permission have been removed. The Home mascot remains only as static branding.
