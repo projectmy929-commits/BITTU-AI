@@ -144,16 +144,18 @@ class BittuV2Core(context: Context) {
     fun restoreMemoryContext(context: String) {
         val local = memories()
         val localNotes = (0 until local.length()).map { index -> local.optString(index) }
-        val restored = JSONArray()
+        val boundedNotes = mutableListOf<String>()
         var remainingChars = 4000
         MemorySnapshotMerger.merge(localNotes, context).asReversed().forEach { note ->
             val clean = note.trim()
-            val cost = clean.length + if (restored.length() == 0) 0 else 1
+            val cost = clean.length + if (boundedNotes.isEmpty()) 0 else 1
             if (clean.isNotBlank() && cost <= remainingChars) {
-                restored.put(0, clean)
+                boundedNotes.add(0, clean)
                 remainingChars -= cost
             }
         }
+        val restored = JSONArray()
+        boundedNotes.forEach { restored.put(it) }
         prefs.edit().putString(memoryKey(), restored.toString()).apply()
     }
 
