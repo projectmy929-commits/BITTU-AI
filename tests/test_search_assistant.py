@@ -132,6 +132,10 @@ class TestSearXNGProvenance(unittest.TestCase):
         self.assertGreaterEqual(status["timeout"], 3.0)
         self.assertLessEqual(status["timeout"], 75.0)
 
+    def test_search_timeout_keeps_cold_start_window_even_with_old_env_value(self):
+        with patch.dict(os.environ, {"BITTU_SEARCH_TIMEOUT": "12"}, clear=False):
+            search = WebSearch(searxng_base_url="https://search.example.com")
+        self.assertGreaterEqual(search.get_status()["timeout"], 65.0)
 
     def test_searxng_http_503_is_logged_and_returned(self):
         response = MagicMock()

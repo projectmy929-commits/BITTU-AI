@@ -32,7 +32,9 @@ class WebSearch:
         self.tavily_url = "https://api.tavily.com/search"
         # SearXNG on a free host may need around a minute to cold-start.
         try:
-            self.timeout = max(3.0, min(75.0, float(os.getenv("BITTU_SEARCH_TIMEOUT", "70"))))
+            # Preserve a full cold-start window even if an older deployment
+            # still has a short BITTU_SEARCH_TIMEOUT value.
+            self.timeout = max(65.0, min(75.0, float(os.getenv("BITTU_SEARCH_TIMEOUT", "70"))))
         except (TypeError, ValueError):
             self.timeout = 70.0
 
@@ -166,11 +168,13 @@ class WebSearch:
                 return {
                     "success": False,
                     "provider": "searxng",
+                    "status_code": int(response.status_code),
                     "error": "SearXNG returned no usable results. Check JSON format and enabled search engines.",
                 }
             return {
                 "success": True,
                 "provider": "searxng",
+                "status_code": int(response.status_code),
                 "query": query,
                 "categories": categories or self._categories_for_query(query),
                 "answer": "",
