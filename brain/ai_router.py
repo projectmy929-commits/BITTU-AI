@@ -30,6 +30,9 @@ class AIRouter:
             default_provider or os.getenv("AI_DEFAULT_PROVIDER") or "custom"
         ).lower().strip()
         self.provider_settings = provider_settings or {}
+        self.free_only = os.getenv("BITTU_FREE_ONLY", "false").strip().lower() in {
+            "1", "true", "yes", "on"
+        }
         configured_order = provider_order
         if configured_order is None:
             configured_order = os.getenv(
@@ -64,7 +67,8 @@ class AIRouter:
     def get_available_providers(self) -> List[str]:
         """Return enabled providers that report themselves ready."""
         available = []
-        for name in self.provider_order:
+        allowed_names = ["openrouter"] if self.free_only else list(self.provider_order)
+        for name in allowed_names:
             provider = self.providers.get(name)
             if provider is None:
                 continue
@@ -81,7 +85,10 @@ class AIRouter:
         for name, provider in self.providers.items():
             try:
                 status = provider.get_status()
-                status["enabled_for_routing"] = name in self.provider_order
+                status["enabled_for_routing"] = (
+                    name in self.provider_order and
+                    (not self.free_only or name == "openrouter")
+                )
                 result[name] = status
             except Exception as exc:
                 result[name] = {
@@ -97,7 +104,10 @@ class AIRouter:
             "default_provider": self.default_provider,
             "provider_order": list(self.provider_order),
             "available_providers": self.get_available_providers(),
-            "gemini_enabled": "gemini" in self.provider_order,
+            "gemini_enabled": (
+                "gemini" in self.provider_order and not self.free_only
+            ),
+            "free_only": self.free_only,
         }
 
     def generate(
@@ -111,6 +121,8 @@ class AIRouter:
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt cannot be empty.")
         selected = (provider or self.default_provider).lower().strip()
+        if self.free_only and selected != "openrouter":
+            raise RuntimeError("BITTU_FREE_ONLY allows only the OpenRouter free route.")
         if selected not in self.provider_order:
             raise RuntimeError(f"{selected} is not enabled in AI_PROVIDER_ORDER.")
         instance = self.providers.get(selected)
@@ -280,6 +292,8 @@ class AIRouter:
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt cannot be empty.")
         requested = providers or list(self.provider_order)
+        if self.free_only:
+            requested = ["openrouter"]
         selected = list(dict.fromkeys(
             name.lower().strip()
             for name in requested
