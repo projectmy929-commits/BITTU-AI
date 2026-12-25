@@ -216,6 +216,11 @@ class SecurityManager:
             return "valkey_degraded" if self._valkey_retry_at else "valkey_unchecked"
         return "in_memory"
 
+    def probe_rate_limiter(self) -> str:
+        """Perform a bounded Valkey availability probe for the public health endpoint."""
+        self._get_valkey_client()
+        return self.rate_limiter_status()
+
     def record_failed_attempt(self, client_id: str) -> int:
         """Record an authentication failure."""
         with self.lock:
