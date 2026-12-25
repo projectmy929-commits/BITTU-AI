@@ -390,6 +390,12 @@ class BittuDashboard(
         pageBody.addView(actionCard("🎙  BITTU se bolkar poochhein", View.OnClickListener {
             onLiveTalk()
         }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)))
+        pageBody.addView(statePanel(
+            "BITTU kaise chalayein?",
+            "1. Likhein aur SEND dabayein — jawab text mein aayega.  2. Bolna ho to mic dabayein.  3. Photo ya PDF bhejne ke liye Camera, Gallery ya PDF chunein. Jawab sunne ke liye “जवाब सुनें” dabayein.",
+            cyan,
+            "✓"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { topMargin = dp(10) })
 
         pageBody.addView(label("POPULAR FEATURES", 11f, cyan, true).apply {
             setPadding(0, dp(20), 0, dp(7))
