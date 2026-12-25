@@ -14,10 +14,10 @@ class OpenAIProvider:
     def __init__(
         self,
         api_key: Optional[str] = None,
-        model: str = "gpt-6-luna"
+        model: Optional[str] = None
     ):
         self.api_key = api_key or os.getenv("OPENAI_API_KEY")
-        self.model = model
+        self.model = model or os.getenv("OPENAI_MODEL") or "gpt-6-luna"
         self.client = None
         self.available = False
         self.last_error = None
