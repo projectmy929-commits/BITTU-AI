@@ -6,6 +6,7 @@ and Tavily as an optional managed fallback.
 """
 import logging
 import os
+import time
 from typing import Dict, Any, Optional
 from urllib.parse import urlsplit
 
@@ -90,95 +91,105 @@ class WebSearch:
         max_results: int,
         categories: Optional[str] = None,
     ) -> Dict[str, Any]:
-        try:
-            response = requests.get(
-                self.searxng_base_url + "/search",
-                params={
-                    "q": query,
-                    "categories": categories or self._categories_for_query(query),
-                    "format": "json",
-                    "language": "auto",
-                    "safesearch": 1,
-                },
-                headers={"Accept": "application/json"},
-                timeout=self.timeout,
-            )
-            response.raise_for_status()
-            data = response.json()
-            results = []
-            seen_urls = set()
-            engines = set()
-            for item in data.get("results", []):
-                url = str(item.get("url") or "").strip()
-                if not self._safe_result_url(url) or url in seen_urls:
-                    continue
-                seen_urls.add(url)
-                item_engines = item.get("engines") or ([item.get("engine")] if item.get("engine") else [])
-                clean_engines = [
-                    str(engine).strip()[:80]
-                    for engine in item_engines
-                    if isinstance(engine, str) and engine.strip()
-                ]
-                engines.update(clean_engines)
-                image_url = str(
-                    item.get("img_src") or item.get("image") or ""
-                ).strip()
-                thumbnail_url = str(
-                    item.get("thumbnail_src") or item.get("thumbnail") or image_url
-                ).strip()
-                clean_image_url = (
-                    image_url
-                    if urlsplit(image_url).scheme == "https"
-                    and self._safe_result_url(image_url)
-                    else ""
+        """Query SearXNG, allowing a bounded Render cold-start window (~1 minute)."""
+        params = {
+            "q": query,
+            "categories": categories or self._categories_for_query(query),
+            "format": "json",
+            "language": "auto",
+            "safesearch": 1,
+        }
+        # Five bounded attempts (8s request cap + 2/4/8/10s waits) cover
+        # Render's roughly one-minute cold start without any background ping.
+        retry_delays = (2.0, 4.0, 8.0, 10.0)
+        last_error = "SearXNG search request failed."
+        for attempt in range(5):
+            try:
+                response = requests.get(
+                    self.searxng_base_url + "/search",
+                    params=params,
+                    headers={"Accept": "application/json"},
+                    timeout=min(self.timeout, 8.0),
                 )
-                clean_thumbnail_url = (
-                    thumbnail_url
-                    if urlsplit(thumbnail_url).scheme == "https"
-                    and self._safe_result_url(thumbnail_url)
-                    else clean_image_url
+                raw_status = getattr(response, "status_code", 200)
+                status_code = raw_status if isinstance(raw_status, int) else 200
+                logger.info(
+                    "searxng_http_status=%d attempt=%d query_chars=%d",
+                    status_code, attempt + 1, len(query),
                 )
-                results.append({
-                    "title": str(item.get("title") or "")[:300],
-                    "url": url,
-                    "content": str(item.get("content") or item.get("snippet") or "")[:3000],
-                    "score": item.get("score"),
-                    "engines": clean_engines,
-                    "category": str(item.get("category") or "")[:80],
-                    "image_url": clean_image_url,
-                    "thumbnail_url": clean_thumbnail_url,
-                })
-                if len(results) >= max_results:
-                    break
-            if not results:
+                if status_code != 200:
+                    last_error = f"SearXNG returned HTTP {status_code}."
+                    if status_code >= 500 and attempt < 4:
+                        time.sleep(retry_delays[attempt])
+                        continue
+                    return {"success": False, "provider": "searxng", "error": last_error}
+
+                data = response.json()
+                results = []
+                seen_urls = set()
+                engines = set()
+                for item in data.get("results", []):
+                    url = str(item.get("url") or "").strip()
+                    if not self._safe_result_url(url) or url in seen_urls:
+                        continue
+                    seen_urls.add(url)
+                    item_engines = item.get("engines") or ([item.get("engine")] if item.get("engine") else [])
+                    clean_engines = [
+                        str(engine).strip()[:80]
+                        for engine in item_engines
+                        if isinstance(engine, str) and engine.strip()
+                    ]
+                    engines.update(clean_engines)
+                    image_url = str(item.get("img_src") or item.get("image") or "").strip()
+                    thumbnail_url = str(item.get("thumbnail_src") or item.get("thumbnail") or image_url).strip()
+                    clean_image_url = (
+                        image_url if urlsplit(image_url).scheme == "https"
+                        and self._safe_result_url(image_url) else ""
+                    )
+                    clean_thumbnail_url = (
+                        thumbnail_url if urlsplit(thumbnail_url).scheme == "https"
+                        and self._safe_result_url(thumbnail_url) else clean_image_url
+                    )
+                    results.append({
+                        "title": str(item.get("title") or "")[:300],
+                        "url": url,
+                        "content": str(item.get("content") or item.get("snippet") or "")[:3000],
+                        "score": item.get("score"),
+                        "engines": clean_engines,
+                        "category": str(item.get("category") or "")[:80],
+                        "image_url": clean_image_url,
+                        "thumbnail_url": clean_thumbnail_url,
+                    })
+                    if len(results) >= max_results:
+                        break
+                if not results:
+                    return {
+                        "success": False,
+                        "provider": "searxng",
+                        "error": "SearXNG returned no usable results. Check JSON format and enabled search engines.",
+                    }
                 return {
-                    "success": False,
+                    "success": True,
                     "provider": "searxng",
-                    "error": "SearXNG returned no usable results. Check JSON format and enabled search engines.",
+                    "query": query,
+                    "categories": categories or self._categories_for_query(query),
+                    "answer": "",
+                    "results": results,
+                    "result_count": len(results),
+                    "engines": sorted(engines),
                 }
-            return {
-                "success": True,
-                "provider": "searxng",
-                "query": query,
-                "categories": categories or self._categories_for_query(query),
-                "answer": "",
-                "results": results,
-                "result_count": len(results),
-                "engines": sorted(engines),
-            }
-        except requests.Timeout:
-            return {
-                "success": False,
-                "provider": "searxng",
-                "error": "SearXNG search request timed out.",
-            }
-        except (requests.RequestException, ValueError, TypeError) as exc:
-            logger.warning("SearXNG search failed: %s", type(exc).__name__)
-            return {
-                "success": False,
-                "provider": "searxng",
-                "error": "SearXNG search request failed.",
-            }
+            except requests.Timeout:
+                last_error = "SearXNG search request timed out."
+                logger.warning("searxng_timeout attempt=%d", attempt + 1)
+                if attempt < 4:
+                    time.sleep(retry_delays[attempt])
+            except (requests.RequestException, ValueError, TypeError) as exc:
+                last_error = "SearXNG search request failed."
+                logger.warning("SearXNG search failed attempt=%d type=%s", attempt + 1, type(exc).__name__)
+                if attempt < 4:
+                    time.sleep(retry_delays[attempt])
+        logger.warning("searxng_cold_start_window_exhausted attempts=5")
+        return {"success": False, "provider": "searxng", "error": last_error}
 
     def _search_tavily(self, query: str, max_results: int) -> Dict[str, Any]:
         if not self.api_key:
