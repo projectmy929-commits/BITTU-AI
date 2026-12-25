@@ -58,6 +58,29 @@ class TestRoutingControl(unittest.TestCase):
         self.router = FakeRouter()
         self.redis = FakeRedis()
 
+    def test_hinglish_and_devanagari_routing_phrases(self):
+        from backend.routing_control import _routing_command_kind
+        self.assertEqual(
+            _routing_command_kind("BITTU auto routing बंद करो"),
+            ("auto", None, False),
+        )
+        self.assertEqual(
+            _routing_command_kind("BITTU auto routing चालू करो"),
+            ("auto", None, True),
+        )
+        self.assertEqual(
+            _routing_command_kind("BITTU Gemini चालू करो"),
+            ("enable", "gemini", None),
+        )
+        self.assertEqual(
+            _routing_command_kind("BITTU Gemini off kar do"),
+            ("disable", "gemini", None),
+        )
+        self.assertEqual(
+            _routing_command_kind("BITTU Gemini on karo"),
+            ("enable", "gemini", None),
+        )
+
     def test_status_command_is_read_only_and_available_without_admin(self):
         answer = handle_routing_command(
             "Bittu provider status batao", self.router, False, self.redis
