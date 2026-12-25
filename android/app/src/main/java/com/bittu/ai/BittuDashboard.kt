@@ -65,6 +65,7 @@ class BittuDashboard(
     private val onDiagnostics: () -> Unit,
     private val onStopListening: () -> Unit,
     private val onStopSpeech: () -> Unit,
+    private val onSpeakLastReply: () -> Unit,
     private val onToggleMute: () -> Unit,
     private val onLogout: () -> Unit,
     private val onPrivacyPolicy: () -> Unit,
@@ -749,9 +750,14 @@ class BittuDashboard(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        actions.addView(compactButton("◉ Voice").apply {
+        actions.addView(compactButton("🎙 बोलें").apply {
+            contentDescription = "Mic dabakar bolkar sawaal poochhein; jawab awaaz mein milega"
             setOnClickListener { onListen() }
         }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(4) })
+        actions.addView(compactButton("🔊 जवाब सुनें").apply {
+            contentDescription = "Latest BITTU text reply ko awaaz mein sunein"
+            setOnClickListener { onSpeakLastReply() }
+        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(4); rightMargin = dp(4) })
         actions.addView(pill("SEND  ↑", blue).apply {
             textSize = 12f
             setPadding(dp(17), dp(13), dp(17), dp(13))
