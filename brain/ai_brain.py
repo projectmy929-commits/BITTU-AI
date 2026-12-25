@@ -101,7 +101,8 @@ class AIBrain:
             "aapka naam kya",
             "तुम्हारा नाम क्या",
             "आपका नाम क्या",
-        )        if any(phrase in text for phrase in assistant_name_phrases):
+        )
+        if any(phrase in text for phrase in assistant_name_phrases):
             return "Mera naam BITTU AI hai."
 
         creator_patterns = (
@@ -299,7 +300,8 @@ class AIBrain:
                     continue
                 if role in ("user", "assistant"):
                     speaker = "BITTU" if role == "assistant" else "User"
-                    history_lines.append(f"{speaker}: {content[:500]}")            if history_lines:
+                    history_lines.append(f"{speaker}: {content[:500]}")
+            if history_lines:
                 context.append(
                     "Recent local conversation:\n" + "\n".join(history_lines)
                 )
@@ -398,7 +400,8 @@ class AIBrain:
 
         # Fetch live references only for questions that depend on current facts.
         # API keys remain on the backend and are never sent to the Android client.
-        search_data = None        search_warning = ""
+        search_data = None
+        search_warning = ""
         search_ms = 0
         if self.needs_web_search(message):
             search_started = time.perf_counter()
@@ -497,7 +500,8 @@ class AIBrain:
                         }
                         if search_data is not None
                         else {
-                            "success": False,                            "used": search_warning != "",
+                            "success": False,
+                            "used": search_warning != "",
                             "error": search_warning or None,
                         }
                     ),
