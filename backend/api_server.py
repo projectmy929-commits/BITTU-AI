@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from backend.cloud_memory import CloudMemoryStore
 from backend.security import SecurityManager
+from backend.routing_control import handle_routing_command, load_saved_routing
 from brain.ai_brain import AIBrain, BITTU_SYSTEM_PROMPT
 from brain.youtube import normalize_youtube_url
 
@@ -57,6 +58,20 @@ ai_brain = AIBrain(
     ai_mode=os.getenv("AI_MODE", "online"),
 )
 cloud_memory = CloudMemoryStore()
+
+
+def _routing_store_client():
+    """Reuse the service's shared Valkey connection for durable admin settings."""
+    try:
+        return security._get_valkey_client()
+    except Exception as exc:
+        logger.info("routing_settings_store_unavailable type=%s", type(exc).__name__)
+        return None
+
+
+# Restore administrator-approved routing preferences after Render restarts.
+if load_saved_routing(ai_brain.router, _routing_store_client()):
+    logger.info("persisted_ai_routing_settings_loaded")
 
 
 class ChatRequest(BaseModel):
@@ -421,6 +436,28 @@ def chat(
                 headers={"Retry-After": "2"},
             )
 
+        routing_answer = handle_routing_command(
+            message,
+            ai_brain.router,
+            _is_admin_user(user_id),
+            _routing_store_client(),
+        )
+        if routing_answer is not None:
+            cloud_memory.append_turn(
+                user_id, session_id, request_id, access_token, message, routing_answer
+            )
+            cloud_memory.complete_request(
+                user_id, session_id, request_id, access_token,
+                routing_answer, "routing-control", True,
+            )
+            return ChatResponse(
+                success=True,
+                answer=routing_answer,
+                provider="routing-control",
+                session_id=session_id,
+                request_id=request_id,
+            )
+
         with ThreadPoolExecutor(max_workers=2) as memory_pool:
             history_task = memory_pool.submit(
                 cloud_memory.get_history, user_id, session_id, access_token, limit=8
@@ -637,6 +674,15 @@ def chat_stream(
             bool(claim.get("success")),
             persist=False,
         )
+
+    routing_answer = handle_routing_command(
+        message,
+        ai_brain.router,
+        _is_admin_user(user_id),
+        _routing_store_client(),
+    )
+    if routing_answer is not None:
+        return completed_stream(routing_answer, "routing-control", True)
 
     try:
         with ThreadPoolExecutor(max_workers=2) as memory_pool:
