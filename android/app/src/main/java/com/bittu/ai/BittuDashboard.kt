@@ -46,7 +46,9 @@ class BittuDashboard(
     private val onLoadAdminOverview: ((String) -> Unit) -> Unit,
     private val statusView: TextView,
     internal val conversationView: TextView,
-    internal val onSend: (String) -> Unit,\n    internal val onShowChatHistory: () -> Unit,\n    internal val onStartNewChat: () -> Unit,
+    internal val onSend: (String) -> Unit,
+    internal val onShowChatHistory: () -> Unit,
+    internal val onStartNewChat: () -> Unit,
     private val agentStorageScope: String,
     private val onBhashaX: () -> Unit,
     private val onChooseBhashaXPdf: (ValueCallback<Array<Uri>>) -> Boolean,
@@ -191,7 +193,7 @@ class BittuDashboard(
             background = rounded(surface, 22)
             setPadding(dp(4), dp(5), dp(4), dp(5))
         }
-        val items = listOf("⌂\nHome", "▤\nChat", "◉\nVoice", "⌘\nTools", "⋯\nMore")
+        val items = listOf("▤\nChat", "◉\nVoice", "⌘\nTools", "⋯\nMore")
         items.forEachIndexed { index, title ->
             val item = TextView(activity).apply {
                 text = title
@@ -212,10 +214,9 @@ class BittuDashboard(
     private fun showTab(tab: Int) {
         openPage(
             when (tab) {
-                0 -> "home"
-                1 -> "chat"
-                2 -> "voice"
-                3 -> "tools"
+                0 -> "chat"
+                1 -> "voice"
+                2 -> "tools"
                 else -> "more"
             }
         )
@@ -225,11 +226,10 @@ class BittuDashboard(
         activePage = destination
         pageBody.gravity = Gravity.NO_GRAVITY
         activeTab = when (destination) {
-            "home" -> 0
-            "chat" -> 1
-            "voice" -> 2
-            "tools" -> 3
-            else -> 4
+            "home", "chat" -> 0
+            "voice" -> 1
+            "tools" -> 2
+            else -> 3
         }
         pageBody.removeAllViews()
         when (destination) {
@@ -261,10 +261,9 @@ class BittuDashboard(
     internal fun pageHeader(title: String, subtitle: String) {
         val backTab = if (activeTab == 1) 0 else activeTab
         val backLabel = when (backTab) {
-            0 -> "HOME"
-            1 -> "CHAT"
-            2 -> "STUDIO"
-            3 -> "TIYAN"
+            0 -> "CHAT"
+            1 -> "VOICE"
+            2 -> "TOOLS"
             else -> "MORE"
         }
         pageBody.addView(actionCard("‹  BACK TO $backLabel", View.OnClickListener {
