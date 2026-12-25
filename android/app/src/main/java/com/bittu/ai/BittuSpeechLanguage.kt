@@ -83,11 +83,15 @@ internal object BittuSpeechLanguage {
         return if (normalized.startsWith("ar", ignoreCase = true)) normalized else "ar-SA"
     }
 
+    // Keep this helper compatible with BITTU's minSdk 23 without extra
+    // core-library desugaring; the language scripts we inspect are BMP ranges.
     private fun containsRange(text: String, start: Int, end: Int): Boolean =
-        text.codePoints().anyMatch { it in start..end }
+        text.any { it.code in start..end }
 
     private fun containsHan(text: String): Boolean =
-        text.codePoints().anyMatch {
-            it in 0x3400..0x4DBF || it in 0x4E00..0x9FFF || it in 0xF900..0xFAFF
+        text.any {
+            it.code in 0x3400..0x4DBF ||
+                it.code in 0x4E00..0x9FFF ||
+                it.code in 0xF900..0xFAFF
         }
 }
