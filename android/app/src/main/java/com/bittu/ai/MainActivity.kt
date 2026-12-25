@@ -67,6 +67,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Volatile private var speakPhoneCommandReplies = false
 
     private var speechRecognizer: SpeechRecognizer? = null
+    private var speechRecognizerListenerInstalled = false
+    private var speechRecognitionInProgress = false
+    private var speechRecognitionRetryAttempt = 0
+    private var detectedSpeechLanguageTag = BittuSpeechLanguage.DEFAULT_TAG
     private var pendingTorchCommand: String? = null
     private var pendingContactAction: String = PhoneCommandRouter.ContactAction.CALL.name
     private var pendingWakeWordStart = false
@@ -1651,97 +1655,164 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    /**
+     * Reuse one recognizer while this Activity remains alive. The listener is
+     * installed only when the recognizer is first created; a new Listen tap
+     * starts a new recognition request on the same object.
+     */
     private fun startListening(retryAttempt: Int = 0) {
+        if (isFinishing || isDestroyed) return
+        if (speechRecognitionInProgress) {
+            status.text = "BITTU abhi sun raha hai..."
+            return
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             status.text = "Speech recognition available nahi hai."
             return
         }
 
-        speechRecognizer?.destroy()
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
-        val generation = ++speechGeneration
-
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
-            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            if (Build.VERSION.SDK_INT >= 34) {
-                putExtra(
-                    RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH,
-                    RecognizerIntent.LANGUAGE_SWITCH_QUICK_RESPONSE
-                )
-                putStringArrayListExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES,
-                    arrayListOf("hi-IN", "en-IN")
-                )
-            }
-        }
-
-        speechRecognizer?.setRecognitionListener(
-            object : android.speech.RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {
-                    if (generation == speechGeneration) status.text = "BITTU sun raha hai..."
-                }
-
-                override fun onResults(results: Bundle?) {
-                    if (generation != speechGeneration) return
-                    val message = results?.getStringArrayList(
-                        SpeechRecognizer.RESULTS_RECOGNITION
-                    )?.firstOrNull().orEmpty().trim()
-                    // A power-key assistant launch is a single turn. Release the
-                    // recognizer before starting network work or text-to-speech.
-                    speechRecognizer?.destroy()
-                    speechRecognizer = null
-                    if (message.isNotBlank()) handleVoiceCommand(message, shouldSpeak = true)
-                    else status.text = "Awaaz samajh nahi aayi. Dobara boliye."
-                }
-
-                override fun onError(error: Int) {
-                    if (generation != speechGeneration) return
-                    val retryable = error == SpeechRecognizer.ERROR_NO_MATCH ||
-                        error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-                    if (retryable && retryAttempt == 0) {
-                        status.text = "Awaaz clear nahi mili. Ek baar phir sun raha hoon…"
-                        status.postDelayed({
-                            if (!isFinishing && !isDestroyed && generation == speechGeneration) {
-                                startListening(retryAttempt = 1)
-                            }
-                        }, 650L)
-                        return
-                    }
-                    speechRecognizer?.destroy()
-                    speechRecognizer = null
-                    val message = speechErrorMessage(error)
-                    status.text = "Voice input: $message"
-                    Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
-                    if (assistantInvocationPending.not()) speak(message)
-                }
-
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
-                override fun onPartialResults(partialResults: Bundle?) {
-                    if (generation != speechGeneration) return
-                    val partial = partialResults?.getStringArrayList(
-                        SpeechRecognizer.RESULTS_RECOGNITION
-                    )?.firstOrNull().orEmpty().trim()
-                    if (partial.isNotBlank()) {
-                        status.text = "BITTU sun raha hai: $partial"
-                    }
-                }
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            }
-        )
         try {
-            speechRecognizer?.startListening(intent)
-        } catch (_: Exception) {
-            if (retryAttempt == 0 && !isFinishing && !isDestroyed) {
-                status.postDelayed({ if (!isFinishing && !isDestroyed) startListening(1) }, 650L)
+            var activeRecognizer = speechRecognizer
+            if (activeRecognizer == null) {
+                val created = SpeechRecognizer.createSpeechRecognizer(this)
+                created.setRecognitionListener(
+                    object : android.speech.RecognitionListener {
+                        override fun onReadyForSpeech(params: Bundle?) {
+                            if (speechRecognitionInProgress) {
+                                status.text = "BITTU sun raha hai..."
+                            }
+                        }
+
+                        override fun onBeginningOfSpeech() {
+                            if (speechRecognitionInProgress) {
+                                status.text = "BITTU sun raha hai..."
+                            }
+                        }
+
+                        override fun onResults(results: Bundle?) {
+                            if (!speechRecognitionInProgress) return
+                            speechRecognitionInProgress = false
+                            speechRecognitionRetryAttempt = 0
+
+                            val message = results?.getStringArrayList(
+                                SpeechRecognizer.RESULTS_RECOGNITION
+                            )?.firstOrNull().orEmpty().trim()
+
+                            if (message.isNotBlank()) {
+                                handleVoiceCommand(message, shouldSpeak = true)
+                            } else {
+                                status.text = "Awaaz samajh nahi aayi. Dobara boliye."
+                            }
+                        }
+
+                        override fun onError(error: Int) {
+                            if (!speechRecognitionInProgress) return
+                            speechRecognitionInProgress = false
+
+                            val retryable = error == SpeechRecognizer.ERROR_NO_MATCH ||
+                                error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                                error == SpeechRecognizer.ERROR_NETWORK ||
+                                error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ||
+                                error == SpeechRecognizer.ERROR_SERVER ||
+                                error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED ||
+                                error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
+
+                            if (retryable && speechRecognitionRetryAttempt < 2) {
+                                val nextAttempt = speechRecognitionRetryAttempt + 1
+                                speechRecognitionRetryAttempt = nextAttempt
+                                val delayMs = if (
+                                    error == SpeechRecognizer.ERROR_NO_MATCH ||
+                                    error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                                ) 300L else 650L * nextAttempt
+
+                                status.text = "Awaaz clear nahi mili. Dobara sun raha hoon..."
+                                status.postDelayed({
+                                    if (!isFinishing && !isDestroyed) {
+                                        startListening(nextAttempt)
+                                    }
+                                }, delayMs)
+                                return
+                            }
+
+                            val message = speechErrorMessage(error)
+                            status.text = "Voice input: $message"
+                            Toast.makeText(
+                                this@MainActivity,
+                                message,
+                                Toast.LENGTH_LONG
+                            ).show()
+                            if (assistantInvocationPending.not()) speak(message)
+                        }
+
+                        override fun onPartialResults(partialResults: Bundle?) {
+                            if (!speechRecognitionInProgress) return
+                            val partial = partialResults?.getStringArrayList(
+                                SpeechRecognizer.RESULTS_RECOGNITION
+                            )?.firstOrNull().orEmpty().trim()
+                            if (partial.isNotBlank()) {
+                                status.text = "BITTU sun raha hai: $partial"
+                            }
+                        }
+
+                        override fun onLanguageDetection(results: Bundle?) {
+                            if (Build.VERSION.SDK_INT < 34) return
+                            val tag = results?.getString(SpeechRecognizer.DETECTED_LANGUAGE)
+                            val confidence = results?.getInt(
+                                SpeechRecognizer.LANGUAGE_DETECTION_CONFIDENCE_LEVEL,
+                                SpeechRecognizer.LANGUAGE_DETECTION_CONFIDENCE_LEVEL_UNKNOWN
+                            ) ?: SpeechRecognizer.LANGUAGE_DETECTION_CONFIDENCE_LEVEL_UNKNOWN
+                            if (
+                                !tag.isNullOrBlank() &&
+                                confidence >= SpeechRecognizer.LANGUAGE_DETECTION_CONFIDENCE_LEVEL_CONFIDENT
+                            ) {
+                                detectedSpeechLanguageTag = BittuSpeechLanguage.normalizeTag(
+                                    tag,
+                                    detectedSpeechLanguageTag
+                                )
+                                android.util.Log.i(
+                                    "BITTU_VOICE",
+                                    "activity_language_detected=" + detectedSpeechLanguageTag
+                                )
+                            }
+                        }
+
+                        override fun onRmsChanged(rmsdB: Float) {}
+                        override fun onBufferReceived(buffer: ByteArray?) {}
+                        override fun onEndOfSpeech() {}
+                        override fun onEvent(eventType: Int, params: Bundle?) {}
+                    }
+                )
+                speechRecognizer = created
+                speechRecognizerListenerInstalled = true
+                activeRecognizer = created
+                android.util.Log.i("BITTU_VOICE", "activity_speech_recognizer_created=true")
+            }
+
+            if (!speechRecognizerListenerInstalled) {
+                status.text = "Speech recognizer listener initialize nahi ho paya."
+                return
+            }
+
+            speechGeneration++
+            speechRecognitionRetryAttempt = retryAttempt.coerceAtMost(2)
+            speechRecognitionInProgress = true
+            activeRecognizer?.startListening(
+                BittuSpeechLanguage.recognizerIntent(
+                    languageTag = detectedSpeechLanguageTag,
+                    maxResults = 3
+                )
+            )
+        } catch (error: Exception) {
+            speechRecognitionInProgress = false
+            android.util.Log.w(
+                "BITTU_VOICE",
+                "activity_speech_start_failed=" + error.javaClass.simpleName
+            )
+            if (retryAttempt < 2 && !isFinishing && !isDestroyed) {
+                speechRecognitionRetryAttempt = retryAttempt + 1
+                status.postDelayed({
+                    startListening(retryAttempt + 1)
+                }, 500L * (retryAttempt + 1))
             } else {
                 status.text = "Speech service error. Tap Listen and try again."
             }
@@ -2466,13 +2537,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val spokenMessage = sourceHeading?.let { message.substring(0, it.range.first).trim() }
             ?: message
         if (!::tts.isInitialized || speechMuted || spokenMessage.isBlank()) return
-        val language = if (spokenMessage.any { it in '\u0900'..'\u097F' }) {
-            Locale("hi", "IN")
-        } else {
-            Locale("en", "IN")
-        }
+        val language = BittuSpeechLanguage.ttsLocale(
+            spokenMessage,
+            detectedSpeechLanguageTag
+        )
         if (tts.isLanguageAvailable(language) >= TextToSpeech.LANG_AVAILABLE) {
             tts.language = language
+        } else {
+            val baseLanguage = Locale.forLanguageTag(language.language)
+            if (tts.isLanguageAvailable(baseLanguage) >= TextToSpeech.LANG_AVAILABLE) {
+                tts.language = baseLanguage
+            }
         }
         tts.speak(spokenMessage, TextToSpeech.QUEUE_FLUSH, null, "bittu_reply")
     }
@@ -2678,6 +2753,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         dashboard?.destroy()
         speechRecognizer?.destroy()
+        speechRecognizer = null
+        speechRecognizerListenerInstalled = false
+        speechRecognitionInProgress = false
         networkExecutor.shutdownNow()
         healthExecutor.shutdownNow()
         if (::tts.isInitialized) {
