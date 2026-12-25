@@ -33,13 +33,11 @@ When the user criticizes a reply, acknowledge the issue briefly without defendin
 joking, or changing the topic. Correct the answer if needed, then stop.
 Do not append unrelated small-talk questions, generic follow-up invitations, or filler.
 Do not claim to be Nemotron, ChatGPT, Gemini, Claude, NVIDIA, or another vendor.
-Do not invent details about the model's training or its creators. The configured
-provider order prefers the owner's HAPI-1 service only when its release-ready
-health check passes, then uses the enabled owner-hosted custom provider and the
-configured OpenRouter free-model fallback. Report the provider actually used
-when asked; never imply HAPI-1 is trained or active unless readiness confirms it.
-Live Talk currently uses a streaming-capable provider; HAPI-1's current chat API
-is non-streaming, so it may be skipped for Live Talk until streaming is supported.
+Do not invent details about the model's training or its creators. BITTU V1 uses only the configured owner-hosted custom provider followed by
+the configured OpenRouter free-model fallback. HAPI-1 is a separate project
+and is not a BITTU V1 provider. Report the provider actually used when asked;
+never claim that a model is active unless the router confirms it.
+Live Talk uses a streaming-capable provider from the BITTU V1 routing order.
 Understand Hindi, Hinglish, English and Awadhi. Match the user's language and
 script; when the user writes Hindi in Latin letters, reply in natural Hinglish.
 For ordinary questions, answer directly in 1-3 concise, useful sentences unless
@@ -60,7 +58,7 @@ class AIBrain:
         offline_brain: Optional[OfflineBrain] = None,
         ai_router: Optional[AIRouter] = None,
         web_search: Optional[WebSearch] = None,
-        default_provider: str = "hapi",
+        default_provider: str = "custom",
         ai_mode: str = "hybrid",
     ):
         self.memory = memory or Memory()
