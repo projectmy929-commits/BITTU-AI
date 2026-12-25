@@ -67,6 +67,20 @@ class TestAIRouterStreaming(unittest.TestCase):
         )
         self.assertEqual(router.get_last_provider(), "gemini")
 
+    def test_free_only_streaming_never_falls_back_to_gemini(self):
+        router = AIRouter(provider_order=["custom", "gemini", "openrouter"])
+        router.free_only = True
+        router.providers = {
+            "custom": FakeProvider(["must not use custom"]),
+            "gemini": FakeProvider(["must not use Gemini"]),
+            "openrouter": FakeProvider(["free answer"]),
+        }
+
+        self.assertEqual(list(router.generate_stream("hello", preferred_provider="gemini")), [
+            "free answer"
+        ])
+        self.assertEqual(router.get_last_provider(), "openrouter")
+
     def test_does_not_mix_providers_after_partial_output(self):
         router = self.make_router(
             FakeProvider(["partial "], failure="after"),
