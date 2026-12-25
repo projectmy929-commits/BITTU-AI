@@ -1316,7 +1316,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (!isFinishing && !isDestroyed) {
                         appendChat("BITTU: $answer")
                         statusOrNull("Photo ka jawab taiyar hai.")
-                        speak(answer)
                     }
                 }
             } catch (error: SecurityException) {
@@ -1417,7 +1416,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (!isFinishing && !isDestroyed) {
                         appendChat("BITTU: $answer")
                         statusOrNull("PDF taiyar · $pages/$total pages padhe gaye.")
-                        speak(answer)
                     }
                 }
             } catch (error: SecurityException) {
@@ -1884,7 +1882,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val notice = "AI chat aur cloud memory ke liye pehle BITTU mein Sign In karein."
             appendChat("BITTU: $notice")
             status.text = "Sign in required."
-            if (shouldSpeak) speak(notice)
+            if (speakReply) speak(notice)
             showAuthScreen(notice)
             return
         }
@@ -2250,7 +2248,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (!isFinishing && !isDestroyed) {
                         appendChat("BITTU: $answer")
                         statusOrNull("Video transcript summary ready.")
-                        speak(answer)
                     }
                 }
             } catch (error: SecurityException) {
