@@ -1,4 +1,4 @@
-""""Tests for BITTU owner-hosted model routing and personal search."""
+"""Tests for BITTU owner-hosted model routing and personal search."""
 import os
 import unittest
 from unittest.mock import MagicMock, patch
