@@ -21,7 +21,6 @@ from brain.providers import (
 class TestBITTUProviders(unittest.TestCase):
 
     EXPECTED_PROVIDERS = [
-        "hapi",
         "custom",
         "gemini",
         "openai",
@@ -352,67 +351,12 @@ class TestBITTUProviders(unittest.TestCase):
 
 
 
-    def test_hapi_provider_requires_server_side_key_without_network(self):
-        from brain.providers.hapi import HAPIProvider
-
-        with patch("brain.providers.hapi.requests.get") as health:
-            provider = HAPIProvider(
-                base_url="https://hapi-ai-api.onrender.com",
-                api_key="",
-            )
-            status = provider.get_status()
-
-        health.assert_not_called()
-        self.assertFalse(status["available"])
-        self.assertFalse(status["api_key_configured"])
-        self.assertNotIn("api_key", status)
-
-    def test_hapi_provider_uses_hapi_auth_and_openai_chat_shape(self):
-        from brain.providers.hapi import HAPIProvider
-
-        ready = MagicMock(status_code=200)
-        ready.headers = {"content-type": "application/json"}
-        ready.json.return_value = {"ready": True}
-        completion = MagicMock(status_code=200)
-        completion.json.return_value = {
-            "choices": [{"message": {"content": "  Namaste BITTU  "}}]
-        }
-
-        with patch("brain.providers.hapi.requests.get", return_value=ready), patch(
-            "brain.providers.hapi.requests.post", return_value=completion
-        ) as post:
-            provider = HAPIProvider(
-                base_url="https://hapi-ai-api.onrender.com",
-                api_key="hapi_live_test",
-                model="hapi-scratch-v0",
-            )
-            self.assertTrue(provider.get_status()["available"])
-            answer = provider.generate("hello", system_prompt="Reply in Hindi.")
-
-        self.assertEqual(answer, "Namaste BITTU")
-        args, kwargs = post.call_args
-        self.assertEqual(args[0], "https://hapi-ai-api.onrender.com/v1/chat/completions")
-        self.assertEqual(kwargs["headers"]["X-HAPI-Key"], "hapi_live_test")
-        self.assertEqual(kwargs["json"]["model"], "hapi-scratch-v0")
-        self.assertFalse(kwargs["json"]["stream"])
-        self.assertEqual(kwargs["json"]["messages"][0]["role"], "system")
-
-    def test_hapi_provider_stays_unavailable_until_checkpoint_ready(self):
-        from brain.providers.hapi import HAPIProvider
-
-        not_ready = MagicMock(status_code=503)
-        not_ready.headers = {"content-type": "application/json"}
-        not_ready.json.return_value = {"ready": False}
-
-        with patch("brain.providers.hapi.requests.get", return_value=not_ready):
-            provider = HAPIProvider(
-                base_url="https://hapi-ai-api.onrender.com",
-                api_key="hapi_live_test",
-            )
-            status = provider.get_status()
-
-        self.assertFalse(status["available"])
-        self.assertIn("not ready", status["error"].lower())
+    def test_hapi_is_not_registered_or_packaged_in_bittu(self):
+        self.assertNotIn("hapi", PROVIDER_CLASSES)
+        self.assertNotIn("hapi", SUPPORTED_PROVIDERS)
+        self.assertNotIn("hapi", get_provider_names())
+        with self.assertRaises(ModuleNotFoundError):
+            importlib.import_module("brain.providers.hapi")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
