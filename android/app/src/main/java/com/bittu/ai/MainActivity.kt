@@ -153,7 +153,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         pendingContactAction = savedInstanceState?.getString(STATE_PENDING_CONTACT_ACTION)
             ?: PhoneCommandRouter.ContactAction.CALL.name
-        pendingCameraUri = savedInstanceState?.getString(STATE_PENDING_CAMERA_URI)?.let(Uri::parse)\n        pendingSharedYoutubeUrl = youtubeUrlFromShareIntent(intent)
+        pendingCameraUri = savedInstanceState?.getString(STATE_PENDING_CAMERA_URI)?.let(Uri::parse)
+        pendingSharedYoutubeUrl = youtubeUrlFromShareIntent(intent)
         assistantInvocationPending = isAssistantInvocation(intent)
 
         bittuCore = BittuV2Core(this)
@@ -456,7 +457,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         registerVoiceChatReceiver()
         drainPendingVoiceTranscript()
         registerNetworkMonitor()
-        handleContactPickerIntent(intent)\n        consumePendingSharedYoutube()
+        handleContactPickerIntent(intent)
+        consumePendingSharedYoutube()
 
         if (assistantInvocationPending || isAssistantInvocation(intent)) {
             consumeAssistantInvocation()
@@ -1367,8 +1369,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 val encodedPdf = encodeSelectedPdfAsBase64(uri)
                 val token = authRepository.validAccessToken()
-                val selectedModel = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
-                    .getString("selected_model", "openrouter/free")
+                val hubPrefs = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
+                val selectedProvider = hubPrefs.getString("selected_provider", "auto") ?: "auto"
+                val selectedModel = hubPrefs.getString("selected_model", "openrouter/free")
                 connection = (URL("$API_BASE_URL/documents/analyze").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 20000
@@ -1383,7 +1386,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val payload = JSONObject()
                     .put("question", question)
                     .put("pdf_base64", encodedPdf)
-                    .put("selected_model", selectedModel)
+                    .put("provider", selectedProvider)
+                    .put("selected_model", if (selectedProvider == "openrouter") selectedModel else JSONObject.NULL)
                     .toString()
                 connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
@@ -2294,7 +2298,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             put("request_id", requestId)
                             put("memory_context", bittuCore.memoryContext())
                             val hubPrefs = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
-                            put("selected_model", hubPrefs.getString("selected_model", "openrouter/free"))
+                            val selectedProvider = hubPrefs.getString("selected_provider", "auto") ?: "auto"
+                            put("provider", selectedProvider)
+                            put(
+                                "selected_model",
+                                if (selectedProvider == "openrouter") {
+                                    hubPrefs.getString("selected_model", "openrouter/free")
+                                } else {
+                                    JSONObject.NULL
+                                }
+                            )
                         }.toString()
                         connection.outputStream.use {
                             it.write(payload.toByteArray(Charsets.UTF_8))
