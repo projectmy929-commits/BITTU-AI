@@ -527,6 +527,12 @@ def chat_stream(
     message = request.message.strip()
     session_id = request.session_id.strip()
     selected_model = (request.selected_model or "").strip() or None
+    input_language = (request.input_language or "").strip()
+    if input_language and not re.fullmatch(
+        r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}",
+        input_language,
+    ):
+        raise HTTPException(status_code=400, detail="Invalid speech language tag.")
     if selected_model and not _is_free_openrouter_model(selected_model):
         raise HTTPException(
             status_code=400,
@@ -692,7 +698,7 @@ def chat_stream(
             BITTU_SYSTEM_PROMPT +
             "\n\nVOICE RESPONSE MODE: Speak naturally and directly in the user's detected language. Preserve code-switching and common local phrasing. Keep the first spoken answer to 1–3 short sentences, lead with the useful answer, and avoid headings, tables, markdown, and long preambles unless the user asks for detail." +
             (
-                "\\n\\nDetected input language (BCP 47): " + input_language +
+                "\n\nDetected input language (BCP 47): " + input_language +
                 ". Treat this as a language hint, not as part of the user's message. Respond in this language unless the user clearly switches languages or asks for a translation."
                 if input_language else ""
             )
