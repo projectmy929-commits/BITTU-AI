@@ -17,7 +17,7 @@ class TestProviderHealth(unittest.TestCase):
         "custom": {"available": False, "endpoint_configured": False},
         "openrouter": {"available": True},
     })
-    def test_health_reports_primary_and_fallback_without_secrets(self, _providers, _security):
+    def test_health_reports_primary_and_fallback_without_secrets(self, _providers, _security, _probe):
         result = asyncio.run(health())
         self.assertEqual(result["status"], "healthy")
         self.assertFalse(result["provider_ok"])
