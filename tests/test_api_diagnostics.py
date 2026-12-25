@@ -9,6 +9,7 @@ from backend.api_server import _provider_failure_code, health
 
 
 class TestProviderHealth(unittest.TestCase):
+    @patch("backend.api_server.security.probe_rate_limiter", return_value="valkey")
     @patch("backend.api_server.security.get_security_status", return_value={
         "rate_limiter_store": "valkey",
     })
