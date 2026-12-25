@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -38,7 +39,7 @@ class BittuAuthScreen(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(24), dp(32), dp(24), dp(24))
-            setBackgroundColor(Color.rgb(5, 8, 17))
+            setBackgroundColor(BittuDesignSystem.Background)
         }
         val scroll = ScrollView(activityContext).apply { isFillViewport = true }
         val content = LinearLayout(activityContext).apply {
@@ -46,18 +47,28 @@ class BittuAuthScreen(
             gravity = Gravity.CENTER_HORIZONTAL
         }
 
-        val logo = TextView(activityContext).apply {
-            text = "BITTU AI"
-            textSize = 28f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
+        val brand = LinearLayout(activityContext).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, dp(8))
+            addView(ImageView(activityContext).apply {
+                setImageResource(R.drawable.ic_bittu_logo)
+                contentDescription = "BITTU AI mascot logo"
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }, lp(dp(76), dp(76)))
+            addView(TextView(activityContext).apply {
+                text = "BITTU AI"
+                textSize = 28f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(BittuDesignSystem.TextPrimary)
+                gravity = Gravity.CENTER
+            }, lp(-1, dp(42)))
         }
-        content.addView(logo, lp(-1, dp(52)))
+        content.addView(brand, lp(-1, dp(126)))
         content.addView(TextView(activityContext).apply {
             text = "Your personal Hindi + English assistant"
             textSize = 13f
-            setTextColor(Color.rgb(155, 166, 190))
+            setTextColor(BittuDesignSystem.TextSecondary)
             gravity = Gravity.CENTER
         }, lp(-1, dp(32)))
 
@@ -75,7 +86,7 @@ class BittuAuthScreen(
             setSingleLine(true)
             textSize = 15f
             setTextColor(Color.WHITE)
-            setHintTextColor(Color.rgb(150, 160, 180))
+            setHintTextColor(BittuDesignSystem.TextSecondary)
             background = fieldBackground()
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
@@ -88,7 +99,7 @@ class BittuAuthScreen(
             setSingleLine(true)
             textSize = 15f
             setTextColor(Color.WHITE)
-            setHintTextColor(Color.rgb(150, 160, 180))
+            setHintTextColor(BittuDesignSystem.TextSecondary)
             background = fieldBackground()
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
@@ -98,7 +109,7 @@ class BittuAuthScreen(
             text = "SHOW PASSWORD"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(155, 180, 255))
+            setTextColor(BittuDesignSystem.AccentSoft)
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             setPadding(dp(8), 0, dp(4), 0)
             isClickable = true
@@ -119,7 +130,7 @@ class BittuAuthScreen(
             text = "SIGN IN"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            background = buttonBackground(Color.rgb(58, 94, 255))
+            background = BittuDesignSystem.accentPanel(activityContext, 14)
             setOnClickListener { submit(onSignIn) }
         }
         content.addView(signInButton, lp(-1, dp(52)).apply { topMargin = dp(18) })
@@ -128,7 +139,7 @@ class BittuAuthScreen(
             text = "Forgot password?"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(155, 180, 255))
+            setTextColor(BittuDesignSystem.AccentSoft)
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
             isClickable = true
@@ -147,7 +158,7 @@ class BittuAuthScreen(
             text = "CREATE ACCOUNT"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            background = buttonBackground(Color.rgb(24, 36, 65))
+            background = buttonBackground(BittuDesignSystem.SurfaceElevated)
             setOnClickListener { submit(onSignUp) }
         }
         content.addView(signUpButton, lp(-1, dp(52)).apply { topMargin = dp(8) })
@@ -155,7 +166,7 @@ class BittuAuthScreen(
         status = TextView(activityContext).apply {
             text = "Your chats and saved memory are protected by your account."
             textSize = 12f
-            setTextColor(Color.rgb(155, 166, 190))
+            setTextColor(BittuDesignSystem.TextSecondary)
             gravity = Gravity.CENTER
             setPadding(dp(4), dp(12), dp(4), dp(12))
         }
@@ -164,8 +175,8 @@ class BittuAuthScreen(
         offlineButton = Button(activityContext).apply {
             text = "Continue offline"
             isAllCaps = false
-            setTextColor(Color.rgb(180, 195, 220))
-            background = buttonBackground(Color.rgb(15, 20, 35))
+            setTextColor(BittuDesignSystem.TextSecondary)
+            background = buttonBackground(BittuDesignSystem.Surface)
             setOnClickListener { onOffline() }
         }
         content.addView(offlineButton, lp(-1, dp(48)).apply { topMargin = dp(12) })
@@ -173,7 +184,7 @@ class BittuAuthScreen(
         content.addView(TextView(activityContext).apply {
             text = "Offline mode supports local commands only. Sign in is required for AI chat and cloud memory."
             textSize = 11f
-            setTextColor(Color.rgb(130, 143, 167))
+            setTextColor(BittuDesignSystem.TextSecondary)
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(12), dp(8), 0)
         }, lp(-1, -2))
@@ -208,11 +219,7 @@ class BittuAuthScreen(
         action(emailText, passwordText)
     }
 
-    private fun fieldBackground() = GradientDrawable().apply {
-        setColor(Color.rgb(22, 29, 48))
-        cornerRadius = dp(14).toFloat()
-        setStroke(dp(1), Color.rgb(42, 54, 82))
-    }
+    private fun fieldBackground() = BittuDesignSystem.input(activityContext, 14)
 
     private fun buttonBackground(color: Int) = GradientDrawable().apply {
         setColor(color)
