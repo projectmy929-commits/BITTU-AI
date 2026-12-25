@@ -1,10 +1,11 @@
 """
 BITTU AI - Configurable AI Router.
 
-Default route order deliberately excludes Gemini:
-1. Owner-hosted custom model endpoint.
-2. OpenRouter's configured free model.
-Additional providers must be explicitly enabled with AI_PROVIDER_ORDER.
+Default route order:
+1. Owner-hosted custom model endpoint, when configured.
+2. Gemini for general reasoning and multilingual responses.
+3. OpenRouter's configured free model as a free-model fallback.
+AI_PROVIDER_ORDER can override this routing policy.
 """
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import os
