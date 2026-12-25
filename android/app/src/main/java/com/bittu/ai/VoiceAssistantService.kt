@@ -440,8 +440,8 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             val requestId = UUID.randomUUID().toString()
             connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 12000
-                readTimeout = 180000
+                connectTimeout = 10000
+                readTimeout = 45000
                 doOutput = true
                 useCaches = false
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -525,10 +525,23 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                                     )
                                 }
                                 "error" -> {
-                                    remoteError = data.optString(
-                                        "message",
-                                        "BITTU AI response stream ruk gaya. Dobara poochhiye."
-                                    )
+                                    val errorCode = data.optString("error_code", "")
+                                    remoteError = when (errorCode) {
+                                        "provider_rate_limited" ->
+                                            "AI model par abhi bahut requests hain. Thodi der baad dobara boliye."
+                                        "provider_timeout" ->
+                                            "AI model ne samay par jawab nahi diya. Dobara try karein."
+                                        "provider_not_configured" ->
+                                            "BITTU ka primary model server par configure nahi hai. Phone ke offline commands abhi bhi kaam karenge."
+                                        "model_empty_response" ->
+                                            "AI model ne khaali jawab diya. Dobara poochhein ya Multi-AI Hub mein doosra model select karein."
+                                        "provider_auth_failed" ->
+                                            "BITTU server ki AI provider key verify nahi ho paayi."
+                                        else -> data.optString(
+                                            "message",
+                                            "BITTU AI response stream ruk gaya. Dobara poochhiye."
+                                        )
+                                    }
                                 }
                             }
                             if (eventName == "error") break
