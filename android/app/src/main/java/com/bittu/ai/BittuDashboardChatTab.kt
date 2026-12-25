@@ -1,6 +1,7 @@
 package com.bittu.ai
 
 import android.view.ViewGroup
+import android.view.Gravity
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
