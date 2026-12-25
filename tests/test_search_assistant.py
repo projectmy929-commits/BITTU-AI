@@ -57,6 +57,7 @@ class TestSearchFailurePolicy(unittest.TestCase):
 
         self.assertIn("A general answer.", answer)
         self.assertIn("Live web verification was unavailable", answer)
+        self.assertIn("Without live search", answer)
         self.assertTrue(brain.last_result["success"])
         self.assertFalse(brain.last_result["web_search"]["success"])
         self.assertGreaterEqual(brain.last_result["timings"]["search_ms"], 0)
@@ -134,7 +135,6 @@ class TestSearXNGProvenance(unittest.TestCase):
 
     def test_searxng_http_503_is_logged_and_returned(self):
         response = MagicMock()
-        response.status_code = 200
         response.status_code = 503
         response.raise_for_status.side_effect = requests.HTTPError(
             "503 Service Unavailable", response=response

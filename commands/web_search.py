@@ -251,7 +251,7 @@ class WebSearch:
             return {"success": False, "provider": "tavily", "error": "Tavily search request failed."}
 
     def search(self, query: str, max_results: int = 5) -> Dict[str, Any]:
-        """Use self-hosted SearXNG first, then Tavily only when configured."""
+        """Use SearXNG; use paid Tavily only after an explicit server-side opt-in."""
         if not isinstance(query, str) or not query.strip():
             return {"success": False, "error": "Search query cannot be empty."}
         try:
@@ -369,14 +369,14 @@ class WebSearch:
         return {
             "provider": (
                 "searxng" if self.searxng_base_url
-                else "tavily" if self.api_key
+                else "tavily" if self.api_key and self.allow_tavily_fallback
                 else "none"
             ),
             "searxng_configured": bool(self.searxng_base_url),
             "tavily_configured": bool(self.api_key),
             "tavily_fallback_enabled": bool(self.api_key and self.allow_tavily_fallback),
             "configured": bool(self.searxng_base_url or (self.api_key and self.allow_tavily_fallback)),
-            "available": bool(self.searxng_base_url or self.api_key),
+            "available": bool(self.searxng_base_url or (self.api_key and self.allow_tavily_fallback)),
             "timeout": self.timeout,
             "availability_is_configuration_only": True,
         }

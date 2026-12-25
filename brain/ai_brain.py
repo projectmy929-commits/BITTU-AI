@@ -476,9 +476,7 @@ class AIBrain:
                     if source_block:
                         answer = answer.rstrip() + "\n\n" + source_block
                 elif search_warning:
-                    answer = answer.rstrip() + "\n\n" + (
-                        "Note: Live web verification was unavailable for this answer."
-                    )
+                    answer = answer.rstrip() + "\n\n" + search_warning
 
                 if persist_memory:
                     self.memory.save("user", message)
