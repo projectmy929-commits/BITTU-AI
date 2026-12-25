@@ -54,6 +54,16 @@ class TestProviderRouting(unittest.TestCase):
         self.assertNotIn("hapi", router.providers)
         self.assertFalse(router.get_routing_status()["gemini_enabled"])
 
+    def test_stale_hapi_environment_defaults_are_ignored(self):
+        with patch.dict(os.environ, {
+            "AI_DEFAULT_PROVIDER": "hapi",
+            "AI_PROVIDER_ORDER": "hapi,custom,openrouter",
+        }, clear=True):
+            router = AIRouter()
+        self.assertEqual(router.default_provider, "custom")
+        self.assertEqual(list(router.provider_order), ["custom", "openrouter"])
+        self.assertNotIn("hapi", router.get_routing_status()["provider_order"])
+
     def test_router_falls_back_from_custom_to_openrouter_not_gemini(self):
         router = AIRouter(provider_order=["custom", "openrouter"])
         custom = MagicMock()
