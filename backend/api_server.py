@@ -431,7 +431,7 @@ def chat(
         # Persist only successful turns in the conversation history. Failed
         # provider placeholders remain in the idempotency record, not the prompt.
         persist_started = time.perf_counter()
-        if success:
+        if persist and success:
             cloud_memory.append_turn(
                 user_id,
                 session_id,
@@ -552,18 +552,19 @@ def chat_stream(
         )
 
     def event(name: str, payload: dict) -> str:
-        return f"event: {name}\\ndata: {json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}\\n\\n"
+        return f"event: {name}\ndata: {json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}\n\n"
 
-    def completed_stream(answer: str, provider_name: str, success: bool):
+    def completed_stream(answer: str, provider_name: str, success: bool, persist: bool = True):
         """Replay cached/local answers through the same client-side streaming protocol."""
         if success:
             cloud_memory.append_turn(
                 user_id, session_id, request_id, access_token, message, answer
             )
-        cloud_memory.complete_request(
-            user_id, session_id, request_id, access_token,
-            answer, provider_name, success,
-        )
+        if persist:
+            cloud_memory.complete_request(
+                user_id, session_id, request_id, access_token,
+                answer, provider_name, success,
+            )
 
         def replay():
             yield event("meta", {"request_id": request_id, "streaming": True})
@@ -591,6 +592,7 @@ def chat_stream(
             str(claim.get("answer") or ""),
             str(claim.get("provider") or "cached"),
             bool(claim.get("success")),
+            persist=False,
         )
 
     try:
@@ -702,12 +704,9 @@ def chat_stream(
             if search_data is not None:
                 source_block = request_brain.web_search.format_sources(search_data)
                 if source_block:
-                    answer = answer.rstrip() + "\\n\\n" + source_block
-                    streamed = "".join(answer_parts)
-                    if answer.startswith(streamed):
-                        extra = answer[len(streamed):]
-                        if extra:
-                            yield event("token", {"text": extra})
+                    source_addition = "\n\n" + source_block
+                    answer = answer.rstrip() + source_addition
+                    yield event("token", {"text": source_addition})
 
             provider_name = request_brain.router.get_last_provider() or "unknown"
             cloud_memory.append_turn(
