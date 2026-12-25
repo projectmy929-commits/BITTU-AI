@@ -322,6 +322,7 @@ class AIBrain:
         conversation_history: Optional[list] = None,
         persist_memory: bool = True,
         selected_model: Optional[str] = None,
+        voice_mode: bool = False,
     ) -> str:
 
         if not isinstance(message, str) or not message.strip():
@@ -447,9 +448,17 @@ class AIBrain:
 
         # Online AI or hybrid fallback.
         generation_started = time.perf_counter()
+        system_prompt = BITTU_SYSTEM_PROMPT
+        if voice_mode:
+            system_prompt += (
+                "\\n\\nVOICE RESPONSE MODE: Reply as a natural live Hindi/Hinglish "
+                "conversation. Match the user’s language. Start with the useful answer, "
+                "keep it to 1–3 short spoken sentences unless the user asks for detail, "
+                "and avoid tables, markdown, headings, or long preambles."
+            )
         router_options = {
             "preferred_provider": provider,
-            "system_prompt": BITTU_SYSTEM_PROMPT,
+            "system_prompt": system_prompt,
         }
         if selected_model:
             router_options["selected_model"] = selected_model
