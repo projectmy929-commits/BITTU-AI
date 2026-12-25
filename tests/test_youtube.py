@@ -33,6 +33,7 @@ class TestYouTubeUrlValidation(unittest.TestCase):
             "https://example.com/watch?v=abcdefghijk",
             "https://youtube.com.evil.test/watch?v=abcdefghijk",
             "https://user@youtube.com/watch?v=abcdefghijk",
+            "https://youtube.com:invalid/watch?v=abcdefghijk",
         ):
             with self.subTest(url=url):
                 with self.assertRaises(ValueError):
