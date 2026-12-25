@@ -82,3 +82,5 @@ footer a,.policy-card a{color:var(--accent-soft);text-underline-offset:3px}
  .send{width:100%}
  .messages{height:55vh}
 }
+
+.studio-shortcut{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;white-space:nowrap}
