@@ -127,7 +127,7 @@ class AIRouter:
                 system_prompt=system_prompt,
                 model_override=selected_model,
             )
-        elif system_prompt and selected in {"custom", "openrouter"}:
+        elif system_prompt and selected in {"hapi", "custom", "openrouter"}:
             answer = instance.generate(prompt, system_prompt=system_prompt)
         else:
             answer = instance.generate(prompt)
