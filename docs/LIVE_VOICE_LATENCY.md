@@ -47,12 +47,21 @@ the notification's Stop speaking control.
 
 ## Device-side responsiveness and controls
 
-On Android 12+ the service uses the on-device speech recognizer when the
-handset reports it is available. If that recognizer fails with a non-silence
-error (for example, a missing Hindi offline model), the service switches once
-to the system recognizer. Partial transcripts update the visible listening
-state, but phone actions run only after final recognition to avoid acting on
-a guess.
+Live Talk creates one Android system SpeechRecognizer instance per active
+voice-service session and reuses that same instance across conversation turns.
+It is destroyed only when the user ends the session or the service hands the
+microphone back to the wake-word service. Transient silence/network errors retry
+on the existing instance; the app does not replace it with a second recognizer.
+Hindi and Indian English are the configured recognition languages, with Android
+14+ quick language switching when the installed recognition service supports it.
+Partial transcripts update the visible listening state, but phone actions run
+only after final recognition to avoid acting on a guess.
+
+For speech output, BITTU chooses a locale from the response script/language and
+selects the best matching voice exposed by the installed Android TTS engine.
+Coverage varies by engine and installed voice data; unavailable locales fall
+back to the engine's current voice. Stream chunks prefer sentence/clause
+boundaries, avoiding arbitrary mid-sentence cuts where possible.
 
 Simple time, date and battery questions are resolved locally before the AI
 server. Screen brightness is also local after the user grants Android's
