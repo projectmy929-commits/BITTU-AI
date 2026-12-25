@@ -280,7 +280,12 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                     if (generation != recognitionGeneration) return
                     publishChatListening(false)
                     val retryable = error == SpeechRecognizer.ERROR_NO_MATCH ||
-                        error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                        error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                        error == SpeechRecognizer.ERROR_NETWORK ||
+                        error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ||
+                        error == SpeechRecognizer.ERROR_SERVER ||
+                        error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED ||
+                        error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
                     if (onDeviceAvailable && !retryable && !stopping) {
                         // The installed offline speech package may not contain a Hindi model.
                         // Switch once to Android’s normal recognizer instead of dropping the turn.
@@ -293,17 +298,33 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                         return
                     }
                     if (retryable && !stopping) {
-                        // Continuous Live Talk must survive ordinary silence. A
-                        // wake-word handoff gets one retry, then returns to wake listening.
+                        // Reuse the same recognizer for transient network, silence,
+                        // and busy errors; only tear it down on a real engine failure.
                         if (singleCommandMode && retryAttempt >= 1) {
                             returnToWakeWord()
                             return
                         }
+                        val nextAttempt = retryAttempt + 1
+                        val retryDelayMs = when {
+                            error == SpeechRecognizer.ERROR_NO_MATCH ||
+                                error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 450L
+                            nextAttempt == 1 -> 650L
+                            nextAttempt == 2 -> 1300L
+                            else -> 2200L
+                        }
+                        if (!singleCommandMode && nextAttempt > 3) {
+                            android.util.Log.e(
+                                "BITTU_VOICE",
+                                "speech_recognizer_retry_limit_reached error=$error"
+                            )
+                            speak("Speech recognition abhi unavailable hai. Kripya dobara boliye.")
+                            return
+                        }
                         handler.postDelayed({
                             if (!stopping && generation == recognitionGeneration) {
-                                startRecognition(retryAttempt = if (singleCommandMode) 1 else 0)
+                                startRecognition(retryAttempt = nextAttempt)
                             }
-                        }, 750L)
+                        }, retryDelayMs)
                         return
                     }
                     if (!stopping) {
