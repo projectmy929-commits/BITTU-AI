@@ -1040,14 +1040,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val sessions = bittuCore.chatSessions()
         val formatter = java.text.SimpleDateFormat("dd MMM · hh:mm a", Locale.getDefault())
         val labels = sessions.map { session ->
-            session.title + "\\n" + formatter.format(java.util.Date(session.updatedAt))
+            session.title + "\n" + formatter.format(java.util.Date(session.updatedAt))
         }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle("BITTU Chat History")
             .setItems(labels) { _, index ->
                 val transcript = bittuCore.switchChatSession(sessions[index].id) ?: return@setItems
                 conversation.text = transcript.ifBlank {
-                    "BITTU: Namaste! Main BITTU hoon. Aaj aapki kya madad kar sakta hoon?\\n"
+                    "BITTU: Namaste! Main BITTU hoon. Aaj aapki kya madad kar sakta hoon?\n"
                 }
                 bittuCore.saveChatTranscript(conversation.text.toString())
                 dashboard?.openPage("chat")
