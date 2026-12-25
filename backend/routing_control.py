@@ -35,7 +35,7 @@ _PROVIDER_ENV_HINTS = {
 
 
 def _normalize(value: str) -> str:
-    return re.sub(r"[^\\w]+", " ", (value or "").casefold()).strip()
+    return re.sub(r"[^\w]+", " ", (value or "").casefold()).strip()
 
 
 def _find_provider(text: str) -> Optional[str]:
@@ -64,7 +64,7 @@ def _routing_command_kind(text: str) -> Optional[tuple[str, Optional[str], Optio
     provider = _find_provider(normalized)
 
     if any(marker in normalized for marker in (
-        "auto routing", "automatic routing", "smart routing", "auto route",
+        "auto routing", "automatic routing", "smart routing", "auto route", "self route", "auto choose",
     )):
         auto_off = any(marker in normalized for marker in ("disable", "band", "बंद"))
         auto_on = any(marker in normalized for marker in ("enable", "chalu", "start", "चालू"))
