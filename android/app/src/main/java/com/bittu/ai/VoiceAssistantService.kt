@@ -451,7 +451,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                                         val sourceStart = Regex("(?im)^Sources\\s*:").find(buffered)?.range?.first
                                             ?: buffered.length
                                         val speakable = buffered.substring(0, sourceStart)
-                                        val sentenceReady = Regex("[.!?।][\\\"'”’)]?\\s*$")
+                                        val sentenceReady = Regex("[.!?।][\"'”’)]?\\s*$")
                                             .containsMatchIn(speakable)
                                         if (speakable.isNotBlank() &&
                                             ((sentenceReady && speakable.length >= 20) ||
