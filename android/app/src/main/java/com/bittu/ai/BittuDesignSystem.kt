@@ -5,26 +5,27 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 
 /**
- * Shared native Android design tokens for all BITTU workspaces.
- * Keep palette, surfaces and spacing here so standalone workspaces match the dashboard.
+ * BITTU Nebula design system.
+ * Every native workspace uses these shared tokens so layouts stay visually consistent.
  */
 internal object BittuDesignSystem {
-    // BITTU unified design system v2 — shared by every native workspace.
-    // Indigo is the primary action color; cyan is reserved for highlights.
-    val Background: Int = Color.rgb(10, 12, 22)       // #0A0C16
-    val Surface: Int = Color.rgb(19, 23, 39)           // #131727
-    val SurfaceElevated: Int = Color.rgb(27, 33, 54)   // #1B2136
-    val Field: Int = Color.rgb(14, 19, 34)             // #0E1322
-    val Accent: Int = Color.rgb(105, 125, 255)         // #697DFF
-    val AccentSoft: Int = Color.rgb(89, 211, 222)      // #59D3DE
-    val TextPrimary: Int = Color.rgb(245, 247, 255)    // #F5F7FF
-    val TextSecondary: Int = Color.rgb(163, 173, 199)  // #A3ADC7
-    val Border: Int = Color.rgb(48, 58, 87)            // #303A57
-    val Success: Int = Color.rgb(72, 190, 145)
-    val Warning: Int = Color.rgb(242, 184, 91)
-    val Error: Int = Color.rgb(239, 103, 125)
+    val Background: Int = Color.rgb(7, 10, 24)          // #070A18
+    val Surface: Int = Color.rgb(15, 21, 43)           // #0F152B
+    val SurfaceElevated: Int = Color.rgb(26, 34, 66)    // #1A2242
+    val Field: Int = Color.rgb(12, 19, 42)             // #0C132A
+    val Accent: Int = Color.rgb(106, 91, 255)           // #6A5BFF
+    val AccentDeep: Int = Color.rgb(76, 55, 205)        // #4C37CD
+    val AccentSoft: Int = Color.rgb(65, 220, 238)       // #41DCEE
+    val Violet: Int = Color.rgb(176, 92, 255)            // #B05CFF
+    val TextPrimary: Int = Color.rgb(246, 248, 255)     // #F6F8FF
+    val TextSecondary: Int = Color.rgb(166, 179, 213)  // #A6B3D5
+    val Border: Int = Color.rgb(48, 61, 103)            // #303D67
+    val Success: Int = Color.rgb(71, 207, 151)          // #47CF97
+    val Warning: Int = Color.rgb(255, 190, 82)          // #FFBE52
+    val Error: Int = Color.rgb(255, 101, 129)            // #FF6581
+    val Selection: Int = Color.rgb(40, 37, 91)          // #28255B
 
-    // Layout scale in dp: 4 / 8 / 12 / 16 / 20 / 24 / 32.
+    // Shared 4dp spacing scale and touch-friendly control metrics.
     val Space4 = 4
     val Space8 = 8
     val Space12 = 12
@@ -68,6 +69,17 @@ internal object BittuDesignSystem {
     fun accentPanel(context: Context, radiusDp: Int = 18): GradientDrawable =
         GradientDrawable(
             GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(Accent, Color.rgb(67, 83, 190))
-        ).apply { cornerRadius = dp(context, radiusDp).toFloat() }
+            intArrayOf(Accent, Violet)
+        ).apply {
+            cornerRadius = dp(context, radiusDp).toFloat()
+        }
+
+    fun softAccentPanel(context: Context, radiusDp: Int = 18): GradientDrawable =
+        GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.rgb(32, 53, 113), Color.rgb(48, 34, 96))
+        ).apply {
+            cornerRadius = dp(context, radiusDp).toFloat()
+            setStroke(dp(context, 1), Border)
+        }
 }
