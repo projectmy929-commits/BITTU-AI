@@ -44,3 +44,20 @@ depends on Android speech recognition, Supabase authentication/memory, Render
 wake-up, network, model queue time, token cadence, and the phone's TTS engine.
 Automatic barge-in (speaking over BITTU to interrupt it) remains separate from
 the notification's Stop speaking control.
+
+## Device-side responsiveness and controls
+
+On Android 12+ the service uses the on-device speech recognizer when the
+handset reports it is available. If that recognizer fails with a non-silence
+error (for example, a missing Hindi offline model), the service switches once
+to the system recognizer. Partial transcripts update the visible listening
+state, but phone actions run only after final recognition to avoid acting on
+a guess.
+
+Simple time, date and battery questions are resolved locally before the AI
+server. Screen brightness is also local after the user grants Android's
+special \`Modify system settings\` permission. Torch still requires camera
+permission. Calls and SMS keep their picker/composer confirmation flows.
+
+The streaming request sets a short spoken-response style but retains the
+existing configured provider order. It does not silently select a paid model.
