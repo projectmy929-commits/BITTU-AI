@@ -82,7 +82,7 @@ jobs:
           BITTU_KEY_PASSWORD: ${{ secrets.BITTU_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [[ "${GITHUB_EVENT_NAME}" != "pull_request" ]]; then
+          if [[ "${GITHUB_EVENT_NAME}" != "pull_request" && "${GITHUB_REF}" == "refs/heads/main" ]]; then
             for name in BITTU_KEYSTORE_BASE64 BITTU_KEYSTORE_PASSWORD BITTU_KEY_ALIAS BITTU_KEY_PASSWORD; do
               if [[ -z "${!name:-}" ]]; then
                 echo "::error::Missing GitHub Actions secret: ${name}"
@@ -90,7 +90,7 @@ jobs:
               fi
             done
           fi
-          if [[ -n "${BITTU_KEYSTORE_BASE64:-}" ]]; then
+          if [[ "${GITHUB_EVENT_NAME}" != "pull_request" && "${GITHUB_REF}" == "refs/heads/main" && -n "${BITTU_KEYSTORE_BASE64:-}" ]]; then
             mkdir -p android/app
             printf '%s' "$BITTU_KEYSTORE_BASE64" | base64 --decode > android/app/bittu-stable-signing.jks
             echo "BITTU_KEYSTORE_PATH=$GITHUB_WORKSPACE/android/app/bittu-stable-signing.jks" >> "$GITHUB_ENV"
@@ -98,23 +98,22 @@ jobs:
             echo "BITTU_KEY_ALIAS=$BITTU_KEY_ALIAS" >> "$GITHUB_ENV"
             echo "BITTU_KEY_PASSWORD=$BITTU_KEY_PASSWORD" >> "$GITHUB_ENV"
           else
-            echo "::warning::No stable signing key on this pull-request build; its APK is for build validation only."
+            echo "::warning::No release signing key is loaded on non-main or pull-request builds; only unsigned build verification is produced."
           fi
-          echo "BITTU_VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
 
       - name: Build debug APK
         run: gradle -p android assembleDebug --no-daemon --stacktrace
 
       - name: Build signed release APK
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: gradle -p android assembleRelease --no-daemon --stacktrace
 
       - name: Build Play Store AAB
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: gradle -p android bundleRelease --no-daemon --stacktrace
 
       - name: Upload Play Store AAB
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: BITTU-AI-Play-Store-AAB
@@ -131,7 +130,7 @@ jobs:
           retention-days: 14
 
       - name: Upload signed release APK
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: BITTU-AI-signed-release-APK
