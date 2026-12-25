@@ -66,16 +66,18 @@ def _routing_command_kind(text: str) -> Optional[tuple[str, Optional[str], Optio
     if any(marker in normalized for marker in (
         "auto routing", "automatic routing", "smart routing", "auto route",
     )):
-        if any(marker in normalized for marker in ("off", "disable", "band", "बंद")):
+        auto_off = any(marker in normalized for marker in ("disable", "band"))
+        auto_on = any(marker in normalized for marker in ("enable", "chalu", "start"))
+        if auto_off or re.search(r"\\boff\\b", normalized):
             return ("auto", None, False)
-        if any(marker in normalized for marker in ("on", "enable", "chalu", "start", "चालू")):
+        if auto_on or re.search(r"\\bon\\b", normalized):
             return ("auto", None, True)
 
     if provider:
         wants_off = any(marker in normalized for marker in (
-            "disable", "deactivate", "turn off", "off", "remove", "band karo",
-            "band kar do", "mat use", "हटा दो", "बंद करो",
-        ))
+            "disable", "deactivate", "turn off", "remove", "band karo",
+            "band kar do", "mat use", "hata do", "band karo",
+        )) or bool(re.search(r"\\boff\\b", normalized))
         wants_on = any(marker in normalized for marker in (
             "enable", "activate", "turn on", "chalu", "shuru",
             "चालू करो", "चालू कर दो",
@@ -186,7 +188,7 @@ def handle_routing_command(
         success = _save_routing(router, redis_client, order, default_provider, auto_route)
         if not success:
             return "Routing setting save nahi hui: shared Valkey/Redis storage unavailable hai. Koi live setting change nahi ki."
-        return f"BITTU automatic health-based routing {'ON' if auto_route else 'OFF'} kar diya. Enabled providers ke beech fallback configured order ke hisaab se chalega."
+        return f"BITTU automatic ready-provider routing {'ON' if auto_route else 'OFF'} kar diya. Enabled providers ke beech fallback configured order ke hisaab se chalega."
 
     if not provider:
         return None
