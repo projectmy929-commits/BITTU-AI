@@ -2,43 +2,57 @@ package com.bittu.ai
 
 import android.widget.LinearLayout
 
-/** more tab renderer extracted from BittuDashboard. */
+/** Simplified More tab: important settings first; routine routing stays automatic in BITTU. */
 internal fun BittuDashboard.renderMoreTab() {
-        pageHeader("Aur features", "Kaam chunein. Har feature ka apna alag page hai.")
-        val sections = listOf(
-            Triple("Semester Study Solver", "Question solve, step-by-step explanation, notes aur revision", "study"),
-            Triple("AI Model Settings", "BITTU ke available server model ko chunein", "multi_ai"),
-            Triple("Photo aur Poster", "Tasveer se sawaal aur poster tools", "visual"),
-            Triple("Writing aur Coding", "Likhein, ideas aur code par kaam karein", "prompt_lab"),
-            Triple("Phone ke tools", "Timer, torch aur phone commands", "tools"),
-            Triple("Voice settings", "Hey Bittu, bolna aur microphone controls", "voice"),
-            Triple("BhashaX PDF", "PDF translate aur text samjhein", "bhashax"),
-            Triple("BITTU Memory", "Saved notes dekhein ya delete karein", "memory"),
-        Triple("Account aur Settings", "Profile, privacy aur permissions", "settings")
-        )
-        sections.forEach { (title, subtitle, route) ->
-            pageBody.addView(moduleCard(title, subtitle, blue) { openPage(route) },
-                lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(68)).apply { bottomMargin = dp(8) })
-        }
+    pageHeader("BITTU", "Zaroori settings sabse upar. Baaki kaam BITTU ko bolkar karwayein.")
 
-        // Admin stays separate and is shown only after server-side role verification.
-        if (!currentUserId.isNullOrBlank()) {
-            val verifiedAdminSlot = column()
-            pageBody.addView(verifiedAdminSlot, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2))
-            onCheckAdminStatus { isAdmin, _ ->
-                pageBody.post {
-                    if (activePage == "more" && isAdmin == true && verifiedAdminSlot.childCount == 0) {
-                        verifiedAdminSlot.addView(moduleCard(
-                            "Admin Console",
-                            "Admin ke liye server aur users ka control panel",
-                            skullRed
-                        ) { openPage("admin") },
-                            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(68)).apply {
-                                topMargin = dp(12)
-                            })
-                    }
+    pageBody.addView(
+        moduleCard("⚙  Main Settings", "Assistant, profile, permissions aur privacy", cyan) {
+            openPage("settings")
+        },
+        lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply { bottomMargin = dp(10) }
+    )
+
+    pageBody.addView(
+        statePanel(
+            "AUTOMATIC AI CONTROL",
+            "Provider, model aur search routing BITTU zaroorat ke hisaab se khud choose karega. Manual model switching roz ke use ke liye hidden rakhi gayi hai.",
+            cyan,
+            "✦"
+        ),
+        lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(12) }
+    )
+
+    val sections = listOf(
+        Triple("Semester Study Solver", "Question solve, explanation aur revision", "study"),
+        Triple("Photo aur Poster", "Photo questions aur visual tools", "visual"),
+        Triple("Writing aur Coding", "Drafts, ideas aur code help", "prompt_lab"),
+        Triple("Phone ke tools", "Timer, torch aur supported phone actions", "tools"),
+        Triple("BITTU Memory", "Saved notes dekhein ya delete karein", "memory"),
+        Triple("BhashaX PDF", "PDF translate aur text samjhein", "bhashax")
+    )
+    sections.forEach { (title, subtitle, route) ->
+        pageBody.addView(moduleCard(title, subtitle, blue) { openPage(route) },
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(64)).apply { bottomMargin = dp(7) })
+    }
+
+    // Admin remains hidden unless the backend verifies the signed-in account.
+    if (!currentUserId.isNullOrBlank()) {
+        val verifiedAdminSlot = column()
+        pageBody.addView(verifiedAdminSlot, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2))
+        onCheckAdminStatus { isAdmin, _ ->
+            pageBody.post {
+                if (activePage == "more" && isAdmin == true && verifiedAdminSlot.childCount == 0) {
+                    verifiedAdminSlot.addView(moduleCard(
+                        "Admin Console",
+                        "Server aur users ke administrative controls",
+                        skullRed
+                    ) { openPage("admin") },
+                        lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(64)).apply {
+                            topMargin = dp(12)
+                        })
                 }
             }
         }
-    
+    }
 }
