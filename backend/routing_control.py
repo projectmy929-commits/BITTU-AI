@@ -79,7 +79,7 @@ def _routing_command_kind(text: str) -> Optional[tuple[str, Optional[str], Optio
         wants_on = any(marker in normalized for marker in (
             "enable", "activate", "turn on", "chalu", "shuru",
             "चालू करो", "चालू कर दो",
-        )) or bool(re.search(r"\\bon\\b", normalized))
+        )) or bool(re.search(r"\bon\b", normalized))
         wants_default = any(marker in normalized for marker in (
             "default", "primary", "first", "prefer", "use", "select",
             "choose", "switch", "change", "make", "pehle", "इस्तेमाल करो", "use karo",
