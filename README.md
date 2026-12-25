@@ -184,6 +184,9 @@ Authenticated API rate limits are keyed by the verified Supabase user UUID and s
 
 ## Android voice and device controls
 
+Run the Samsung release checklist in `docs/DEVICE_TEST_CHECKLIST.md` before distributing an APK. It covers Hindi STT language packs, microphone permissions, side-button assignment, wake-word lifecycle, Wi-Fi and mobile-data tests, first-token/first-audio measurement, PDF page/size checks, YouTube captions and Valkey health.
+
+
 - Speech-to-text depends on the Android speech recognition provider, language packs, microphone permission, and device/network conditions.
 - Text-to-speech depends on Hindi/English voice data being installed in Android settings.
 - Wake-word and foreground voice services require user permission and can be affected by Android/OEM background and battery policies.
