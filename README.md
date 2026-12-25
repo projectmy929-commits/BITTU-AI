@@ -20,7 +20,7 @@ The BITTU V1 default provider order is:
 1. `custom` — optional owner-controlled OpenAI-compatible model endpoint (for example, an HTTPS endpoint backed by Ollama or vLLM).
 2. `openrouter` — configured free OpenRouter model (`tencent/hy4-flash:free`).
 
-`hapi` is explicitly excluded from BITTU V1. It is not loaded, health-checked, or called by the router, even if an old environment variable lists it.
+`hapi` is not shipped as a BITTU V1 provider adapter or registry entry. Legacy `AI_PROVIDER_ORDER` and `AI_DEFAULT_PROVIDER` values that mention HAPI are ignored.
 
 The router tries the next enabled provider when the current one is unavailable or returns an error. Gemini, Groq, DeepSeek, Claude, and other integrations are not selected unless explicitly added to `AI_PROVIDER_ORDER`.
 
