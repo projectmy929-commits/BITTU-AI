@@ -14,6 +14,9 @@ requests>=2.31.0
 # Environment configuration
 python-dotenv>=1.0.0
 
+# Shared distributed rate limiting (Render Valkey / Redis protocol)
+redis>=5.0,<7.0
+
 # Backend API
 fastapi>=0.115.0
 uvicorn>=0.30.0
