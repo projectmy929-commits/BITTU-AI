@@ -183,7 +183,7 @@ class BittuDashboard(
                 gravity = Gravity.CENTER
                 textSize = 10f
                 setTextColor(if (activeTab == index) primaryText else muted)
-                background = if (activeTab == index) rounded(Color.rgb(57, 17, 27), 16) else null
+                background = if (activeTab == index) rounded(BittuDesignSystem.Selection, 16) else null
                 minimumHeight = dp(52)
                 contentDescription = title.lineSequence().last()
                 setOnClickListener { showTab(index) }
@@ -297,7 +297,7 @@ class BittuDashboard(
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         background = rounded(surface, 18).apply {
-            setStroke(dp(1), Color.rgb(43, 43, 51))
+            setStroke(dp(1), BittuDesignSystem.Border)
         }
         setPadding(dp(13), dp(12), dp(12), dp(12))
         val accentMark = View(activity).apply { background = rounded(accent, 3) }
@@ -530,7 +530,7 @@ class BittuDashboard(
             textSize = 14f
             minLines = 3
             maxLines = 5
-            background = rounded(Color.rgb(32, 32, 39), 18)
+            background = rounded(BittuDesignSystem.Field, 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pageBody.addView(taskInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(116)).apply {
@@ -574,7 +574,7 @@ class BittuDashboard(
             topMargin = dp(9)
         })
         val chatCard = column().apply {
-            background = rounded(surface, 20).apply { setStroke(dp(1), Color.rgb(43, 43, 51)) }
+            background = rounded(surface, 20).apply { setStroke(dp(1), BittuDesignSystem.Border) }
             setPadding(dp(13), dp(12), dp(13), dp(12))
             (conversationView.parent as? ViewGroup)?.removeView(conversationView)
             val transcript = android.text.SpannableString(conversationView.text.toString())
@@ -674,7 +674,7 @@ class BittuDashboard(
         pageBody.gravity = Gravity.CENTER_HORIZONTAL
         val voicePanel = column().apply {
             gravity = Gravity.CENTER
-            background = rounded(surface, 24).apply { setStroke(dp(1), Color.rgb(49, 49, 58)) }
+            background = rounded(surface, 24).apply { setStroke(dp(1), BittuDesignSystem.Border) }
             setPadding(dp(16), dp(20), dp(16), dp(20))
         }
         voicePanel.addView(label("READY TO LISTEN", 10f, cyan, true))
@@ -729,7 +729,7 @@ class BittuDashboard(
             textSize = 13f
             minLines = 2
             maxLines = 3
-            background = rounded(Color.rgb(32, 32, 39), 18)
+            background = rounded(BittuDesignSystem.Field, 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pageBody.addView(commandInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
@@ -800,7 +800,7 @@ class BittuDashboard(
             textSize = 13f
             minLines = 2
             maxLines = 3
-            background = rounded(Color.rgb(32, 32, 39), 18)
+            background = rounded(BittuDesignSystem.Field, 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pageBody.addView(noteInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
@@ -1090,7 +1090,7 @@ class BittuDashboard(
             textSize = 13f
             setSingleLine(true)
             filters = arrayOf(InputFilter.LengthFilter(BittuAgentStore.MAX_NAME_LENGTH))
-            background = rounded(Color.rgb(32, 32, 39), 16)
+            background = rounded(BittuDesignSystem.Field, 16)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         val descriptionInput = EditText(activity).apply {
@@ -1100,7 +1100,7 @@ class BittuDashboard(
             textSize = 13f
             minLines = 2
             maxLines = 3
-            background = rounded(Color.rgb(32, 32, 39), 16)
+            background = rounded(BittuDesignSystem.Field, 16)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         val instructionsInput = EditText(activity).apply {
@@ -1110,7 +1110,7 @@ class BittuDashboard(
             textSize = 13f
             minLines = 4
             maxLines = 6
-            background = rounded(Color.rgb(32, 32, 39), 16)
+            background = rounded(BittuDesignSystem.Field, 16)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pageBody.addView(nameInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(54)).apply {
@@ -1165,11 +1165,11 @@ class BittuDashboard(
         BittuAgentTemplates.all.forEach { template ->
             val added = savedAgents.any { it.templateId == template.id }
             val card = column().apply {
-                background = rounded(Color.rgb(23, 23, 29), 16)
+                background = rounded(BittuDesignSystem.Surface, 16)
                 setPadding(dp(13), dp(9), dp(13), dp(9))
                 addView(label(template.name, 14f, Color.WHITE, true))
                 addView(label(template.description, 10f, muted))
-                addView(pill(if (added) "✓  ADDED TO MY AGENTS" else "＋  ADD TEMPLATE", if (added) Color.rgb(33, 76, 68) else blue).apply {
+                addView(pill(if (added) "✓  ADDED TO MY AGENTS" else "＋  ADD TEMPLATE", if (added) BittuDesignSystem.Success else blue).apply {
                     setOnClickListener {
                         val stored = agentStore.addTemplate(template)
                         if (stored != null) {
@@ -1194,7 +1194,7 @@ class BittuDashboard(
 
     private fun addAgentProfileCard(profile: BittuAgentProfile) {
         val card = column().apply {
-            background = roundedGradient(intArrayOf(Color.rgb(22, 39, 73), Color.rgb(32, 32, 39)), 18)
+            background = roundedGradient(intArrayOf(BittuDesignSystem.SurfaceElevated, BittuDesignSystem.Field), 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             addView(label(profile.name, 15f, Color.WHITE, true))
             if (profile.description.isNotBlank()) {
@@ -1215,14 +1215,14 @@ class BittuDashboard(
                 }
             val gap = dp(5)
             actions.addView(action("▶ RUN", blue) { runAgent(profile) }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(0, 0, gap, 0) })
-            actions.addView(action("✧ REMIX", Color.rgb(80, 58, 133)) {
+            actions.addView(action("✧ REMIX", BittuDesignSystem.Violet) {
                 val copy = agentStore.remix(profile.id)
                 Toast.makeText(activity, if (copy != null) "Remix saved: ${copy.name}" else "Remix nahi bana. Library full ho sakti hai.", Toast.LENGTH_SHORT).show()
                 openPage("creator")
             }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(0, 0, gap, 0) })
-            actions.addView(action("↗ SHARE", Color.rgb(34, 89, 87)) { shareAgent(profile) },
+            actions.addView(action("↗ SHARE", BittuDesignSystem.Success) { shareAgent(profile) },
                 LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(0, 0, gap, 0) })
-            actions.addView(action("×", Color.rgb(103, 43, 55)) { confirmDeleteAgent(profile) },
+            actions.addView(action("×", BittuDesignSystem.Error) { confirmDeleteAgent(profile) },
                 LinearLayout.LayoutParams(dp(40), dp(38)))
             addView(actions, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply { topMargin = dp(6) })
         }
@@ -1298,7 +1298,7 @@ class BittuDashboard(
             textSize = 13f
             minLines = 2
             maxLines = 3
-            background = rounded(Color.rgb(32, 32, 39), 18)
+            background = rounded(BittuDesignSystem.Field, 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pageBody.addView(topicInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(78)).apply {
@@ -1335,7 +1335,7 @@ class BittuDashboard(
             setTextColor(Color.WHITE)
             textSize = 13f
             setSingleLine(true)
-            background = rounded(Color.rgb(32, 32, 39), 16)
+            background = rounded(BittuDesignSystem.Field, 16)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pageBody.addView(videoInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)))
@@ -1372,7 +1372,7 @@ class BittuDashboard(
             textSize = 12f
             minLines = 4
             maxLines = 8
-            background = rounded(Color.rgb(32, 32, 39), 18)
+            background = rounded(BittuDesignSystem.Field, 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pageBody.addView(dataInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(142)).apply {
@@ -1539,7 +1539,7 @@ class BittuDashboard(
             setTextColor(Color.WHITE)
             textSize = 13f
             setSingleLine(true)
-            background = rounded(Color.rgb(32, 32, 39), 18)
+            background = rounded(BittuDesignSystem.Field, 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         pageBody.addView(movieInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)))
@@ -1575,10 +1575,10 @@ class BittuDashboard(
         html.append(
             "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>" +
             "<meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; img-src https:; style-src 'unsafe-inline';\">" +
-            "<style>body{margin:0;background:#080e1e;color:#fff;font-family:Arial,sans-serif}" +
+            "<style>body{margin:0;background:#070A18;color:#fff;font-family:Arial,sans-serif}" +
             ".grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:4px}" +
-            ".card{background:#121b30;border-radius:14px;overflow:hidden;padding:7px}" +
-            "img{width:100%;height:210px;object-fit:contain;background:#0b1224;border-radius:8px}" +
+            ".card{background:#0F152B;border-radius:14px;overflow:hidden;padding:7px}" +
+            "img{width:100%;height:210px;object-fit:contain;background:#0C132A;border-radius:8px}" +
             ".title{font-size:12px;line-height:1.4;padding:7px 2px;}</style></head><body><div class='grid'>"
         )
         for (index in 0 until results.length()) {
@@ -1806,7 +1806,7 @@ class BittuDashboard(
             val card = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = rounded(Color.rgb(23, 23, 29), 16)
+                background = rounded(BittuDesignSystem.Surface, 16)
                 setPadding(dp(12), dp(8), dp(8), dp(8))
             }
             val details = column().apply {
@@ -1910,7 +1910,7 @@ class BittuDashboard(
             setPadding(dp(15), dp(8), dp(12), dp(8))
             minimumHeight = dp(48)
             background = rounded(surface, 16).apply {
-                setStroke(dp(1), Color.rgb(42, 42, 50))
+                setStroke(dp(1), BittuDesignSystem.Border)
             }
             isFocusable = true
             contentDescription = text
@@ -1965,15 +1965,15 @@ class BittuDashboard(
             paint.shader = null
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 3.2f
-            paint.color = Color.rgb(181, 18, 42)
+            paint.color = BittuDesignSystem.Accent
             canvas.drawOval(cx-radius, cy-radius*.82f, cx+radius, cy+radius*.82f, paint)
-            paint.color = Color.rgb(221, 139, 151)
+            paint.color = BittuDesignSystem.AccentSoft
             paint.strokeWidth = 1.8f
             canvas.save()
             canvas.rotate(-32f, cx, cy)
             canvas.drawOval(cx-radius*.92f, cy-radius*.42f, cx+radius*.92f, cy+radius*.42f, paint)
             canvas.restore()
-            paint.color = Color.rgb(116, 116, 126)
+            paint.color = BittuDesignSystem.TextSecondary
             canvas.save()
             canvas.rotate(32f, cx, cy)
             canvas.drawOval(cx-radius*.88f, cy-radius*.38f, cx+radius*.88f, cy+radius*.38f, paint)
