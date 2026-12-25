@@ -409,7 +409,12 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 put("request_id", requestId)
                 put("memory_context", bittuCore.memoryContext())
                 val hubPrefs = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
-                put("selected_model", hubPrefs.getString("selected_model", "openrouter/free"))
+                val selectedVoiceModel = hubPrefs.getString("selected_model", "auto")?.trim()
+                if (!selectedVoiceModel.isNullOrBlank() &&
+                    !selectedVoiceModel.equals("auto", ignoreCase = true)
+                ) {
+                    put("selected_model", selectedVoiceModel)
+                }
             }.toString()
             connection.outputStream.use {
                 it.write(payload.toByteArray(Charsets.UTF_8))
