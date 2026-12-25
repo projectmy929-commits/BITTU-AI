@@ -499,7 +499,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onDeleteMemory = { note, callback -> deleteMemoryItem(note, callback) },
             onSignIn = { showAuthScreen("Sign in to unlock BITTU cloud AI and memory.") }
         )
-        setContentView(dashboard!!.create())
+        bittuCore.saveChatTranscript(conversation.text.toString())\n        setContentView(dashboard!!.create())
         registerVoiceChatReceiver()
         drainPendingVoiceTranscript()
         registerNetworkMonitor()
@@ -1020,6 +1020,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setTitle("BITTU SELF CHECK")
             .setMessage(report)
             .setPositiveButton("OK", null)
+            .show()
+    }
+
+    private fun startNewChat() {
+        if (!::conversation.isInitialized) return
+        val greeting = "BITTU: Namaste! Main BITTU hoon. Aaj aapki kya madad kar sakta hoon?\\n"
+        bittuCore.startNewChatSession(greeting)
+        conversation.text = greeting
+        bittuCore.saveChatTranscript(greeting)
+        dashboard?.openPage("chat")
+        statusOrNull("Naya chat session shuru ho gaya.")
+    }
+
+    private fun showChatHistory() {
+        val sessions = bittuCore.chatSessions()
+        val formatter = java.text.SimpleDateFormat("dd MMM · hh:mm a", Locale.getDefault())
+        val labels = sessions.map { session ->
+            session.title + "\\n" + formatter.format(java.util.Date(session.updatedAt))
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("BITTU Chat History")
+            .setItems(labels) { _, index ->
+                val transcript = bittuCore.switchChatSession(sessions[index].id) ?: return@setItems
+                conversation.text = transcript.ifBlank {
+                    "BITTU: Namaste! Main BITTU hoon. Aaj aapki kya madad kar sakta hoon?\\n"
+                }
+                bittuCore.saveChatTranscript(conversation.text.toString())
+                dashboard?.openPage("chat")
+                statusOrNull("Purana chat khol diya gaya.")
+            }
+            .setNeutralButton("＋ New chat") { _, _ -> startNewChat() }
+            .setNegativeButton("Close", null)
             .show()
     }
 
