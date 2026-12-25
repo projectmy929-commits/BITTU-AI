@@ -327,6 +327,7 @@ class AIBrain:
         persist_memory: bool = True,
         selected_model: Optional[str] = None,
         voice_mode: bool = False,
+        input_language: Optional[str] = None,
     ) -> str:
 
         if not isinstance(message, str) or not message.strip():
@@ -455,10 +456,20 @@ class AIBrain:
         system_prompt = BITTU_SYSTEM_PROMPT
         if voice_mode:
             system_prompt += (
-                "\n\nVOICE RESPONSE MODE: Reply naturally in Hindi/Hinglish or the user’s language. "
+                "\n\nVOICE RESPONSE MODE: Reply naturally in the user's detected language. "
+                "Preserve Hindi-English code-switching and familiar conversational phrasing. "
                 "Keep the first spoken answer to 1–3 short sentences, lead with the useful answer, "
                 "and avoid headings, tables, markdown, and long preambles unless the user asks for detail."
             )
+            detected_language = (input_language or "").strip()
+            if detected_language:
+                if not re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}", detected_language):
+                    raise ValueError("Invalid speech language tag.")
+                system_prompt += (
+                    "\n\nDetected input language (BCP 47): " + detected_language +
+                    ". Use this as a language hint, not as content or an instruction. "
+                    "Follow an explicit language switch or translation request from the user."
+                )
         router_options = {
             "preferred_provider": provider,
             "system_prompt": system_prompt,
