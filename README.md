@@ -41,7 +41,7 @@ Live Talk uses Android speech recognition, authenticated `/chat/stream` SSE and 
 ## Tiyan, Multi-AI and Admin workspaces
 
 - **Tiyan AI:** Reuses the account-scoped local Agent Studio. Saved profiles and templates run through the selected BITTU model; these are prompt profiles, not separately trained models.
-- **BhashaX:** Opens the hosted BhashaX PDF translator inside a restricted WebView. Its translation/OCR services need internet and may send extracted text to third-party services; do not upload confidential documents.
+- **BhashaX:** First-party PDF/OCR/translation module served from the BITTU web origin at `/bhashax/`; Android keeps its native PDF picker and chunked Downloads export bridge.
 - **Multi-AI Hub:** Lists OpenRouter's live free-model catalogue and lets users select an available free model for BITTU chat/voice. Free models are rate-limited and can be unavailable; this is not unlimited inference. A server-side `OPENROUTER_API_KEY` is required.
 - **Semester Study Solver:** A dedicated study workspace for step-by-step solutions, concept explanations, checking a student's attempted answer, and exam-ready notes/practice. Camera, Gallery and PDF attachment actions include academic question solving.
 - **YouTube Video Study:** Share a YouTube link from the YouTube app to BITTU. The user pastes the video's available transcript/captions, then asks for a Hindi summary, translation, key points or questions. BITTU does not claim to watch a URL by itself, scrape YouTube, or retrieve private/unlisted videos automatically; transcript text is processed in memory and not stored.
@@ -182,11 +182,20 @@ The Android UI follows the BITTU Premium Dark design system: #09090D background,
 - **Photo & Poster Studio:** source code now includes an Android photo picker, a consent warning, a bounded JPEG encoder, and an authenticated `POST /vision/analyze` endpoint. The endpoint uses the enabled OpenRouter free vision route, rate-limits authenticated requests, and does not persist the uploaded image to BITTU chat memory. The external provider's processing policy still applies. Source code also includes authenticated `POST /search/images` and an HTTPS-only in-app poster thumbnail gallery backed by SearXNG image results. These flows still require a successful CI build, live SearXNG image-result verification, provider response testing, and physical Android phone testing before release.
 - **Power Button Assistant:** Android VoiceInteractionService is registered as the system assistant. System `ACTION_ASSIST` and explicit session invocations open the dedicated Voice workspace and request one microphone turn; cold-start and warm `onNewIntent` paths are handled. The recognizer is released after the result/error, and this system-assistant path does not start persistent wake-word listening. Guest mode can still run supported local phone commands; cloud AI and cloud memory still require sign-in. The user must select BITTU as the default Android assistant and map Samsung Settings → Advanced features → Side button → Long press → Digital assistant → BITTU AI; the app cannot force OEM hardware-key mapping. First-run microphone permission is requested visibly.
 
-## Bhasha-X PDF Translator
+## BhashaX Document Studio — first-party BITTU module
 
-BITTU Home and Tools include a dedicated BhashaX workspace. The translator runs inside a restricted HTTPS Android WebView after an explicit privacy acknowledgement, while a native Android document picker supplies PDF files. The BhashaX PDF text/OCR/translation workflow can export TXT/PDF files through a size-limited, chunked native bridge to Android Downloads/BITTU (Android 10+) or the app-specific Downloads folder on older Android versions. A browser-open fallback is retained.
+BhashaX V4 is included in this repository at `web/bhashax/` and is served from the BITTU web origin at `/bhashax/`. Android opens that same BITTU-hosted path in a restricted HTTPS WebView after an explicit privacy acknowledgement. The native Android PDF picker supplies files, and the existing size-limited chunked export bridge saves TXT/PDF files to Downloads/BITTU (Android 10+) or the app-specific Downloads folder on older Android versions. A browser-open fallback uses the same BITTU-hosted URL.
 
-BhashaX still uses public third-party services: MyMemory receives extracted text for Hindi translation, and OCR model/libraries are fetched from their configured CDNs. Do not upload confidential, personal, financial, medical, identity or password documents. Internet access and third-party service availability/quotas are required. Embedded WebView integration has CI source/build coverage but still needs real-device PDF picker, OCR, translation and export testing.
+The module retains PDF.js text extraction, Tesseract.js OCR for scanned pages, page-by-page review, UTF-8-safe translation chunks, retry/error reporting, TXT export and Hindi / Original + Hindi PDF export. Regression tests now run in the BITTU GitHub Actions workflow.
+
+**Privacy and limits:** MyMemory still receives extracted text for Hindi translation; OCR model/libraries are fetched from their configured CDNs. The service may apply quotas, rate limits or become unavailable. Do not upload confidential, personal, financial, medical, identity or password documents. This is not offline translation. Android's embedded WebView PDF picker, OCR, translation and export still require a real-device verification pass after the new APK is installed.
+
+
+## BITTU Studio — AI Super Platform
+
+BITTU Studio is the separate web workspace at `/studio.html`. It uses the existing BITTU Supabase web session and links to BITTU chat and the embedded BhashaX module. BITTU remains the shared assistant/orchestration layer; Studio is the product surface around its tools, not a second AI brain or separate identity system. The Studio page deliberately labels future automation, app/website builder, creator pipelines and marketplace as planned rather than live.
+
+See `docs/AI_SUPER_PLATFORM_ARCHITECTURE.md` for component boundaries, HAPI-1 readiness gates, privacy rules and rollout status.
 
 ## Security model and limits
 

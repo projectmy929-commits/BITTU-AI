@@ -96,7 +96,8 @@ class BittuDashboard(
     )
     private val bg = BittuDesignSystem.Background
     internal val muted = BittuDesignSystem.TextSecondary
-    private val bhashaXUrl = "https://projectmy929-commits.github.io/BhashaX/"
+    private val bhashaXUrl = "https://bittu-ai-web.onrender.com/bhashax/"
+    private val bittuStudioUrl = "https://bittu-ai-web.onrender.com/studio.html"
     private lateinit var page: LinearLayout
     internal lateinit var input: EditText
     internal lateinit var pageBody: LinearLayout
@@ -238,6 +239,7 @@ class BittuDashboard(
             "tools" -> toolsScreen()
             "more" -> moreScreen()
             "bhashax" -> bhashaXScreen()
+            "platform" -> platformScreen()
             "creator", "tiyan" -> creatorStudioScreen()
             "multi_ai" -> multiAiScreen()
             "admin" -> adminScreen()
@@ -614,6 +616,48 @@ class BittuDashboard(
 
     private fun toolsScreen() = renderToolsTab()
 
+    private fun platformScreen() {
+        pageHeader("BITTU STUDIO · AI SUPER PLATFORM", "BITTU ka shared brain aur tools ek alag web workspace mein.")
+        pageBody.addView(statePanel(
+            "ONE BITTU BRAIN",
+            "Studio, BITTU assistant aur BhashaX ek hi BITTU product ecosystem ka hissa hain. HAPI-1 ko tabhi connect kiya jayega jab trained checkpoint, persistent storage aur release evaluation pass honge.",
+            cyan,
+            "✦"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(10) })
+
+        pageBody.addView(actionCard("↗  OPEN BITTU STUDIO WEB", View.OnClickListener {
+            runCatching {
+                activity.startActivity(
+                    android.content.Intent(
+                        android.content.Intent.ACTION_VIEW,
+                        Uri.parse(bittuStudioUrl)
+                    )
+                )
+            }.onFailure {
+                Toast.makeText(activity, "BITTU Studio browser mein nahi khul paya.", Toast.LENGTH_LONG).show()
+            }
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(54)).apply { topMargin = dp(6) })
+
+        pageBody.addView(label(
+            "Web Studio mein pehli baar sign in karna pad sakta hai. Wahan BhashaX Document Studio aur BITTU chat abhi available hain.",
+            10f, muted
+        ).apply { setPadding(0, dp(9), 0, dp(12)) })
+
+        pageBody.addView(moduleCard(
+            "BhashaX Document Studio",
+            "PDF text extraction, scanned PDF OCR, Hindi translation aur TXT/PDF export",
+            cyan
+        ) { openPage("bhashax") }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
+            bottomMargin = dp(8)
+        })
+        pageBody.addView(statePanel(
+            "COMING IN PHASES",
+            "Visual automation, app/website builder, creator pipelines aur public agent marketplace abhi roadmap items hain; inhe live feature ke roop mein nahi dikhaya jayega.",
+            muted,
+            "◌"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2))
+    }
+
     private fun bhashaXScreen() {
         pageHeader("BHASHA-X PDF TRANSLATOR", "Ab BhashaX BITTU ke andar hi khulega.")
         pageBody.addView(statePanel(
@@ -723,7 +767,7 @@ class BittuDashboard(
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    if (url?.startsWith(bhashaXUrl) == true || url?.contains("projectmy929-commits.github.io/BhashaX") == true) {
+                    if (url?.startsWith(bhashaXUrl) == true) {
                         bhashaXStatusView?.text = "●  BHASHAX CONNECTED · PDF PICKER + DOWNLOADS READY"
                         installBhashaXDownloadHook(view)
                     }
@@ -756,8 +800,8 @@ class BittuDashboard(
 
     private fun isAllowedBhashaXPage(uri: Uri): Boolean =
         uri.scheme == "https" &&
-            uri.host == "projectmy929-commits.github.io" &&
-            uri.path.orEmpty().startsWith("/BhashaX")
+            uri.host == "bittu-ai-web.onrender.com" &&
+            uri.path.orEmpty().startsWith("/bhashax/")
 
     private fun installBhashaXDownloadHook(view: WebView?) {
         val hook = """

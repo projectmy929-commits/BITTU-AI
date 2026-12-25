@@ -156,7 +156,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val API_BASE_URL = "https://bittu-ai.onrender.com"
         private const val API_URL = "$API_BASE_URL/chat"
         private const val PRIVACY_POLICY_URL = "https://bittu-ai-web.onrender.com/privacy.html"
-        private const val BHASHAX_URL = "https://projectmy929-commits.github.io/BhashaX/"
+        private const val BHASHAX_URL = "https://bittu-ai-web.onrender.com/bhashax/"
         const val EXTRA_START_LISTENING = "com.bittu.ai.EXTRA_START_LISTENING"
         const val EXTRA_ASSISTANT_INVOCATION = "com.bittu.ai.EXTRA_ASSISTANT_INVOCATION"
         const val EXTRA_PENDING_TORCH_COMMAND = "com.bittu.ai.EXTRA_PENDING_TORCH_COMMAND"
