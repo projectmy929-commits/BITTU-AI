@@ -42,9 +42,11 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         const val EXTRA_RETURN_TO_WAKE_WORD = "com.bittu.ai.EXTRA_RETURN_TO_WAKE_WORD"
         const val ACTION_CHAT_TRANSCRIPT = "com.bittu.ai.VOICE_CHAT_TRANSCRIPT"
         const val ACTION_CHAT_THINKING = "com.bittu.ai.VOICE_CHAT_THINKING"
+        const val ACTION_CHAT_LISTENING = "com.bittu.ai.VOICE_CHAT_LISTENING"
         const val EXTRA_CHAT_SPEAKER = "com.bittu.ai.EXTRA_CHAT_SPEAKER"
         const val EXTRA_CHAT_TEXT = "com.bittu.ai.EXTRA_CHAT_TEXT"
         const val EXTRA_CHAT_THINKING = "com.bittu.ai.EXTRA_CHAT_THINKING"
+        const val EXTRA_CHAT_LISTENING = "com.bittu.ai.EXTRA_CHAT_LISTENING"
         private const val CHANNEL_ID = "bittu_voice_session"
         private const val NOTIFICATION_ID = 4102
         private const val TAG = "BITTU_VOICE"
@@ -52,7 +54,8 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     }
 
     private val handler = Handler(Looper.getMainLooper())
-    private val executor = Executors.newSingleThreadExecutor()
+    // Keep chat requests from waiting behind memory restore/sync operations.
+    private val executor = Executors.newFixedThreadPool(3)
     private var recognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ready = false
@@ -224,15 +227,23 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         }
         try {
             recognizer?.destroy()
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            val onDeviceAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+            recognizer = if (onDeviceAvailable) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(this)
+            }
+            Log.i(TAG, "speech_recognizer=" + if (onDeviceAvailable) "on_device" else "system_default")
             recognizer?.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {}
-                override fun onBeginningOfSpeech() {}
+                override fun onReadyForSpeech(params: Bundle?) { publishChatListening(true) }
+                override fun onBeginningOfSpeech() { publishChatListening(true) }
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
                 override fun onError(error: Int) {
                     if (generation != recognitionGeneration) return
+                    publishChatListening(false)
                     val retryable = error == SpeechRecognizer.ERROR_NO_MATCH ||
                         error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
                     if (retryable && !stopping) {
@@ -256,6 +267,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 }
                 override fun onResults(results: Bundle?) {
                     if (generation != recognitionGeneration) return
+                    publishChatListening(false)
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull().orEmpty().trim()
                     if (text.isNotBlank()) {
@@ -264,7 +276,12 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                         if (singleCommandMode) returnToWakeWord() else startRecognition()
                     }
                 }
-                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partialText = partialResults
+                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull().orEmpty()
+                    if (partialText.isNotBlank()) publishChatListening(true)
+                }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
             val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -272,6 +289,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                if (onDeviceAvailable) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 if (Build.VERSION.SDK_INT >= 34) {
                     putExtra(
                         RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH,
@@ -368,6 +386,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                             put("session_id", bittuCore.sessionId)
                             put("request_id", requestId)
                             put("memory_context", bittuCore.memoryContext())
+                            put("voice_mode", true)
                         }.toString()
                         connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                         val code = connection.responseCode
@@ -605,6 +624,14 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 .setPackage(packageName)
                 .putExtra(EXTRA_CHAT_SPEAKER, speaker)
                 .putExtra(EXTRA_CHAT_TEXT, text)
+        )
+    }
+
+    private fun publishChatListening(isListening: Boolean) {
+        sendBroadcast(
+            Intent(ACTION_CHAT_LISTENING)
+                .setPackage(packageName)
+                .putExtra(EXTRA_CHAT_LISTENING, isListening)
         )
     }
 
