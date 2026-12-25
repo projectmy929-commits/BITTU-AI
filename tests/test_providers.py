@@ -330,6 +330,28 @@ class TestBITTUProviders(unittest.TestCase):
         sleep.assert_called_once_with(1)
         self.assertIsNone(provider.last_error)
 
+    def test_gemini_streams_text_chunks(self):
+        from brain.providers.gemini import GeminiProvider
+
+        provider = GeminiProvider(api_key="test-key")
+        provider.available = True
+        provider.client = MagicMock()
+        chunks = [MagicMock(text="Namaste "), MagicMock(text="BITTU.")]
+        provider.client.models.generate_content_stream.return_value = iter(chunks)
+
+        answer = list(provider.generate_stream(
+            "hello",
+            system_prompt="Reply naturally in Hindi.",
+        ))
+
+        self.assertEqual(answer, ["Namaste ", "BITTU."])
+        provider.client.models.generate_content_stream.assert_called_once_with(
+            model=provider.model,
+            contents="hello",
+            config={"system_instruction": "Reply naturally in Hindi."},
+        )
+        self.assertIsNone(provider.last_error)
+
     def test_gemini_does_not_retry_non_transient_error(self):
         from brain.providers.gemini import GeminiProvider
 
