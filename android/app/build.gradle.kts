@@ -1,9 +1,11 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
-val releaseVersionProperties = java.util.Properties()
+val releaseVersionProperties = Properties()
 val releaseVersionFile = rootProject.file("version.properties")
 require(releaseVersionFile.isFile) {
     "Missing android/version.properties; set VERSION_CODE before building a release."
