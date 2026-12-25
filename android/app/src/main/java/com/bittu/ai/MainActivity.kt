@@ -64,6 +64,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var dashboardCreated = false
     private var speechMuted = false
     private var speechGeneration = 0
+    @Volatile private var speakPhoneCommandReplies = false
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var pendingTorchCommand: String? = null
@@ -403,7 +404,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             speak = { reply ->
                 appendChat("BITTU: $reply")
                 status.text = "BITTU ready hai."
-                speak(reply)
+                if (speakPhoneCommandReplies) speak(reply)
             },
             requestContactPicker = { action -> launchContactPicker(action) }
         )
@@ -448,6 +449,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onDiagnostics = { showDiagnostics() },
             onStopListening = { stopListening() },
             onStopSpeech = { stopSpeech() },
+            onSpeakLastReply = { speakLastAssistantReply() },
             onToggleMute = { toggleSpeechMute() },
             onLogout = { confirmSignOut() },
             onPrivacyPolicy = { openPrivacyPolicy() },
@@ -1814,6 +1816,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun handleVoiceCommand(message: String, shouldSpeak: Boolean = false) {
+        val explicitReadAloud = listOf(
+            "bolkar jawab do", "awaaz mein jawab do", "awaz mein jawab do",
+            "jawab suna do", "read aloud", "speak the answer",
+            "बोलकर जवाब दो", "आवाज़ में जवाब दो", "जवाब सुना दो"
+        ).any { message.contains(it, ignoreCase = true) }
+        val speakReply = shouldSpeak || explicitReadAloud
+        speakPhoneCommandReplies = speakReply
         val normalizedMessage = message.trim().lowercase(Locale.ROOT)
             .replace(Regex("\\s+"), " ")
         if (normalizedMessage in pendingAiMessages) {
@@ -1822,8 +1831,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         appendChat("Aap: $message")
         status.text = "BITTU soch raha hai..."
-        if (handleScreenReadCommand(message, shouldSpeak)) return
-        if (handleLocationCommand(message, shouldSpeak)) return
+        if (handleScreenReadCommand(message, speakReply)) return
+        if (handleLocationCommand(message, speakReply)) return
 
         val command = message.lowercase(Locale.ROOT).trim()
         val isTorchCommand = listOf(
@@ -1859,7 +1868,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             appendChat("BITTU: $offlineReply")
             status.text = "BITTU offline ready hai."
-            if (shouldSpeak) speak(offlineReply)
+            if (speakReply) speak(offlineReply)
             return
         }
 
@@ -1867,7 +1876,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val notice = "AI chat ke liye internet zaroori hai. Internet band hone par sirf supported phone commands aur calculator chalenge."
             appendChat("BITTU: $notice")
             status.text = "Offline — phone commands only."
-            if (shouldSpeak) speak(notice)
+            if (speakReply) speak(notice)
             return
         }
 
@@ -1881,7 +1890,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         status.text = "BITTU जवाब तैयार कर रहा है…"
-        askBittuAI(message, shouldSpeak)
+        askBittuAI(message, speakReply)
     }
 
     /**
@@ -2429,6 +2438,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             error is java.io.IOException -> "Network connection failed. Check Wi-Fi/mobile data."
             else -> "Request failed (" + error.javaClass.simpleName + ")."
         }
+    }
+
+    private fun speakLastAssistantReply() {
+        if (!::conversation.isInitialized) return
+        val latest = conversation.text.toString().substringAfterLast("BITTU:", "").trim()
+        if (latest.isBlank()) {
+            Toast.makeText(this, "Abhi sunane ke liye BITTU ka jawab nahi hai.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        speak(latest)
     }
 
     private fun speak(message: String) {
