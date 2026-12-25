@@ -6,6 +6,7 @@ import base64
 import binascii
 import logging
 import io
+import json
 from concurrent.futures import ThreadPoolExecutor
 import os
 import re
@@ -15,12 +16,13 @@ import time
 
 import requests
 from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from backend.cloud_memory import CloudMemoryStore
 from backend.security import SecurityManager
-from brain.ai_brain import AIBrain
+from brain.ai_brain import AIBrain, BITTU_SYSTEM_PROMPT
 from brain.youtube import normalize_youtube_url
 
 logging.basicConfig(level=logging.INFO)
@@ -500,6 +502,263 @@ def chat(
             status_code=500,
             detail="BITTU AI could not process the request.",
         ) from exc
+
+
+@app.post("/chat/stream")
+def chat_stream(
+    request: ChatRequest,
+    http_request: Request,
+    authorization: Optional[str] = Header(default=None),
+):
+    """Authenticated SSE chat for low-latency voice playback.
+
+    Model tokens are sent as soon as the configured provider emits them. The
+    completed turn is persisted only after the stream finishes successfully.
+    """
+    message = request.message.strip()
+    session_id = request.session_id.strip()
+    selected_model = (request.selected_model or "").strip() or None
+    if selected_model and not _is_free_openrouter_model(selected_model):
+        raise HTTPException(
+            status_code=400,
+            detail="Only OpenRouter free model IDs are allowed in the BITTU Multi-AI Hub.",
+        )
+    if not security.validate_input(message):
+        raise HTTPException(status_code=400, detail="Invalid message.")
+    if not security.validate_session_id(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID.")
+
+    try:
+        request_id = str(uuid.UUID(request.request_id)) if request.request_id else str(uuid.uuid4())
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=400, detail="Invalid request ID.")
+
+    user_id, access_token = authenticate_supabase_user(authorization)
+    client_id = f"{user_id}:{get_client_id(http_request)}"
+    if security.is_rate_limited(client_id):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many requests. Please try again shortly.",
+            headers={"Retry-After": "60"},
+        )
+
+    claim = cloud_memory.claim_request(user_id, session_id, request_id, access_token)
+    claim_status = claim.get("status")
+    if claim_status == "processing":
+        raise HTTPException(
+            status_code=409,
+            detail="This message is already being processed. Retry the same request ID.",
+            headers={"Retry-After": "2"},
+        )
+
+    def event(name: str, payload: dict) -> str:
+        return f"event: {name}\\ndata: {json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}\\n\\n"
+
+    def completed_stream(answer: str, provider_name: str, success: bool):
+        """Replay cached/local answers through the same client-side streaming protocol."""
+        if success:
+            cloud_memory.append_turn(
+                user_id, session_id, request_id, access_token, message, answer
+            )
+        cloud_memory.complete_request(
+            user_id, session_id, request_id, access_token,
+            answer, provider_name, success,
+        )
+
+        def replay():
+            yield event("meta", {"request_id": request_id, "streaming": True})
+            for offset in range(0, len(answer), 48):
+                yield event("token", {"text": answer[offset:offset + 48]})
+            yield event("done", {
+                "success": success,
+                "provider": provider_name,
+                "request_id": request_id,
+                "elapsed_ms": 0,
+            })
+
+        return StreamingResponse(
+            replay(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache, no-transform",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    if claim_status == "completed":
+        return completed_stream(
+            str(claim.get("answer") or ""),
+            str(claim.get("provider") or "cached"),
+            bool(claim.get("success")),
+        )
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as memory_pool:
+            history_task = memory_pool.submit(
+                cloud_memory.get_history, user_id, session_id, access_token, limit=8
+            )
+            profile_task = memory_pool.submit(
+                cloud_memory.get_memory, user_id, session_id, access_token
+            )
+            conversation_history = history_task.result()
+            cloud_profile_memory = profile_task.result()
+
+        merged_memory = _merge_memory(cloud_profile_memory, request.memory_context or "")
+        if merged_memory and merged_memory != cloud_profile_memory:
+            cloud_memory.save_memory(user_id, session_id, access_token, merged_memory)
+
+        request_brain = _new_request_brain()
+
+        # Preserve deterministic/offline answers without paying for a model round-trip.
+        fast_answer = request_brain._personal_fast_reply(message)
+        if fast_answer:
+            return completed_stream(fast_answer, "local", True)
+        if request_brain.ai_mode in ("offline", "hybrid"):
+            offline_answer = request_brain._clean_answer(request_brain.offline.respond(message) or "")
+            if offline_answer:
+                return completed_stream(offline_answer, "offline", True)
+            if request_brain.ai_mode == "offline":
+                return completed_stream(
+                    "यह सवाल अभी मेरे offline knowledge में उपलब्ध नहीं है।",
+                    "offline",
+                    True,
+                )
+
+        web_context = ""
+        search_data = None
+        if request_brain.needs_web_search(message):
+            search_data = request_brain.web_search.search(message, max_results=5)
+            if not search_data.get("success"):
+                if request_brain.requires_verified_search(message):
+                    return completed_stream(
+                        "BITTU ki live search service abhi response nahi de rahi, "
+                        "isliye main latest jaankari guess nahi karunga. Thodi der baad dobara search karein.",
+                        "search_unavailable",
+                        False,
+                    )
+            else:
+                web_context = request_brain.web_search.format_results(search_data)[:9000]
+
+        prompt = request_brain._build_prompt(
+            message,
+            web_context=web_context,
+            memory_context=merged_memory,
+            conversation_history=conversation_history,
+            include_global_memory=False,
+        )
+    except HTTPException:
+        try:
+            cloud_memory.fail_request(user_id, session_id, request_id, access_token)
+        except Exception:
+            logger.exception("Could not release failed voice stream request")
+        raise
+    except requests.RequestException as exc:
+        try:
+            cloud_memory.fail_request(user_id, session_id, request_id, access_token)
+        except Exception:
+            logger.exception("Could not release failed voice stream request")
+        raise HTTPException(
+            status_code=503,
+            detail="BITTU could not load conversation memory for live voice.",
+        ) from exc
+    except Exception as exc:
+        try:
+            cloud_memory.fail_request(user_id, session_id, request_id, access_token)
+        except Exception:
+            logger.exception("Could not release failed voice stream request")
+        logger.warning("Voice stream preparation failed type=%s", type(exc).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail="BITTU could not prepare the live voice response.",
+        ) from exc
+
+    stream_started = time.perf_counter()
+    router_options = {
+        "preferred_provider": "openrouter" if selected_model else request.provider,
+        "system_prompt": BITTU_SYSTEM_PROMPT,
+        "selected_model": selected_model,
+    }
+
+    def generate_events():
+        answer_parts = []
+        first_token_ms = None
+        provider_name = "unavailable"
+        yield event("meta", {"request_id": request_id, "streaming": True})
+        try:
+            for token in request_brain.router.generate_stream(prompt, **router_options):
+                if not isinstance(token, str) or not token:
+                    continue
+                if first_token_ms is None:
+                    first_token_ms = int((time.perf_counter() - stream_started) * 1000)
+                    logger.info("voice_stream_first_token_ms=%d", first_token_ms)
+                answer_parts.append(token)
+                yield event("token", {"text": token})
+
+            answer = request_brain._clean_answer("".join(answer_parts))
+            if not answer:
+                raise RuntimeError("The streaming model returned no usable text.")
+
+            if search_data is not None:
+                source_block = request_brain.web_search.format_sources(search_data)
+                if source_block:
+                    answer = answer.rstrip() + "\\n\\n" + source_block
+                    streamed = "".join(answer_parts)
+                    if answer.startswith(streamed):
+                        extra = answer[len(streamed):]
+                        if extra:
+                            yield event("token", {"text": extra})
+
+            provider_name = request_brain.router.get_last_provider() or "unknown"
+            cloud_memory.append_turn(
+                user_id, session_id, request_id, access_token, message, answer
+            )
+            cloud_memory.complete_request(
+                user_id, session_id, request_id, access_token,
+                answer, provider_name, True,
+            )
+            total_ms = int((time.perf_counter() - stream_started) * 1000)
+            logger.info(
+                "voice_stream_complete first_token_ms=%s total_ms=%d provider=%s chars=%d",
+                first_token_ms if first_token_ms is not None else -1,
+                total_ms,
+                provider_name,
+                len(answer),
+            )
+            yield event("done", {
+                "success": True,
+                "provider": provider_name,
+                "request_id": request_id,
+                "first_token_ms": first_token_ms,
+                "elapsed_ms": total_ms,
+            })
+        except GeneratorExit:
+            try:
+                cloud_memory.fail_request(user_id, session_id, request_id, access_token)
+            except Exception:
+                logger.exception("Could not mark interrupted voice stream")
+            raise
+        except Exception as exc:
+            try:
+                cloud_memory.fail_request(user_id, session_id, request_id, access_token)
+            except Exception:
+                logger.exception("Could not mark failed voice stream")
+            logger.warning("Voice stream failed type=%s", type(exc).__name__)
+            yield event("error", {
+                "success": False,
+                "message": "BITTU AI response stream ruk gaya. Dobara poochhiye.",
+                "provider": provider_name,
+            })
+
+    return StreamingResponse(
+        generate_events(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @app.post("/search/images")
