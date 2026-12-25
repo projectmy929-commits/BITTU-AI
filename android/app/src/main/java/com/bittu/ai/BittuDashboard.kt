@@ -431,7 +431,7 @@ class BittuDashboard(
             hint = "Subject / Semester (jaise Mechanical, M2)"
             setTextColor(primaryText)
             setHintTextColor(muted)
-            singleLine = true
+            setSingleLine(true)
             background = BittuDesignSystem.input(activity, 14)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
