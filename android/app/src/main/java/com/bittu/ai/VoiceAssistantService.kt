@@ -46,7 +46,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         const val EXTRA_CHAT_THINKING = "com.bittu.ai.EXTRA_CHAT_THINKING"
         private const val CHANNEL_ID = "bittu_voice_session"
         private const val NOTIFICATION_ID = 4102
-        private const val API_URL = "https://bittu-ai.onrender.com/chat"
+        private const val API_URL = "https://bittu-ai.onrender.com/chat/stream"
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -61,6 +61,9 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     private var recognitionGeneration = 0
     private var speechGeneration = 0
     private var activeUtteranceId: String? = null
+    private val pendingStreamUtterances = linkedSetOf<String>()
+    private var streamResponseActive = false
+    private var streamResponseFinished = false
     private lateinit var router: PhoneCommandRouter
     private lateinit var bittuCore: BittuV2Core
     private lateinit var authRepository: SupabaseAuthRepository
@@ -118,6 +121,10 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP_SPEECH) {
+            tts?.stop()
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             disableWakeWordAutoResume()
             stopAssistant()
@@ -183,6 +190,12 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+        val stopSpeechIntent = Intent(this, VoiceAssistantService::class.java)
+            .setAction(ACTION_STOP_SPEECH)
+        val stopSpeechPending = PendingIntent.getService(
+            this, 4105, stopSpeechIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val notification = builder
             .setSmallIcon(R.drawable.ic_bittu_logo)
             .setContentTitle("BITTU voice session active")
@@ -192,6 +205,11 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_pause),
                 "Stop listening",
                 stopPending
+            ).build())
+            .addAction(Notification.Action.Builder(
+                android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_lock_silent_mode),
+                "Stop speaking",
+                stopSpeechPending
             ).build())
             .build()
         if (Build.VERSION.SDK_INT >= 29) {
@@ -221,9 +239,9 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             return
         }
         try {
-            recognizer?.destroy()
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this)
-            recognizer?.setRecognitionListener(object : RecognitionListener {
+            val activeRecognizer = recognizer
+                ?: SpeechRecognizer.createSpeechRecognizer(this).also { recognizer = it }
+            activeRecognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {}
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
@@ -281,7 +299,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                     )
                 }
             }
-            recognizer?.startListening(speechIntent)
+            activeRecognizer.startListening(speechIntent)
         } catch (_: Exception) {
             if (!stopping) {
                 if (singleCommandMode) returnToWakeWord() else stopAssistant()
@@ -338,71 +356,213 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             return
         }
         publishChatThinking(true)
-        executor.execute {
-            var lastFailure = "BITTU AI server se response nahi mila."
-            try {
-                if (bittuCore.isGuestAccount()) {
-                    throw SecurityException("BITTU cloud chat ke liye pehle app mein sign in karein.")
-                }
-                val token = authRepository.validAccessToken()
-                val requestId = UUID.randomUUID().toString()
+        executor.execute { streamChatReply(message) }
+    }
 
-                for (attempt in 0..2) {
-                    var connection: HttpURLConnection? = null
-                    try {
-                        connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
-                            requestMethod = "POST"
-                            connectTimeout = 20000
-                            readTimeout = 45000
-                            doOutput = true
-                            setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                            setRequestProperty("Accept", "application/json")
-                            setRequestProperty("Authorization", "Bearer $token")
+    private fun streamChatReply(message: String) {
+        var connection: HttpURLConnection? = null
+        val answer = StringBuilder()
+        val speechBuffer = StringBuilder()
+        var remoteError: String? = null
+        var streamCompleted = false
+        var eventName = ""
+        val startedAt = System.nanoTime()
+        var firstTokenMs = -1L
+
+        handler.post {
+            streamResponseActive = true
+            streamResponseFinished = false
+            pendingStreamUtterances.clear()
+            activeUtteranceId = null
+        }
+
+        try {
+            if (bittuCore.isGuestAccount()) {
+                throw SecurityException("BITTU cloud chat ke liye pehle app mein sign in karein.")
+            }
+            val token = authRepository.validAccessToken()
+            val requestId = UUID.randomUUID().toString()
+            connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 12000
+                readTimeout = 180000
+                doOutput = true
+                useCaches = false
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "text/event-stream")
+                setRequestProperty("Authorization", "Bearer $token")
+                setRequestProperty("Cache-Control", "no-cache")
+                setRequestProperty("Connection", "keep-alive")
+            }
+            val payload = JSONObject().apply {
+                put("message", message)
+                put("session_id", bittuCore.sessionId)
+                put("request_id", requestId)
+                put("memory_context", bittuCore.memoryContext())
+                val hubPrefs = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
+                put("selected_model", hubPrefs.getString("selected_model", "openrouter/free"))
+            }.toString()
+            connection.outputStream.use {
+                it.write(payload.toByteArray(Charsets.UTF_8))
+            }
+
+            val code = connection.responseCode
+            if (code == 401) {
+                throw SecurityException("BITTU sign-in session expire ho gaya. App kholkar dobara sign in karein.")
+            }
+            if (code !in 200..299) {
+                connection.errorStream?.close()
+                throw java.io.IOException("BITTU server returned HTTP $code.")
+            }
+
+            connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    when {
+                        line.startsWith("event:") -> {
+                            eventName = line.substringAfter("event:").trim()
                         }
-                        val payload = JSONObject().apply {
-                            put("message", message)
-                            put("session_id", bittuCore.sessionId)
-                            put("request_id", requestId)
-                            put("memory_context", bittuCore.memoryContext())
-                        }.toString()
-                        connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                        val code = connection.responseCode
-                        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                        val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                        line.startsWith("data:") -> {
+                            val data = JSONObject(line.substringAfter("data:").trim())
+                            when (eventName) {
+                                "token" -> {
+                                    val delta = data.optString("text", "")
+                                    if (delta.isNotEmpty()) {
+                                        if (firstTokenMs < 0L) {
+                                            firstTokenMs = (System.nanoTime() - startedAt) / 1_000_000L
+                                            android.util.Log.i(
+                                                "BITTU_VOICE",
+                                                "first_token_ms=$firstTokenMs"
+                                            )
+                                        }
+                                        answer.append(delta)
+                                        speechBuffer.append(delta)
 
-                        if (code == 401) throw SecurityException("BITTU sign-in session expire ho gaya. App kholkar dobara sign in karein.")
-                        if (code == 409 || code == 429 || code in 500..599) {
-                            lastFailure = "BITTU server temporary busy hai (HTTP $code)."
-                            if (attempt < 2) {
-                                Thread.sleep(if (code == 409) 1800L else 900L * (attempt + 1))
-                                continue
+                                        val buffered = speechBuffer.toString()
+                                        val sourceStart = Regex("(?im)^Sources\\s*:").find(buffered)?.range?.first
+                                            ?: buffered.length
+                                        val speakable = buffered.substring(0, sourceStart)
+                                        val sentenceReady = Regex("[.!?।][\\\"'”’)]?\\s*$")
+                                            .containsMatchIn(speakable)
+                                        if (speakable.isNotBlank() &&
+                                            ((sentenceReady && speakable.length >= 20) ||
+                                                speakable.length >= 100 ||
+                                                sourceStart < buffered.length)
+                                        ) {
+                                            handler.post { enqueueStreamSpeechChunk(speakable) }
+                                            speechBuffer.setLength(0)
+                                        }
+                                    }
+                                }
+                                "done" -> {
+                                    streamCompleted = data.optBoolean("success", false)
+                                    val provider = data.optString("provider", "BITTU AI")
+                                    android.util.Log.i(
+                                        "BITTU_VOICE",
+                                        "stream_done provider=$provider first_token_ms=$firstTokenMs"
+                                    )
+                                }
+                                "error" -> {
+                                    remoteError = data.optString(
+                                        "message",
+                                        "BITTU AI response stream ruk gaya. Dobara poochhiye."
+                                    )
+                                }
                             }
-                            throw java.io.IOException(lastFailure)
+                            if (eventName == "error") break
                         }
-                        if (code !in 200..299) throw java.io.IOException("BITTU server error HTTP $code.")
-                        val response = JSONObject(body)
-                        val answer = response.optString("answer", "")
-                            .ifBlank { "Mujhe jawab nahi mila. Dobara poochhiye." }
-                        handler.post {
-                            publishChatThinking(false)
-                            speak(answer)
-                        }
-                        return@execute
-                    } finally {
-                        connection?.disconnect()
                     }
-                }
-            } catch (error: Exception) {
-                lastFailure = error.message?.take(180) ?: lastFailure
-                if (error is SecurityException) {
-                    authRepository.clearSession()
-                    bittuCore.setAccountId(null)
+                    if (line.isEmpty()) eventName = ""
                 }
             }
-            handler.post {
-                publishChatThinking(false)
-                speak(lastFailure)
+            if (!streamCompleted && remoteError == null) {
+                remoteError = "BITTU response stream beech mein disconnect ho gayi. Dobara try karein."
             }
+        } catch (error: SecurityException) {
+            authRepository.clearSession()
+            bittuCore.setAccountId(null)
+            remoteError = error.message ?: "BITTU sign-in session expire ho gaya."
+        } catch (error: Exception) {
+            remoteError = when (error) {
+                is java.net.SocketTimeoutException ->
+                    "BITTU response mein timeout hua. Network ya AI server slow ho sakta hai."
+                is java.net.UnknownHostException ->
+                    "BITTU server address nahi mila. Internet ya DNS check karein."
+                else -> error.message ?: "BITTU AI server se response nahi mila."
+            }
+        } finally {
+            connection?.disconnect()
+        }
+
+        val finalAnswer = answer.toString().trim()
+        val finalBuffer = speechBuffer.toString()
+        handler.post {
+            publishChatThinking(false)
+            if (finalAnswer.isNotBlank()) {
+                publishChatTranscript("BITTU", finalAnswer)
+                val sourceStart = Regex("(?im)^Sources\\s*:").find(finalBuffer)?.range?.first
+                    ?: finalBuffer.length
+                val safeTail = finalBuffer.substring(0, sourceStart).trim()
+                if (safeTail.isNotBlank()) enqueueStreamSpeechChunk(safeTail)
+                finishStreamResponse()
+            } else {
+                streamResponseActive = false
+                streamResponseFinished = false
+                pendingStreamUtterances.clear()
+                speak(
+                    remoteError
+                        ?: "Mujhe abhi jawab nahi mila. Dobara poochhiye."
+                )
+            }
+        }
+    }
+
+    private fun enqueueStreamSpeechChunk(text: String) {
+        val spokenText = text.trim()
+        if (spokenText.isBlank() || stopping || speechMuted) return
+        val engine = tts ?: return
+        if (!ready) return
+
+        val language = if (spokenText.any { it in '\u0900'..'\u097F' }) {
+            Locale("hi", "IN")
+        } else {
+            Locale("en", "IN")
+        }
+        if (engine.isLanguageAvailable(language) >= TextToSpeech.LANG_AVAILABLE) {
+            engine.language = language
+        }
+
+        val utteranceId = "bittu_stream_" + (++speechGeneration)
+        pendingStreamUtterances.add(utteranceId)
+        val result = engine.speak(
+            spokenText,
+            TextToSpeech.QUEUE_ADD,
+            null,
+            utteranceId
+        )
+        if (result == TextToSpeech.ERROR) {
+            pendingStreamUtterances.remove(utteranceId)
+            finishStreamIfReady()
+        }
+    }
+
+    private fun finishStreamResponse() {
+        streamResponseFinished = true
+        finishStreamIfReady()
+    }
+
+    private fun finishStreamUtterance(utteranceId: String?) {
+        if (utteranceId == null) return
+        handler.post {
+            pendingStreamUtterances.remove(utteranceId)
+            finishStreamIfReady()
+        }
+    }
+
+    private fun finishStreamIfReady() {
+        if (streamResponseActive && streamResponseFinished && pendingStreamUtterances.isEmpty()) {
+            streamResponseActive = false
+            resumeAfterSpeech()
         }
     }
 
@@ -634,11 +794,28 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             ready = true
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {}
-                override fun onDone(utteranceId: String?) = finishUtterance(utteranceId)
-                override fun onStop(utteranceId: String?, interrupted: Boolean) =
-                    finishUtterance(utteranceId)
+                override fun onDone(utteranceId: String?) {
+                    if (utteranceId?.startsWith("bittu_stream_") == true) {
+                        finishStreamUtterance(utteranceId)
+                    } else {
+                        finishUtterance(utteranceId)
+                    }
+                }
+                override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                    if (utteranceId?.startsWith("bittu_stream_") == true) {
+                        finishStreamUtterance(utteranceId)
+                    } else {
+                        finishUtterance(utteranceId)
+                    }
+                }
                 @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) = finishUtterance(utteranceId)
+                override fun onError(utteranceId: String?) {
+                    if (utteranceId?.startsWith("bittu_stream_") == true) {
+                        finishStreamUtterance(utteranceId)
+                    } else {
+                        finishUtterance(utteranceId)
+                    }
+                }
             })
             if (!stopping) startRecognition()
         }
