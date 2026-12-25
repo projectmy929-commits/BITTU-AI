@@ -1,9 +1,10 @@
 """
 BITTU AI - Configurable AI Router.
 
-Explicit provider selection can use configured OpenAI, Claude, Gemini and
-DeepSeek providers. Automatic fallback intentionally stays on the owner-hosted
-model and OpenRouter so selecting Auto never silently chooses a paid vendor.
+Default route order deliberately excludes Gemini:
+1. Owner-hosted custom model endpoint.
+2. OpenRouter's configured free model.
+Additional providers must be explicitly enabled with AI_PROVIDER_ORDER.
 """
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import os
@@ -13,7 +14,6 @@ from brain.providers import create_provider, get_provider_names
 
 
 DEFAULT_PROVIDER_ORDER = ("custom", "openrouter")
-AUTO_FALLBACK_ORDER = ("custom", "openrouter")
 
 
 class AIRouter:
@@ -56,16 +56,9 @@ class AIRouter:
                 continue
 
     def _route_order(self, preferred_provider: Optional[str] = None) -> List[str]:
-        # An explicit provider choice is strict: never silently switch vendors.
-        if preferred_provider:
-            return [preferred_provider.lower().strip()]
-        preferred = self.default_provider
-        ordered = [preferred] if preferred in self.provider_order else []
-        ordered.extend(
-            name for name in AUTO_FALLBACK_ORDER
-            if name in self.provider_order and name not in ordered
-        )
-        return ordered or [self.provider_order[0]]
+        preferred = (preferred_provider or self.default_provider).lower().strip()
+        first = preferred if preferred in self.provider_order else self.provider_order[0]
+        return [first] + [name for name in self.provider_order if name != first]
 
     def get_available_providers(self) -> List[str]:
         """Return enabled providers that report themselves ready."""
@@ -149,7 +142,7 @@ class AIRouter:
         system_prompt: Optional[str] = None,
         selected_model: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Try the selected provider only, or safe owner/OpenRouter fallback in Auto mode."""
+        """Try configured providers; explicit model selection remains on free OpenRouter routes."""
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt cannot be empty.")
         errors: Dict[str, str] = {}
