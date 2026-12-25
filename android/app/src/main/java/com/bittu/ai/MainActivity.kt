@@ -1184,9 +1184,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNegativeButton("CANCEL", null)
             .setPositiveButton("CHOOSE PHOTO") { _, _ ->
                 try {
-                    val picker = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         type = "image/*"
                         addCategory(Intent.CATEGORY_OPENABLE)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     startActivityForResult(picker, IMAGE_PICK_REQUEST)
                 } catch (_: Exception) {
@@ -1247,8 +1248,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun analyzeSelectedImage(uri: Uri) {
-        statusOrNull("BITTU photo analyze kar raha hai…")
+    private fun analyzeSelectedImage(uri: Uri, question: String) {
+        appendChat("YOU: [Photo attached] $question")
+        dashboard?.setThinking(true)
+        statusOrNull("BITTU photo ko samajh raha hai…")
         networkExecutor.execute {
             var connection: HttpURLConnection? = null
             try {
@@ -1266,7 +1269,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     setRequestProperty("Connection", "close")
                 }
                 val payload = JSONObject()
-                    .put("question", pendingVisionQuestion)
+                    .put("question", question)
                     .put("image_data_url", imageDataUrl)
                     .toString()
                 connection.outputStream.use {
@@ -1276,21 +1279,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
                     ?.bufferedReader()?.use { it.readText() }.orEmpty()
 
-                if (code == 401) throw SecurityException("BITTU sign-in expired. Sign in again.")
-                if (code == 429) throw java.io.IOException("Photo analysis rate limit reached. Retry shortly.")
-                if (code !in 200..299) throw java.io.IOException("Photo analysis service unavailable (HTTP $code).")
+                if (code == 401) throw SecurityException("BITTU sign-in expire ho gaya. Dobara sign in karein.")
+                if (code == 429) throw java.io.IOException("Photo analysis limit abhi poori hai. Baad mein try karein.")
+                if (code !in 200..299) {
+                    val detail = runCatching { JSONObject(body).optString("detail") }.getOrNull()
+                    throw java.io.IOException(detail?.takeIf { it.isNotBlank() }
+                        ?: "Photo analysis service unavailable (HTTP $code).")
+                }
 
                 val response = JSONObject(body)
                 if (!response.optBoolean("success", false)) {
-                    throw java.io.IOException("Photo analysis did not return a usable answer.")
+                    throw java.io.IOException("BITTU photo ka jawab nahi de paya.")
                 }
                 val answer = response.optString("answer", "").trim()
-                if (answer.isBlank()) throw java.io.IOException("BITTU could not read this photo.")
+                if (answer.isBlank()) throw java.io.IOException("BITTU ko photo samajh nahi aayi.")
 
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         appendChat("BITTU: $answer")
-                        statusOrNull("BITTU photo analysis complete.")
+                        statusOrNull("Photo ka jawab taiyar hai.")
                         speak(answer)
                     }
                 }
@@ -1299,17 +1306,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 bittuCore.setAccountId(null)
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        showAuthScreen("Session expired. Sign in again for photo analysis.")
+                        showAuthScreen("Session expire ho gaya. Photo analysis ke liye dobara sign in karein.")
                     }
                 }
             } catch (error: Exception) {
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         val detail = when (error) {
-                            is java.net.SocketTimeoutException -> "Vision model timed out. Retry shortly."
-                            is java.net.UnknownHostException -> "Server address could not be reached."
-                            is java.io.IOException -> error.message ?: "Network or image error."
-                            else -> "Photo analysis failed (" + error.javaClass.simpleName + ")."
+                            is java.net.SocketTimeoutException -> "Photo analysis mein der ho gayi. Dobara try karein."
+                            is java.net.UnknownHostException -> "BITTU server tak pahunch nahi pa raha."
+                            is java.io.IOException -> error.message ?: "Photo ya network mein dikkat hai."
+                            else -> "Photo analysis fail hua (" + error.javaClass.simpleName + ")."
                         }
                         appendChat("BITTU: $detail")
                         statusOrNull(detail)
@@ -1317,6 +1324,108 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             } finally {
                 connection?.disconnect()
+                runOnUiThread { dashboard?.setThinking(false) }
+            }
+        }
+    }
+
+    private fun encodeSelectedPdfAsBase64(uri: Uri): String {
+        val output = ByteArrayOutputStream()
+        contentResolver.openInputStream(uri)?.use { input ->
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > 5 * 1024 * 1024) {
+                    throw java.io.IOException("PDF 5 MB se chhoti honi chahiye.")
+                }
+                output.write(buffer, 0, count)
+            }
+        } ?: throw java.io.IOException("PDF file open nahi ho payi.")
+        val bytes = output.toByteArray()
+        if (bytes.isEmpty()) throw java.io.IOException("PDF file khaali hai.")
+        return Base64.encodeToString(bytes, Base64.NO_WRAP)
+    }
+
+    private fun analyzeSelectedPdf(uri: Uri, question: String) {
+        appendChat("YOU: [PDF attached] $question")
+        dashboard?.setThinking(true)
+        statusOrNull("BITTU PDF padh raha hai…")
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                val encodedPdf = encodeSelectedPdfAsBase64(uri)
+                val token = authRepository.validAccessToken()
+                val selectedModel = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
+                    .getString("selected_model", "openrouter/free")
+                connection = (URL("$API_BASE_URL/documents/analyze").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20000
+                    readTimeout = 120000
+                    doOutput = true
+                    useCaches = false
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Connection", "close")
+                }
+                val payload = JSONObject()
+                    .put("question", question)
+                    .put("pdf_base64", encodedPdf)
+                    .put("selected_model", selectedModel)
+                    .toString()
+                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code == 401) throw SecurityException("BITTU sign-in expire ho gaya. Dobara sign in karein.")
+                if (code == 429) throw java.io.IOException("Document analysis limit poori hai. Baad mein try karein.")
+                if (code !in 200..299) {
+                    val detail = runCatching { JSONObject(body).optString("detail") }.getOrNull()
+                    throw java.io.IOException(detail?.takeIf { it.isNotBlank() }
+                        ?: "PDF service unavailable (HTTP $code).")
+                }
+                val response = JSONObject(body)
+                if (!response.optBoolean("success", false)) {
+                    throw java.io.IOException("BITTU PDF ka jawab nahi de paya.")
+                }
+                val answer = response.optString("answer", "").trim()
+                if (answer.isBlank()) throw java.io.IOException("PDF se jawab nahi mila.")
+                val pages = response.optInt("pages_processed", 0)
+                val total = response.optInt("total_pages", pages)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        appendChat("BITTU: $answer")
+                        statusOrNull("PDF taiyar · $pages/$total pages padhe gaye.")
+                        speak(answer)
+                    }
+                }
+            } catch (error: SecurityException) {
+                authRepository.clearSession()
+                bittuCore.setAccountId(null)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        showAuthScreen("Session expire ho gaya. PDF analysis ke liye dobara sign in karein.")
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        val detail = when (error) {
+                            is java.net.SocketTimeoutException -> "PDF analysis mein der ho gayi. Dobara try karein."
+                            is java.net.UnknownHostException -> "BITTU server tak pahunch nahi pa raha."
+                            is java.io.IOException -> error.message ?: "PDF ya network mein dikkat hai."
+                            else -> "PDF analysis fail hua (" + error.javaClass.simpleName + ")."
+                        }
+                        appendChat("BITTU: $detail")
+                        statusOrNull(detail)
+                    }
+                }
+            } finally {
+                connection?.disconnect()
+                runOnUiThread { dashboard?.setThinking(false) }
             }
         }
     }
