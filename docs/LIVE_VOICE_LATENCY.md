@@ -7,9 +7,11 @@ Live Talk uses Android SpeechRecognizer for input, the authenticated
 TextToSpeech for incremental spoken output.
 
 The server emits Server-Sent Events (`meta`, `token`, `done`, or `error`).
-Custom OpenAI-compatible endpoints and OpenRouter free models stream deltas.
-The router only changes provider before the first visible token; after speech
-has begun it fails the turn instead of mixing two different model answers.
+Custom OpenAI-compatible endpoints, Gemini, and OpenRouter free models stream
+text deltas when the selected provider supports streaming. Automatic routing
+tries the configured order (custom, Gemini, then OpenRouter by default). The
+router only changes provider before the first visible token; after speech has
+begun it fails the turn instead of mixing two different model answers.
 
 ## Instrumentation
 
@@ -47,17 +49,31 @@ the notification's Stop speaking control.
 
 ## Device-side responsiveness and controls
 
-On Android 12+ the service uses the on-device speech recognizer when the
-handset reports it is available. If that recognizer fails with a non-silence
-error (for example, a missing Hindi offline model), the service switches once
-to the system recognizer. Partial transcripts update the visible listening
-state, but phone actions run only after final recognition to avoid acting on
-a guess.
+Live Talk creates one SpeechRecognizer and installs one listener for the
+foreground service lifetime. After each final result or recoverable error it
+starts a new recognition request on that same object; it does not destroy and
+recreate the recognizer after each turn. The object is destroyed when the
+session ends or hands microphone ownership back to the wake-word service.
+The app's manual Listen flow similarly reuses one recognizer for the Activity
+lifetime. A single one-time engine switch is permitted only when the on-device
+recognizer reports that a requested language model is unavailable.
+
+On Android 14+ BITTU requests automatic language detection and switching without
+restricting Android to a two-language allow-list. The actual languages still
+depend on models supported and installed by the phone's RecognitionService.
+Spoken output selects a matching script/locale and uses the detected BCP-47
+language tag for Latin-script languages; pronunciation quality depends on
+voices installed in the selected Android TTS engine. Partial transcripts update
+the visible listening state, but phone actions run only after final recognition
+to avoid acting on a guess.
 
 Simple time, date and battery questions are resolved locally before the AI
 server. Screen brightness is also local after the user grants Android's
 special \`Modify system settings\` permission. Torch still requires camera
 permission. Calls and SMS keep their picker/composer confirmation flows.
 
-The streaming request sets a short spoken-response style but retains the
-existing configured provider order. It does not silently select a paid model.
+The streaming request sets a short spoken-response style and retains the
+configured provider order. Gemini API availability and pricing depend on the
+configured Google project and its quota/billing settings; OpenRouter free
+routing is constrained to free model IDs. Set `BITTU_FREE_ONLY=true` on the
+backend to restrict all router paths to OpenRouter's free route.
