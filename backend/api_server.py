@@ -64,6 +64,7 @@ class ChatRequest(BaseModel):
     provider: Optional[str] = Field(default=None, max_length=50)
     selected_model: Optional[str] = Field(default=None, max_length=200)
     memory_context: Optional[str] = Field(default="", max_length=20000)
+    voice_mode: bool = Field(default=False)
 
 
 class OpenAIMessage(BaseModel):
@@ -191,6 +192,17 @@ def _is_free_openrouter_model(model_id: Optional[str]) -> bool:
     if value == "openrouter/free":
         return True
     return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{1,190}:free", value))
+
+
+def _voice_fast_model() -> Optional[str]:
+    """Return an explicitly configured free OpenRouter voice model, never a paid route."""
+    candidate = (os.getenv("BITTU_VOICE_FAST_MODEL") or "").strip()
+    if not candidate:
+        return None
+    if not _is_free_openrouter_model(candidate):
+        logger.warning("voice_fast_model_rejected: only an explicitly free OpenRouter model is allowed")
+        return None
+    return candidate
 
 
 def _configured_admin_user_ids() -> set[str]:
@@ -328,6 +340,9 @@ def chat(
     message = request.message.strip()
     session_id = request.session_id.strip()
     selected_model = (request.selected_model or "").strip() or None
+    if request.voice_mode and selected_model is None:
+        # Voice may use an owner-configured free model, but never silently upgrades to a paid API.
+        selected_model = _voice_fast_model()
     if selected_model and not _is_free_openrouter_model(selected_model):
         raise HTTPException(
             status_code=400,
@@ -403,6 +418,7 @@ def chat(
             memory_context=merged_memory,
             conversation_history=conversation_history,
             persist_memory=False,
+            voice_mode=request.voice_mode,
         )
         model_ms = int((time.perf_counter() - model_started) * 1000)
         if not isinstance(answer, str) or not answer.strip():
@@ -450,7 +466,7 @@ def chat(
         persist_ms = int((time.perf_counter() - persist_started) * 1000)
         total_ms = int((time.perf_counter() - request_started) * 1000)
         logger.info(
-            "chat_timing auth_ms=%d search_ms=%d generation_ms=%d model_ms=%d persist_ms=%d total_ms=%d provider=%s success=%s error_code=%s finish_reason=%s fallback_used=%s served_model=%s",
+            "chat_timing auth_ms=%d search_ms=%d generation_ms=%d model_ms=%d persist_ms=%d total_ms=%d provider=%s success=%s error_code=%s finish_reason=%s fallback_used=%s served_model=%s voice_mode=%s",
             auth_ms,
             search_ms,
             generation_ms,
@@ -463,6 +479,7 @@ def chat(
             provider_finish_reason,
             fallback_used,
             served_model or "unknown",
+            request.voice_mode,
         )
 
         return ChatResponse(
