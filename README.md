@@ -6,7 +6,7 @@ BITTU AI is a Hindi/Hinglish personal Android assistant with its own authenticat
 
 - **Android app:** Kotlin, Android SDK 36, min SDK 23, Gradle 8.11.1, Java/Kotlin 17.
 - **BITTU API:** FastAPI on Render. Typed chat uses authenticated JSON `/chat`; Live Talk uses authenticated SSE `/chat/stream` for incremental text delivery. External clients can use `/v1/chat/completions`.
-- **BITTU V1 online brain:** BITTU V1 is independent from HAPI-1. It routes only to the owner-hosted custom model endpoint and then the configured OpenRouter free model. No HAPI adapter is packaged or registered in BITTU V1; legacy HAPI provider settings are ignored. HAPI-1 remains a separate future project and can be evaluated for a later BITTU version only after an explicit architecture decision.
+- **BITTU V1 online brain:** BITTU V1 is independent from HAPI-1. It can route through registered server-side provider adapters (custom, OpenRouter, Gemini, OpenAI, Claude, DeepSeek, Grok and Groq), but only providers enabled by the verified administrator and configured with server-side credentials are eligible. Automatic routing prefers enabled providers reporting ready and falls back in the saved order when a request fails. No HAPI adapter is packaged or registered in BITTU V1; legacy HAPI provider settings are ignored.
 - **Offline brain:** Local command handling and supported offline responses remain available.
 - **Authentication:** Supabase Auth email/password. Android stores access/refresh tokens encrypted with AES-GCM using Android Keystore.
 - **Cloud memory:** Supabase PostgreSQL. User-scoped Row Level Security protects `bittu_messages`, `bittu_session_memories`, and `bittu_chat_requests`.
@@ -22,7 +22,7 @@ The BITTU V1 default provider order is:
 
 `hapi` is not shipped as a BITTU V1 provider adapter or registry entry. Legacy `AI_PROVIDER_ORDER` and `AI_DEFAULT_PROVIDER` values that mention HAPI are ignored.
 
-The router tries the next enabled provider when the current one is unavailable or returns an error. Gemini, Groq, DeepSeek, Claude, and other integrations are not selected unless explicitly added to `AI_PROVIDER_ORDER`.
+The router tries the next enabled provider when the current one is unavailable or returns an error. A verified administrator can enable or disable an already-configured provider through a direct chat or Live Talk command; saved routing preferences override the initial environment defaults. Unconfigured providers cannot be enabled by chat.
 
 **HAPI separation:** HAPI-1 has its own repository and lifecycle. BITTU V1 does not depend on HAPI health, keys, database, model checkpoint, or API availability. HAPI-1 work can continue independently and be considered for a later BITTU version after it has a trained checkpoint, evaluation results, persistent storage, streaming support, and an explicit integration test plan. OpenRouter remains a bounded free-model fallback; no paid GPU or inference service is silently provisioned.
 
@@ -57,7 +57,8 @@ Configure these on the existing `BITTU-AI` web service. Keep all credentials in 
 | Variable | Required | Purpose |
 |---|---:|---|
 | `AI_DEFAULT_PROVIDER` | Recommended | Defaults to `custom` for BITTU V1. |
-| `AI_PROVIDER_ORDER` | Recommended | Defaults to `custom,openrouter`; only registered non-HAPI providers are accepted. |
+| `AI_PROVIDER_ORDER` | Recommended | Initial default is `custom,openrouter`; only registered non-HAPI providers are accepted. Saved Admin routing settings in Valkey take precedence. |
+| `BITTU_AUTO_ROUTING` | Optional | Defaults to `true`; prefers enabled providers reporting ready, then falls back in saved order. |
 | `AI_MODE` | Optional | Defaults to `online` for the API service. |
 | `BITTU_MODEL_BASE_URL` | For custom brain | HTTPS base URL ending in `/v1` for the owner-hosted OpenAI-compatible model service. |
 | `BITTU_MODEL_NAME` | For custom brain | Exact model identifier accepted by that service. |
@@ -93,6 +94,20 @@ AI_PROVIDER_ORDER=custom
 ```
 
 A separate provider may incur charges depending on its host and usage. Do not add a paid provider to the routing order unless you have checked its pricing and limits.
+
+## Admin provider routing commands
+
+The signed-in account must be included in the server-side `BITTU_ADMIN_USER_IDS` allowlist. Commands work in typed chat and Live Talk:
+
+- `Bittu provider status batao` — list registered providers, readiness, enabled state, default and routing mode.
+- `Bittu auto routing on kar do` — prefer enabled providers reporting ready and fall back in saved order.
+- `Bittu Gemini enable karo` — enable an already-configured provider.
+- `Bittu default provider OpenRouter kar do` — set the preferred provider.
+- `Bittu Gemini disable karo` — remove a provider from routing without deleting its credentials.
+
+The saved configuration is stored under `bittu:ai:routing:v1` in the existing shared Valkey/Redis service and restored on API startup. If Valkey is unavailable, BITTU does not claim a change was saved or applied. At least one provider must remain enabled. HAPI is always excluded.
+
+**Cost and credential boundary:** enabling a provider does not create its API key or pay its bill. Some providers may charge for requests or exceed free quotas. Check the provider's current terms and usage limits before enabling it. The default order remains `custom,openrouter`; BITTU does not automatically turn on paid providers.
 
 ## Personal API
 

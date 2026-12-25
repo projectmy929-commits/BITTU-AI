@@ -444,7 +444,7 @@ class BittuDashboard(
     }
 
     private fun multiAiScreen() {
-        pageHeader("Multi-AI Hub", "Auto BITTU ke owner-hosted primary model ko use karta hai. Free OpenRouter models optional demo/testing ke liye hain.")
+        pageHeader("Multi-AI Hub", "BITTU Auto admin-enabled providers ko readiness aur fallback order ke hisaab se choose karta hai.")
         pageBody.addView(statePanel(
             "ACTIVE MODEL",
             "$selectedModelId · requests use the current BITTU server configuration.",
@@ -454,7 +454,7 @@ class BittuDashboard(
         val selectedLabel = label(selectedModelId, 15f, primaryText, true)
         pageBody.addView(selectedLabel)
         pageBody.addView(label(
-            "Auto mode pehle BITTU_MODEL_BASE_URL wale owner model ko use karta hai. Free models optional testing ke liye hain; unki availability aur limits provider par depend karti hain.",
+            "Auto mode enabled providers mein se ready route choose karta hai aur request failure par agle provider par fallback karta hai. API keys sirf server par rehti hain.",
             10f, muted
         ).apply { setPadding(0, dp(5), 0, dp(12)) })
         pageBody.addView(statePanel(
@@ -494,7 +494,7 @@ class BittuDashboard(
             openPage("multi_ai")
         }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(6) })
         pageBody.addView(label(
-            "API keys Android app mein store nahi hoti. Auto mode owner model ko pehle try karta hai; OpenRouter ko manually choose karna Multi-AI Hub testing hai.",
+            "API keys Android app mein store nahi hoti. Admin chat mein 'provider status' bolkar routing dekhein; provider changes ke liye verified Admin access zaroori hai.",
             10f, muted
         ).apply { setPadding(0, dp(14), 0, 0) })
     }
