@@ -51,6 +51,9 @@ class BittuDashboard(
     private val onBhashaX: () -> Unit,
     private val onChooseBhashaXPdf: (ValueCallback<Array<Uri>>) -> Boolean,
     private val onChooseImage: (String) -> Unit,
+    private val onCapturePhoto: () -> Unit,
+    private val onPickGalleryPhoto: () -> Unit,
+    private val onPickPdf: () -> Unit,
     private val onSearchPosters: (String) -> Unit,
     private val onListen: () -> Unit,
     private val onLiveTalk: () -> Unit,
@@ -315,6 +318,25 @@ class BittuDashboard(
         contentDescription = "$title. $subtitle"
         setOnClickListener { action() }
     }
+    private fun attachmentActions(): View = LinearLayout(activity).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(compactButton("📷 Camera").apply {
+            contentDescription = "Camera se photo lein"
+            setOnClickListener { onCapturePhoto() }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(4) })
+        addView(compactButton("▧ Gallery").apply {
+            contentDescription = "Gallery se photo chunein"
+            setOnClickListener { onPickGalleryPhoto() }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+            leftMargin = dp(4); rightMargin = dp(4)
+        })
+        addView(compactButton("PDF").apply {
+            contentDescription = "PDF document chunein"
+            setOnClickListener { onPickPdf() }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(4) })
+    }
+
     private fun homeScreen() {
         pageBody.addView(label("Namaste 👋", 13f, cyan, true))
         pageBody.addView(label("Main BITTU hoon. Kya madad chahiye?", 22f, primaryText, true))
@@ -339,6 +361,9 @@ class BittuDashboard(
                 android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
         }
         composer.addView(prompt, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(82)))
+        composer.addView(attachmentActions(), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply {
+            topMargin = dp(8)
+        })
         composer.addView(pill("Bittu se poochhein  ↑", blue).apply {
             textSize = 14f
             setPadding(dp(18), dp(14), dp(18), dp(14))
@@ -636,18 +661,16 @@ class BittuDashboard(
             setPadding(dp(13), dp(12), dp(13), dp(12))
         }
         pageBody.addView(input, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(78)))
+        pageBody.addView(attachmentActions(), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply {
+            topMargin = dp(7)
+        })
         val actions = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        actions.addView(compactButton("＋ Photo").apply {
-            setOnClickListener { onChooseImage("Is photo mein kya dikh raha hai? Simple Hindi mein samjhao.") }
-        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(4) })
         actions.addView(compactButton("◉ Voice").apply {
             setOnClickListener { onListen() }
-        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
-            leftMargin = dp(4); rightMargin = dp(4)
-        })
+        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(4) })
         actions.addView(pill("SEND  ↑", blue).apply {
             textSize = 12f
             setPadding(dp(17), dp(13), dp(17), dp(13))
