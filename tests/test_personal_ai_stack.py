@@ -48,7 +48,7 @@ class TestProviderRouting(unittest.TestCase):
     def test_default_route_excludes_gemini(self):
         with patch.dict(os.environ, {}, clear=True):
             router = AIRouter()
-        self.assertEqual(list(router.provider_order), ["custom", "openrouter"])
+        self.assertEqual(list(router.provider_order), ["hapi", "custom", "openrouter"])
         self.assertNotIn("gemini", router.provider_order)
         self.assertFalse(router.get_routing_status()["gemini_enabled"])
 
