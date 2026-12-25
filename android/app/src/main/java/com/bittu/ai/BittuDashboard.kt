@@ -46,7 +46,7 @@ class BittuDashboard(
     private val onLoadAdminOverview: ((String) -> Unit) -> Unit,
     private val statusView: TextView,
     private val conversationView: TextView,
-    private val onSend: (String) -> Unit,
+    internal val onSend: (String) -> Unit,
     private val agentStorageScope: String,
     private val onBhashaX: () -> Unit,
     private val onChooseBhashaXPdf: (ValueCallback<Array<Uri>>) -> Boolean,
