@@ -2201,9 +2201,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else Toast.makeText(this, "BITTU ko default assistant nahi banaya gaya.", Toast.LENGTH_LONG).show()
             return
         }
+        if (requestCode == CAMERA_CAPTURE_REQUEST) {
+            val savedUri = pendingCameraUri
+            pendingCameraUri = null
+            if (resultCode == RESULT_OK) {
+                val selected = savedUri ?: (data?.extras?.get("data") as? Bitmap)?.let {
+                    runCatching { saveCameraThumbnail(it) }.getOrNull()
+                }
+                if (selected != null) showImageAttachmentActions(selected)
+                else statusOrNull("Photo capture nahi hui. Dobara try karein.")
+            } else {
+                savedUri?.let { runCatching { contentResolver.delete(it, null, null) } }
+                statusOrNull("Camera band kar diya gaya.")
+            }
+            return
+        }
+        if (requestCode == GALLERY_ATTACHMENT_REQUEST) {
+            val selected = if (resultCode == RESULT_OK) data?.data else null
+            if (selected != null) {
+                keepPickedUriPermission(selected, data)
+                showImageAttachmentActions(selected)
+            } else {
+                statusOrNull("Photo selection cancel kar di gayi.")
+            }
+            return
+        }
+        if (requestCode == PDF_ANALYZE_REQUEST) {
+            val selected = if (resultCode == RESULT_OK) data?.data else null
+            if (selected != null) {
+                keepPickedUriPermission(selected, data)
+                showPdfAttachmentActions(selected)
+            } else {
+                statusOrNull("PDF selection cancel kar di gayi.")
+            }
+            return
+        }
         if (requestCode == IMAGE_PICK_REQUEST) {
             if (resultCode == RESULT_OK && data?.data != null) {
-                analyzeSelectedImage(data.data!!)
+                keepPickedUriPermission(data.data!!, data)
+                analyzeSelectedImage(data.data!!, pendingVisionQuestion)
             } else {
                 statusOrNull("Photo selection cancel kar di gayi.")
             }
