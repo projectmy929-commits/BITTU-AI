@@ -85,22 +85,22 @@ class BittuV2Core(context: Context) {
                 BittuChatSession(
                     id = id,
                     title = item.optString("title", "Previous chat").take(80),
-                    transcript = item.optString("transcript").take(50000),
+                    transcript = item.optString("transcript").take(30000),
                     updatedAt = item.optLong("updatedAt", 0L)
                 )
             )
         }
-        return sessions.distinctBy { it.id }.sortedByDescending { it.updatedAt }.take(40).toMutableList()
+        return sessions.distinctBy { it.id }.sortedByDescending { it.updatedAt }.take(24).toMutableList()
     }
 
     private fun writeChatSessions(sessions: List<BittuChatSession>) {
         val array = JSONArray()
-        sessions.sortedByDescending { it.updatedAt }.take(40).forEach { item ->
+        sessions.sortedByDescending { it.updatedAt }.take(24).forEach { item ->
             array.put(
                 JSONObject()
                     .put("id", item.id)
                     .put("title", item.title.take(80))
-                    .put("transcript", item.transcript.take(50000))
+                    .put("transcript", item.transcript.take(30000))
                     .put("updatedAt", item.updatedAt)
             )
         }
@@ -136,7 +136,7 @@ class BittuV2Core(context: Context) {
                 if (firstUserLine.length > 54) it.trimEnd() + "…" else it
             }
         }
-        val updated = BittuChatSession(id, title, transcript.takeLast(50000), System.currentTimeMillis())
+        val updated = BittuChatSession(id, title, transcript.takeLast(30000), System.currentTimeMillis())
         writeChatSessions(listOf(updated) + sessions.filterNot { it.id == id })
     }
 
@@ -144,7 +144,7 @@ class BittuV2Core(context: Context) {
         val id = "bittu-v2-$profileId-" + UUID.randomUUID().toString()
         prefs.edit().putString(activeChatKey(), id).apply()
         writeChatSessions(
-            listOf(BittuChatSession(id, "New chat", initialTranscript.take(50000), System.currentTimeMillis())) +
+            listOf(BittuChatSession(id, "New chat", initialTranscript.take(30000), System.currentTimeMillis())) +
                 readChatSessions().filterNot { it.id == id }
         )
         return id
