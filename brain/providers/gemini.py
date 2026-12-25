@@ -117,6 +117,33 @@ class GeminiProvider:
 
         raise RuntimeError("Gemini request failed after retries.")
 
+    def generate_stream(self, prompt: str, system_prompt: Optional[str] = None):
+        """Stream Gemini text deltas so Live Talk can start TTS before completion."""
+        if not self.available or self.client is None:
+            raise RuntimeError(self.last_error or "Gemini is unavailable.")
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("Prompt cannot be empty.")
+
+        config = {"system_instruction": system_prompt} if system_prompt else None
+        try:
+            stream = self.client.models.generate_content_stream(
+                model=self.model,
+                contents=prompt,
+                config=config,
+            )
+            emitted = False
+            for chunk in stream:
+                text = getattr(chunk, "text", None)
+                if isinstance(text, str) and text:
+                    emitted = True
+                    yield text
+            if not emitted:
+                raise RuntimeError("Gemini returned an empty stream.")
+            self.last_error = None
+        except Exception as exc:
+            self.last_error = str(exc)
+            raise RuntimeError(f"Gemini streaming request failed: {exc}") from exc
+
     def get_status(self) -> dict:
         return {
             "provider": "Gemini",
