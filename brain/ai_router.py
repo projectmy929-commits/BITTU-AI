@@ -2,8 +2,9 @@
 BITTU AI - Configurable AI Router.
 
 Default route order deliberately excludes Gemini:
-1. Owner-hosted custom model endpoint.
-2. OpenRouter's configured free model.
+1. Owner's HAPI-1 cloud API (when its trained checkpoint is ready).
+2. Owner-hosted custom model endpoint.
+3. OpenRouter's configured free model.
 Additional providers must be explicitly enabled with AI_PROVIDER_ORDER.
 """
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -13,7 +14,7 @@ from typing import Any, Dict, List, Optional
 from brain.providers import create_provider, get_provider_names
 
 
-DEFAULT_PROVIDER_ORDER = ("custom", "openrouter")
+DEFAULT_PROVIDER_ORDER = ("hapi", "custom", "openrouter")
 
 
 class AIRouter:
@@ -26,7 +27,7 @@ class AIRouter:
         provider_order: Optional[List[str]] = None,
     ):
         self.default_provider = (
-            default_provider or os.getenv("AI_DEFAULT_PROVIDER") or "custom"
+            default_provider or os.getenv("AI_DEFAULT_PROVIDER") or "hapi"
         ).lower().strip()
         self.provider_settings = provider_settings or {}
         configured_order = provider_order
