@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#173b35">
+<meta name="description" content="BITTU AI ke andar BhashaX: PDF OCR, English-Hindi translation aur export.">
+<title>BhashaX · BITTU AI Document Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#f4f8f4;--muted:#afc0b3;--paper:#1d251f;--line:#3a4a3d;--accent:#b9e5c5;--ok:#85d397;--warn:#ffcf80;--danger:#ff9f9a;--bg:#111713;--field:#151d17;--mint:#c7e8cd;--mintInk:#182d1d}
+*{box-sizing:border-box}
+html{font-family:"Noto Sans Devanagari","Nirmala UI","Arial Unicode MS",sans-serif}
+body{margin:0;background:var(--bg);color:var(--ink);color-scheme:dark;font:16px/1.55 "Noto Sans Devanagari","Nirmala UI","Arial Unicode MS",sans-serif;letter-spacing:normal;word-spacing:normal}
+header{background:linear-gradient(120deg,#111713,#263b2b);color:white;padding:24px 18px}
+header>div,main{max-width:920px;margin:auto}
+h1{margin:0;font-size:28px;line-height:1.35;letter-spacing:normal}
+header p{margin:7px 0 0;color:#c9dfce}
+.version{font-size:12px;background:#ffffff24;border:1px solid #ffffff55;border-radius:20px;padding:4px 9px;margin-left:8px}
+main{padding:18px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:20px;padding:18px;margin-bottom:16px;box-shadow:0 8px 24px #00000030}
+h2{font-size:19px;margin:0 0 12px;line-height:1.5}
+label{display:block;font-weight:650;margin:12px 0 7px}
+.file{width:100%;padding:14px;border:1px dashed #66836d;border-radius:14px;background:var(--field);color:var(--ink)}
+button{border:0;border-radius:13px;padding:12px 15px;margin:9px 6px 0 0;background:#438557;color:white;font-weight:650;font-size:14px;font-family:inherit}
+button.secondary{background:var(--mint);color:var(--mintInk)}
+button:disabled{opacity:.42}
+.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1;min-width:130px}
+.muted{color:var(--muted);font-size:13px}
+#status{white-space:pre-wrap;color:var(--muted);margin-top:12px;font-size:14px;min-height:22px}
+progress{width:100%;height:9px;margin-top:12px;accent-color:#b9e5c5}
+.notice{background:#2b3026;border:1px solid #4b5845;border-radius:14px;padding:12px;color:#e7d7b6;font-size:13px;line-height:1.65;margin-top:12px}
+.notice.info{background:#20372a;border-color:#3c6247;color:#c8e4ce}
+.notice.error{background:#3b2422;border-color:#69413c;color:#ffc4bd}
+.page{border-top:1px solid var(--line);padding:16px 0}
+.pagehead{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.pagehead b{font-size:15px}
+.resultLabel{font-size:12px;font-weight:700;color:#b9d6c0;margin:12px 0 5px}
+.resultText{display:block;width:100%;margin:0;padding:12px;border-radius:12px;background:#151d17;border:1px solid #3a4a3d;color:#eff5ef;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;text-align:start;unicode-bidi:plaintext;letter-spacing:0!important;word-spacing:normal!important;font:16px/1.85 "Noto Sans Devanagari","Nirmala UI","Arial Unicode MS",sans-serif;font-kerning:normal;font-variant-ligatures:normal}
+.resultText.translated{background:#c7e8cd;border-color:#a9d7b2;color:#182d1d}
+.pageError{margin-top:8px;color:var(--danger);font-size:12px;white-space:pre-wrap}
+.pageActions button{padding:7px 10px;font-size:12px}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 20px 28px}
+#fontSize{padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--field);color:var(--ink);width:100%;font-family:inherit}
+.pdf-export{width:794px;background:white;color:#111;font-family:"Noto Sans Devanagari","Nirmala UI","Arial Unicode MS",sans-serif;letter-spacing:0;word-spacing:normal}
+.pdf-page{width:100%;min-height:1060px;padding:36px 40px;background:#fff;page-break-after:always;break-after:page}
+.pdf-page h2{font-size:18px;color:#173b35;border-bottom:1px solid #dce6dc;padding-bottom:8px}
+.pdf-page .pdfText{white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;font:15px/1.85 "Noto Sans Devanagari","Nirmala UI","Arial Unicode MS",sans-serif;letter-spacing:0;word-spacing:normal;unicode-bidi:plaintext}
+.pdf-original{display:flex;flex-direction:column;align-items:center;justify-content:flex-start}
+.pdf-original img{display:block;max-width:100%;max-height:950px;object-fit:contain}
+@media(max-width:560px){main{padding:12px}.card{padding:14px}header{padding:22px 16px}h1{font-size:24px}.row{gap:6px}.row button{width:100%}}
+@media print{body{background:white}.no-print,header,footer{display:none!important}main{padding:0;max-width:none}.card{border:0;box-shadow:none;padding:0}.page{break-after:page;border:0;padding:0 0 20px}.resultText{font-size:12pt;color:#000}}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+</head>
+<body>
+<header><div><h1>📘 BhashaX <span class="version">BITTU AI · V4</span></h1><p>BITTU AI Document Studio · PDF OCR, Hindi translation aur downloadable exports.</p></div></header>
+<main>
+<section class="card no-print">
+<h2>1. PDF चुनें</h2>
+<input class="file" id="file" type="file" accept="application/pdf,.pdf">
+<div class="row">
+  <button id="read" disabled>PDF पढ़ें</button>
+  <button class="secondary" id="reset" disabled>रीसेट</button>
+</div>
+<div id="net" class="notice info" role="status" aria-live="polite"></div>
+<div id="status" role="status" aria-live="polite">PDF चुनकर शुरू करें।</div>
+<progress id="progress" max="100" value="0"></progress>
+<p class="muted">पाठ वाली PDF सीधे पढ़ी जाएगी। Scanned PDF के लिए OCR अपने फोन/ब्राउज़र में चलेगा। Hindi अनुवाद के लिए internet जरूरी है।</p>
+</section>
+
+<section class="card no-print">
+<h2>2. अनुवाद और डाउनलोड</h2>
+<label for="fontSize">Hindi text size</label>
+<select id="fontSize">
+  <option value="14">छोटा</option>
+  <option value="16" selected>सामान्य</option>
+  <option value="19">बड़ा</option>
+  <option value="22">बहुत बड़ा</option>
+</select>
+<div class="row">
+  <button id="translate" disabled>पूरी PDF हिंदी में अनुवाद करें</button>
+  <button class="secondary" id="retry" disabled>असफल पेज फिर करें</button>
+</div>
+<div class="row">
+  <button class="secondary" id="txt" disabled>पूरा Hindi TXT डाउनलोड</button>
+  <button class="secondary" id="pdf" disabled>पूरा Hindi PDF डाउनलोड</button>
+</div>
+<div class="row">
+  <button class="secondary" id="layoutPdf" disabled>मूल PDF + पूरा Hindi PDF</button>
+</div>
+<div class="notice info">
+  <b>नया Layout विकल्प:</b> हर PDF पेज की original तस्वीर सुरक्षित रखी जाएगी और उसके बाद उसी पेज का पूरा Hindi अनुवाद अलग readable page पर आएगा। इससे लंबे Hindi वाक्य काटे या छोटे अक्षरों में दबाए नहीं जाएँगे।
+</div>
+<div class="notice">
+  <b>अनुवाद और privacy:</b> Hindi translation के लिए MyMemory की public free service उपयोग होती है। उसकी daily limit और availability बदल सकती है; limit खत्म होने पर कोई हिस्सा चुपचाप पूरा हुआ नहीं दिखाया जाएगा। Translation text बाहरी सेवा को भेजा जाता है—पासवर्ड, बैंक विवरण या निजी दस्तावेज़ अपलोड न करें।
+</div>
+</section>
+
+<section class="card">
+  <div class="pagehead"><h2>3. पेज परिणाम</h2><span id="count" class="muted">0 पेज</span></div>
+  <div id="out">अभी कोई PDF नहीं चुनी गई।</div>
+</section>
+
+<section class="card no-print">
+<h2>V4 में क्या सुधरा?</h2>
+<ul>
+  <li>PDF में हर text item के बीच बेवजह space डालना बंद; वास्तविक word gaps और line breaks रखे जाते हैं।</li>
+  <li>UTF-8 chunking ठीक; लंबे पेज छोटे सुरक्षित हिस्सों में translate होंगे और कोई अक्षर कटेगा नहीं।</li>
+  <li>Scanned PDF के OCR worker का reuse; हर पेज पर नया worker बनाने की जरूरत नहीं।</li>
+  <li>Hindi के लिए Noto Sans Devanagari font, normal letter/word spacing और सही line-height।</li>
+  <li>हर पेज का English original और Hindi translation साथ-साथ देखना/कॉपी करना।</li>
+  <li>Original + complete Hindi PDF export; पुराने OCR line-overlay में Hindi शब्द कटने की समस्या हटाई गई।</li>
+</ul>
+</section>
+</main>
+<footer>BhashaX V4 • PDF Hindi Translator</footer>
+
+<script type="module">
+import { extractPdfText, splitUtf8 } from "./bhashax-core.mjs";
+
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+const $ = id => document.getElementById(id);
+const MAX_PDF_BYTES = 35 * 1024 * 1024;
+const MAX_PAGES = 100;
+const CHUNK_BYTES = 420;
+
+let sourceFile = null;
+let pages = [];
+let translated = [];
+let failed = new Set();
+let pageErrors = [];
+let pageWarnings = [];
+let busy = false;
+let ocrWorkerPromise = null;
+
+function status(message, progress) {
+  $("status").textContent = message;
+  if (progress !== undefined) $("progress").value = progress;
+}
+
+function allPagesTranslated() {
+  return pages.length > 0 &&
+    translated.length === pages.length &&
+    translated.every(text => Boolean(String(text || "").trim())) &&
+    failed.size === 0;
+}
+
+function buttons() {
+  const hasPages = pages.length > 0;
+  $("read").disabled = !sourceFile || busy;
+  $("translate").disabled = !hasPages || busy || !navigator.onLine ||
+    pages.every((text, index) => Boolean(translated[index]) || !text || text.startsWith("["));
+  $("retry").disabled = !failed.size || busy || !navigator.onLine;
+  $("txt").disabled = !allPagesTranslated() || busy;
+  $("pdf").disabled = !allPagesTranslated() || busy;
+  $("layoutPdf").disabled = !sourceFile || !allPagesTranslated() || busy;
+  $("reset").disabled = !sourceFile || busy;
+}
+
+function networkStatus() {
+  const online = navigator.onLine;
+  $("net").textContent = online
+    ? "🟢 Internet connected — OCR model और Hindi translation उपलब्ध हैं।"
+    : "🔴 Internet नहीं है — PDF में पहले से मौजूद text पढ़ सकते हैं, लेकिन OCR model/online Hindi translation उपलब्ध नहीं होंगे।";
+  buttons();
+}
+window.addEventListener("online", networkStatus);
+window.addEventListener("offline", networkStatus);
+networkStatus();
+
+function addText(parent, tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  parent.appendChild(element);
+  return element;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    status("टेक्स्ट कॉपी हो गया।");
+  } catch (_) {
+    const area = document.createElement("textarea");
+    area.value = text;
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    status(ok ? "टेक्स्ट कॉपी हो गया।" : "कॉपी नहीं हुआ; टेक्स्ट को select करके copy करें।");
+  }
+}
+
+function render() {
+  $("count").textContent = pages.length + " पेज";
+  const out = $("out");
+  out.replaceChildren();
+
+  pages.forEach((original, index) => {
+    const article = addText(out, "article", "page");
+    const headerRow = addText(article, "div", "pagehead");
+    const state = translated[index]
+      ? "Hindi अनुवाद पूरा"
+      : failed.has(index)
+        ? "अनुवाद असफल"
+        : original.startsWith("[")
+          ? "पाठ नहीं मिला"
+          : "अनुवाद बाकी";
+    addText(headerRow, "b", "", "पेज " + (index + 1) + " · " + state);
+
+    const actions = addText(headerRow, "div", "pageActions");
+    const copyButton = addText(actions, "button", "secondary", "Hindi कॉपी");
+    copyButton.type = "button";
+    copyButton.disabled = !translated[index];
+    copyButton.addEventListener("click", () => copyText(translated[index] || ""));
+
+    addText(article, "div", "resultLabel", "English / निकाला गया मूल टेक्स्ट");
+    const sourcePre = addText(article, "pre", "resultText", original);
+    sourcePre.style.fontSize = $("fontSize").value + "px";
+
+    addText(article, "div", "resultLabel", "हिंदी अनुवाद");
+    const hindiPre = addText(
+      article,
+      "pre",
+      "resultText translated",
+      translated[index] || (failed.has(index) ? "इस पेज का अनुवाद नहीं हो सका। नीचे कारण देखें।" : "अनुवाद की प्रतीक्षा है।")
+    );
+    hindiPre.style.fontSize = $("fontSize").value + "px";
+
+    if (pageWarnings[index]) {
+      addText(article, "div", "pageError", "पढ़ने की सूचना: " + pageWarnings[index]);
+    }
+    if (pageErrors[index]) {
+      addText(article, "div", "pageError", "अनुवाद त्रुटि: " + pageErrors[index]);
+    }
+  });
+  buttons();
+}
+
+$("fontSize").addEventListener("change", render);
+
+function clearState() {
+  sourceFile = null;
+  pages = [];
+  translated = [];
+  failed = new Set();
+  pageErrors = [];
+  pageWarnings = [];
+  $("file").value = "";
+  $("out").textContent = "अभी कोई PDF नहीं चुनी गई।";
+  $("count").textContent = "0 पेज";
+  $("progress").value = 0;
+  status("रीसेट हो गया।");
+  buttons();
+}
+
+$("reset").addEventListener("click", clearState);
+
+$("file").addEventListener("change", event => {
+  const file = event.target.files?.[0] || null;
+  if (!file) return;
+  const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+  if (!isPdf) {
+    clearState();
+    status("कृपया PDF file चुनें।");
+    return;
+  }
+  if (file.size <= 0 || file.size > MAX_PDF_BYTES) {
+    clearState();
+    status("PDF खाली है या 35 MB से बड़ी है। छोटी PDF चुनें।");
+    return;
+  }
+  sourceFile = file;
+  pages = [];
+  translated = [];
+  failed = new Set();
+  pageErrors = [];
+  pageWarnings = [];
+  $("out").textContent = "";
+  status(file.name + " चुनी गई। अब PDF पढ़ें।", 0);
+  buttons();
+});
+
+async function getOcrWorker() {
+  if (!navigator.onLine) throw new Error("Scanned PDF के OCR के लिए internet चाहिए।");
+  if (!ocrWorkerPromise) {
+    ocrWorkerPromise = Tesseract.createWorker("eng");
+  }
+  return await ocrWorkerPromise;
+}
+
+async function recognizePage(page) {
+  const viewport = page.getViewport({ scale: 1.45 });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  try {
+    await page.render({
+      canvasContext: canvas.getContext("2d", { willReadFrequently: true }),
+      viewport
+    }).promise;
+    const worker = await getOcrWorker();
+    const result = await worker.recognize(canvas);
+    return String(result?.data?.text || "").trim();
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+$("read").addEventListener("click", async () => {
+  if (!sourceFile || busy) return;
+  busy = true;
+  pages = [];
+  translated = [];
+  failed.clear();
+  pageErrors = [];
+  pageWarnings = [];
+  $("out").replaceChildren();
+  buttons();
+
+  let documentProxy = null;
+  try {
+    const data = await sourceFile.arrayBuffer();
+    documentProxy = await pdfjsLib.getDocument({ data }).promise;
+    if (documentProxy.numPages > MAX_PAGES) {
+      throw new Error("इस version में एक बार में अधिकतम " + MAX_PAGES + " पेज पढ़े जा सकते हैं।");
+    }
+
+    for (let number = 1; number <= documentProxy.numPages; number++) {
+      status("PDF पढ़ रहे हैं: पेज " + number + "/" + documentProxy.numPages,
+        number / documentProxy.numPages * 100);
+
+      const page = await documentProxy.getPage(number);
+      const textContent = await page.getTextContent();
+      let pageText = extractPdfText(textContent.items || []);
+
+      // Scanned PDFs can contain a tiny hidden page number/text layer.
+      // OCR is used when the extracted text is too short to be useful.
+      let warning = "";
+      if (pageText.replace(/\s/gu, "").length < 24) {
+        try {
+          const ocrText = await recognizePage(page);
+          if (ocrText.length > pageText.length) pageText = ocrText;
+          else if (!ocrText) warning = "OCR से भी text नहीं मिला।";
+        } catch (error) {
+          warning = error.message || "OCR पूरा नहीं हो सका।";
+        }
+      }
+
+      if (!pageText.trim()) {
+        pageText = "[इस पेज से पढ़ने योग्य text नहीं मिला।]";
+        warning = warning || "PDF में text layer नहीं मिली और OCR ने text नहीं पहचाना।";
+      }
+
+      pages.push(pageText);
+      translated.push("");
+      pageErrors.push("");
+      pageWarnings.push(warning);
+      render();
+    }
+
+    const readable = pages.filter(text => text && !text.startsWith("[")).length;
+    status("PDF पढ़ना पूरा हुआ: " + pages.length + " पेज। पढ़ने योग्य: " + readable + ". अब हिंदी अनुवाद करें।", 100);
+  } catch (error) {
+    status("PDF पढ़ने में समस्या: " + (error?.message || "अज्ञात त्रुटि।") +
+      " Password-protected PDF हो तो पहले उसे unlock करें।");
+  } finally {
+    if (ocrWorkerPromise) {
+      try { (await ocrWorkerPromise).terminate(); } catch (_) {}
+      ocrWorkerPromise = null;
+    }
+    busy = false;
+    buttons();
+  }
+});
+
+const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+
+function decodeTranslationEntities(value) {
+  const area = document.createElement("textarea");
+  area.innerHTML = String(value ?? "");
+  return area.value;
+}
+
+async function requestTranslationChunk(chunk) {
+  const params = new URLSearchParams({
+    q: chunk,
+    langpair: "en|hi"
+  });
+
+  let lastError = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (!navigator.onLine) throw new Error("Internet connection टूट गया।");
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 25000);
+    try {
+      const response = await fetch(
+        "https://api.mymemory.translated.net/get?" + params.toString(),
+        {
+          method: "GET",
+          headers: { "Accept": "application/json" },
+          signal: controller.signal,
+          cache: "no-store"
+        }
+      );
+
+      if (response.status === 429 || response.status >= 500) {
+        throw new Error("TEMP_HTTP_" + response.status);
+      }
+      if (!response.ok) {
+        throw new Error("Translation server HTTP " + response.status);
+      }
+
+      const data = await response.json();
+      const details = String(data?.responseDetails || "");
+      if (data?.quotaFinished || /quota|limit.*today|all available free translations/i.test(details)) {
+        throw new Error("QUOTA: MyMemory की आज की free translation limit पूरी हो गई।");
+      }
+      if (Number(data?.responseStatus) !== 200) {
+        throw new Error(details.slice(0, 220) || "Translation server ने यह हिस्सा translate नहीं किया।");
+      }
+
+      const translatedText = decodeTranslationEntities(data?.responseData?.translatedText || "");
+      if (!translatedText.trim()) {
+        throw new Error("Translation server से खाली जवाब मिला।");
+      }
+      return translatedText;
+    } catch (error) {
+      lastError = error;
+      const message = String(error?.message || error);
+      if (message.startsWith("QUOTA:")) throw error;
+      if (attempt < 2 && (message.startsWith("TEMP_HTTP_") || error.name === "TypeError" || error.name === "AbortError")) {
+        await wait(800 * (attempt + 1));
+        continue;
+      }
+      if (error.name === "AbortError") throw new Error("Translation server ने समय पर जवाब नहीं दिया।");
+      if (error.name === "TypeError") throw new Error("Translation server तक नहीं पहुँचा जा सका। Internet जाँचें।");
+      if (message.startsWith("TEMP_HTTP_")) {
+        throw new Error("Translation server busy है। थोड़ी देर बाद फिर कोशिश करें।");
+      }
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  throw lastError || new Error("अनुवाद पूरा नहीं हुआ।");
+}
+
+async function translateOnePage(index) {
+  const original = pages[index];
+  if (!original || original.startsWith("[")) {
+    throw new Error("इस पेज से पढ़ने योग्य text नहीं मिला।");
+  }
+
+  const chunks = splitUtf8(original, CHUNK_BYTES);
+  const results = [];
+  for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
+    const translatedChunk = await requestTranslationChunk(chunks[chunkIndex]);
+    // Translation services may trim chunk-edge whitespace. Reattach the
+    // original separator so adjacent translated chunks never join as one word.
+    const separator = chunks[chunkIndex].match(/\s+$/u)?.[0] || "";
+    results.push(translatedChunk.replace(/\s+$/u, "") + separator);
+    if (chunkIndex < chunks.length - 1) await wait(700);
+  }
+  translated[index] = results.join("");
+  pageErrors[index] = "";
+  failed.delete(index);
+}
+
+async function runTranslation(indices) {
+  if (busy || !indices.length) return;
+  if (!navigator.onLine) {
+    status("Hindi अनुवाद के लिए internet connect करें।");
+    return;
+  }
+
+  busy = true;
+  buttons();
+  const queue = [...new Set(indices)];
+  let finished = 0;
+  let quotaReached = false;
+
+  try {
+    for (const index of queue) {
+      try {
+        status("Hindi अनुवाद: पेज " + (index + 1) + " · " + (finished + 1) + "/" + queue.length,
+          finished / queue.length * 100);
+        await translateOnePage(index);
+      } catch (error) {
+        const message = String(error?.message || error);
+        failed.add(index);
+        pageErrors[index] = message;
+        if (message.startsWith("QUOTA:")) {
+          pageErrors[index] = message.slice(6).trim();
+          quotaReached = true;
+        }
+      }
+
+      finished++;
+      render();
+      status("अनुवाद: " + finished + "/" + queue.length +
+        " · सफल: " + translated.filter(Boolean).length +
+        " · असफल: " + failed.size, finished / queue.length * 100);
+
+      if (quotaReached) {
+        for (const remaining of queue.slice(finished)) {
+          failed.add(remaining);
+          pageErrors[remaining] = "Free translation limit के कारण अभी नहीं हुआ।";
+        }
+        render();
+        break;
+      }
+    }
+
+    if (failed.size) {
+      status("कुछ पेज translate नहीं हुए। हर पेज के नीचे कारण दिया है। असफल पेज फिर से करें।", 100);
+    } else {
+      status("सभी पढ़ने योग्य पेजों का Hindi अनुवाद पूरा हुआ।", 100);
+    }
+  } finally {
+    busy = false;
+    buttons();
+  }
+}
+
+$("translate").addEventListener("click", () => {
+  const queue = pages.map((text, index) =>
+    ({ text, index })
+  ).filter(item => !translated[item.index] && !item.text.startsWith("["))
+    .map(item => item.index);
+  runTranslation(queue);
+});
+
+$("retry").addEventListener("click", () => runTranslation([...failed]));
+
+function exportText() {
+  return translated.map((text, index) =>
+    "पेज " + (index + 1) + "\n\n" + (text || "[अनुवाद उपलब्ध नहीं]\n")
+  ).join("\n\n--------------------------------\n\n");
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+$("txt").addEventListener("click", () => {
+  const blob = new Blob(["\uFEFF", exportText()], { type: "text/plain;charset=utf-8" });
+  downloadBlob(blob, "BhashaX-Hindi-Translation.txt");
+  status("Hindi TXT डाउनलोड शुरू हुआ।");
+});
+
+async function waitForHindiFont() {
+  try {
+    if (document.fonts?.ready) await document.fonts.ready;
+    if (document.fonts?.load) {
+      await document.fonts.load('400 16px "Noto Sans Devanagari"');
+    }
+  } catch (_) {
+    // System Devanagari fonts remain as fallback.
+  }
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[character]);
+}
+
+async function saveHtmlPdf(element, filename, scale) {
+  await waitForHindiFont();
+  if (typeof html2pdf !== "function") {
+    throw new Error("PDF export library load नहीं हुई। Page refresh करके फिर कोशिश करें।");
+  }
+  await html2pdf().set({
+    margin: [8, 8, 8, 8],
+    filename,
+    image: { type: "jpeg", quality: 0.97 },
+    html2canvas: { scale, useCORS: true, backgroundColor: "#ffffff", letterRendering: false },
+    jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+    pagebreak: { mode: ["css", "legacy"] }
+  }).from(element).save();
+}
+
+$("pdf").addEventListener("click", async () => {
+  if (!allPagesTranslated() || busy) return;
+  busy = true;
+  buttons();
+  const box = document.createElement("div");
+  box.className = "pdf-export";
+  const pagesWithTranslation = translated.map((text, index) => ({ text, index }));
+  pagesWithTranslation.forEach(item => {
+    const section = addText(box, "section", "pdf-page");
+    addText(section, "h2", "", "पेज " + (item.index + 1) + " · हिंदी अनुवाद");
+    addText(section, "div", "pdfText", item.text);
+  });
+  box.style.position = "fixed";
+  box.style.left = "-20000px";
+  box.style.top = "0";
+  document.body.appendChild(box);
+  try {
+    await saveHtmlPdf(box, "BhashaX-Complete-Hindi.pdf", 1.7);
+    status("पूरा Hindi PDF डाउनलोड हो गया।");
+  } catch (error) {
+    status("Hindi PDF बनाने में समस्या: " + error.message);
+  } finally {
+    box.remove();
+    busy = false;
+    buttons();
+  }
+});
+
+$("layoutPdf").addEventListener("click", async () => {
+  if (!sourceFile || !allPagesTranslated() || busy) return;
+  busy = true;
+  buttons();
+  const holder = document.createElement("div");
+  holder.className = "pdf-export";
+  holder.style.position = "fixed";
+  holder.style.left = "-20000px";
+  holder.style.top = "0";
+  document.body.appendChild(holder);
+
+  let pdf = null;
+  try {
+    const data = await sourceFile.arrayBuffer();
+    pdf = await pdfjsLib.getDocument({ data }).promise;
+
+    for (let number = 1; number <= pdf.numPages; number++) {
+      status("मूल PDF पेज सुरक्षित कर रहे हैं: " + number + "/" + pdf.numPages,
+        (number - 1) / pdf.numPages * 100);
+
+      const page = await pdf.getPage(number);
+      const viewport = page.getViewport({ scale: 1.35 });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      try {
+        await page.render({
+          canvasContext: canvas.getContext("2d"),
+          viewport
+        }).promise;
+
+        const originalSection = addText(holder, "section", "pdf-page pdf-original");
+        addText(originalSection, "h2", "", "मूल PDF · पेज " + number);
+        const image = document.createElement("img");
+        image.alt = "Original PDF page " + number;
+        image.src = canvas.toDataURL("image/jpeg", 0.94);
+        originalSection.appendChild(image);
+
+        const translatedSection = addText(holder, "section", "pdf-page");
+        addText(translatedSection, "h2", "", "पूरा हिंदी अनुवाद · पेज " + number);
+        addText(translatedSection, "div", "pdfText", translated[number - 1]);
+      } finally {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    }
+
+    await saveHtmlPdf(holder, "BhashaX-Original-and-Complete-Hindi.pdf", 1.3);
+    status("Original पेज और पूरा Hindi translation वाला PDF डाउनलोड हो गया।", 100);
+  } catch (error) {
+    status("Original + Hindi PDF बनाने में समस्या: " + (error?.message || "अज्ञात त्रुटि।"));
+  } finally {
+    holder.remove();
+    busy = false;
+    buttons();
+  }
+});
+</script>
+</body>
+</html>
