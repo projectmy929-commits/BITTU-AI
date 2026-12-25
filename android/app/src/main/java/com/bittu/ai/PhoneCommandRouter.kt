@@ -8,11 +8,13 @@ import android.media.AudioManager
 import android.os.BatteryManager
 import android.net.Uri
 import android.provider.AlarmClock
+import android.provider.CalendarContract
 import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.Settings
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 
 class PhoneCommandRouter(
@@ -40,6 +42,7 @@ class PhoneCommandRouter(
             handleQuickStatusCommand(command) -> true
             handleBrightnessCommand(command) -> true
             handleTimerCommand(command) -> true
+            handleReminderCommand(command) -> true
             handleAlarmCommand(command) -> true
             isCallHistoryRequest(command) -> openCallHistory()
             isCallRequest(command) -> startContactAction(ContactAction.CALL)
@@ -277,6 +280,90 @@ class PhoneCommandRouter(
                 .putExtra(AlarmClock.EXTRA_SKIP_UI, false),
             "Timer set karne ka Clock screen khol raha hoon. Wahan confirm karein."
         )
+    }
+
+    /**
+     * Open the user's Calendar event composer for a reminder. Android/Calendar
+     * asks the user to review and save it; BITTU never writes calendar data silently.
+     */
+    private fun handleReminderCommand(command: String): Boolean {
+        val reminderIntent = containsAny(
+            command,
+            "remind me", "set reminder", "create reminder", "reminder lagao",
+            "yaad dilana", "yaad dila dena", "yaad dilaana",
+            "रिमाइंडर", "याद दिलाना", "याद दिला देना"
+        )
+        if (!reminderIntent) return false
+
+        val clockTime = Regex("""\b(\d{1,2}):(\d{2})\s*(am|pm)?\b""").find(command)
+        val markedTime = Regex("""\b(\d{1,2})\s*(am|pm|baje|बजे)\b""").find(command)
+        val hourRaw = clockTime?.groupValues?.get(1)?.toIntOrNull()
+            ?: markedTime?.groupValues?.get(1)?.toIntOrNull()
+        val minute = clockTime?.groupValues?.get(2)?.toIntOrNull() ?: 0
+        if (hourRaw == null || minute !in 0..59) {
+            speak("Reminder kis samay chahiye? Jaise 'remind me to study at 6:30 PM'.")
+            return true
+        }
+
+        val marker = clockTime?.groupValues?.get(3).orEmpty()
+            .ifBlank { markedTime?.groupValues?.get(2).orEmpty() }
+        val isPm = marker == "pm" || containsAny(command, "shaam", "sham", "evening", "raat", "रात", "शाम")
+        val isAm = marker == "am" || containsAny(command, "subah", "morning", "सुबह", "सवेरे")
+        var hour = hourRaw
+        if (hour in 1..12 && !isPm && !isAm) {
+            speak("Reminder ka time AM ya PM ke saath batayein.")
+            return true
+        }
+        if (hour !in 0..23) {
+            speak("Reminder ka samay sahi format mein batayein.")
+            return true
+        }
+        if (hour in 1..12 && isPm && hour < 12) hour += 12
+        if (hour == 12 && isAm) hour = 0
+
+        val calendar = Calendar.getInstance()
+        val tomorrow = containsAny(command, "tomorrow", "kal", "कल", "आने वाला कल")
+        if (tomorrow) calendar.add(Calendar.DAY_OF_YEAR, 1)
+        calendar.set(Calendar.HOUR_OF_DAY, hour)
+        calendar.set(Calendar.MINUTE, minute)
+        calendar.set(Calendar.SECOND, 0)
+        calendar.set(Calendar.MILLISECOND, 0)
+        if (!tomorrow && calendar.timeInMillis <= System.currentTimeMillis()) {
+            calendar.add(Calendar.DAY_OF_YEAR, 1)
+        }
+
+        var title = command
+            .replace(Regex("""(?i)^.*?(remind me to|remind me|set reminder|create reminder|reminder|yaad dilana|yaad dila dena|yaad dilaana|रिमाइंडर|याद दिलाना|याद दिला देना)\s*"""), "")
+            .replace(Regex("""\b\d{1,2}(:\d{2})?\s*(am|pm|baje|बजे)?\b"""), "")
+            .replace(Regex("""(?i)\b(today|tomorrow|kal|aaj)\b"""), "")
+            .replace(Regex("""(आज|कल|सुबह|शाम|रात)"""), "")
+            .trim(' ', ',', '.', '-', ':')
+        if (title.isBlank()) title = "BITTU reminder"
+
+        val begin = calendar.timeInMillis
+        val finish = begin + 15L * 60L * 1000L
+        val intent = Intent(Intent.ACTION_INSERT).apply {
+            data = CalendarContract.Events.CONTENT_URI
+            putExtra(CalendarContract.Events.TITLE, title.take(120))
+            putExtra(CalendarContract.Events.DESCRIPTION, "Reminder created with BITTU. Review and save in Calendar.")
+            putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin)
+            putExtra(CalendarContract.EXTRA_EVENT_END_TIME, finish)
+            putExtra(CalendarContract.Events.EVENT_TIMEZONE, calendar.timeZone.id)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            if (context.packageManager.resolveActivity(intent, 0) == null) {
+                speak("Calendar app nahi mili. Phone ke Calendar app mein reminder manually banayein.")
+                true
+            } else {
+                context.startActivity(intent)
+                speak("Reminder details Calendar mein khol di hain. Check karke Save dabayein.")
+                true
+            }
+        } catch (_: Exception) {
+            speak("Calendar reminder screen nahi khul payi. Calendar app mein manually try karein.")
+            true
+        }
     }
 
     private fun handleAlarmCommand(command: String): Boolean {
