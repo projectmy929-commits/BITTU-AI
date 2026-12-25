@@ -116,6 +116,44 @@ class CustomProvider:
                 f"Custom model request failed ({type(exc).__name__})."
             ) from exc
 
+    def generate_stream(self, prompt: str, system_prompt: Optional[str] = None):
+        """Yield deltas from the owner-controlled OpenAI-compatible model endpoint."""
+        if not self.available or self.client is None:
+            raise RuntimeError(self.last_error or "Custom model endpoint is unavailable.")
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("Prompt cannot be empty.")
+
+        messages = []
+        if system_prompt and system_prompt.strip():
+            messages.append({"role": "system", "content": system_prompt.strip()})
+        messages.append({"role": "user", "content": prompt.strip()})
+
+        try:
+            stream = self.client.chat.completions.create(
+                model=self.model,
+                messages=messages,
+                max_tokens=320,
+                stream=True,
+            )
+            yielded = False
+            for chunk in stream:
+                choices = getattr(chunk, "choices", None) or []
+                if not choices:
+                    continue
+                delta = getattr(choices[0], "delta", None)
+                content = getattr(delta, "content", None) if delta is not None else None
+                if isinstance(content, str) and content:
+                    yielded = True
+                    yield content
+            if not yielded:
+                raise RuntimeError("Custom model endpoint returned an empty stream.")
+            self.last_error = None
+        except Exception as exc:
+            self.last_error = type(exc).__name__
+            raise RuntimeError(
+                f"Custom model stream failed ({type(exc).__name__})."
+            ) from exc
+
     def get_status(self) -> dict:
         return {
             "provider": "BITTU Custom Model",
