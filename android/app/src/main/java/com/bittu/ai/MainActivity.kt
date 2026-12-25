@@ -64,6 +64,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var dashboardCreated = false
     private var speechMuted = false
     private var speechGeneration = 0
+    @Volatile private var speakPhoneCommandReplies = false
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var pendingTorchCommand: String? = null
@@ -403,7 +404,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             speak = { reply ->
                 appendChat("BITTU: $reply")
                 status.text = "BITTU ready hai."
-                speak(reply)
+                if (speakPhoneCommandReplies) speak(reply)
             },
             requestContactPicker = { action -> launchContactPicker(action) }
         )
@@ -424,7 +425,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onLoadAdminOverview = { callback -> loadAdminOverview(callback) },
             statusView = status,
             conversationView = conversation,
-            onSend = { message -> handleVoiceCommand(message) },
+            onSend = { message -> handleVoiceCommand(message, shouldSpeak = false) },
             agentStorageScope = bittuCore.localAgentScope,
             onBhashaX = { openBhashaX() },
             onChooseBhashaXPdf = { callback -> launchBhashaXPdfPicker(callback) },
@@ -448,6 +449,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onDiagnostics = { showDiagnostics() },
             onStopListening = { stopListening() },
             onStopSpeech = { stopSpeech() },
+            onSpeakLastReply = { speakLastAssistantReply() },
             onToggleMute = { toggleSpeechMute() },
             onLogout = { confirmSignOut() },
             onPrivacyPolicy = { openPrivacyPolicy() },
@@ -1101,10 +1103,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Apna sawaal poochho"
         )
         AlertDialog.Builder(this)
-            .setTitle("Photo BITTU ko bhejein")
+            .setTitle("Photo se kya karna hai?")
             .setMessage(
-                "Photo BITTU ke AI vision provider ko analysis ke liye bheji jayegi. " +
-                    "BITTU ise apni chat memory mein save nahi karta. Private documents, passwords ya IDs na bhejein."
+                "Photo ka jawab dene ke liye BITTU ise AI service ko bhejega. " +
+                    "Yeh BITTU chat memory mein save nahi hoti. Private photo, password ya ID na bhejein."
             )
             .setItems(actions) { _, index ->
                 val prompt = when (index) {
@@ -1133,11 +1135,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Apna sawaal poochho"
         )
         AlertDialog.Builder(this)
-            .setTitle("PDF BITTU ko bhejein")
+            .setTitle("PDF se kya karna hai?")
             .setMessage(
-                "PDF ka selectable text BITTU AI ko processing ke liye bheja jayega. " +
-                    "BITTU document ko apni memory mein save nahi karta. Password ya confidential document upload na karein. " +
-                    "Scanned/image-only PDF ke liye BhashaX OCR istemal karein."
+                "PDF ka text jawab banane ke liye BITTU AI ko bheja jayega. " +
+                    "Yeh BITTU chat memory mein save nahi hota. Password ya private document na bhejein. " +
+                    "Scanned PDF ke liye BhashaX OCR chunein."
             )
             .setItems(actions) { _, index ->
                 val prompt = when (index) {
@@ -1314,7 +1316,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (!isFinishing && !isDestroyed) {
                         appendChat("BITTU: $answer")
                         statusOrNull("Photo ka jawab taiyar hai.")
-                        speak(answer)
                     }
                 }
             } catch (error: SecurityException) {
@@ -1415,7 +1416,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (!isFinishing && !isDestroyed) {
                         appendChat("BITTU: $answer")
                         statusOrNull("PDF taiyar · $pages/$total pages padhe gaye.")
-                        speak(answer)
                     }
                 }
             } catch (error: SecurityException) {
@@ -1682,7 +1682,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     // recognizer before starting network work or text-to-speech.
                     speechRecognizer?.destroy()
                     speechRecognizer = null
-                    if (message.isNotBlank()) handleVoiceCommand(message)
+                    if (message.isNotBlank()) handleVoiceCommand(message, shouldSpeak = true)
                     else status.text = "Awaaz samajh nahi aayi. Dobara boliye."
                 }
 
@@ -1748,7 +1748,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun handleLocationCommand(message: String): Boolean {
+    private fun handleLocationCommand(message: String, shouldSpeak: Boolean = true): Boolean {
         val command = message.lowercase(Locale.ROOT)
         val current = listOf("meri location", "my location", "where am i", "मेरी लोकेशन", "मैं कहाँ").any { command.contains(it) }
         val maps = listOf("maps kholo", "map kholo", "google maps", "मैप खोलो", "नक्शा खोलो").any { command.contains(it) }
@@ -1760,7 +1760,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             requestLocationPermission()
             status.text = "Location permission maangi gayi hai."
             appendChat("BITTU: Location permission dein, phir command dobara boliye.")
-            speak("Location permission dein, phir command dobara boliye.")
+            if (shouldSpeak) speak("Location permission dein, phir command dobara boliye.")
             return true
         }
 
@@ -1773,31 +1773,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }.maxByOrNull { it.time }
                 if (location != null) {
                     query = "${location.latitude},${location.longitude}"
-                    speak("Aapki recent location Maps mein khol raha hoon.")
+                    if (shouldSpeak) speak("Aapki recent location Maps mein khol raha hoon.")
                 } else {
-                    speak("Location abhi nahi mili. Nearby Maps search khol raha hoon.")
+                    if (shouldSpeak) speak("Location abhi nahi mili. Nearby Maps search khol raha hoon.")
                 }
             } else {
-                speak("Google Maps khol raha hoon.")
+                if (shouldSpeak) speak("Google Maps khol raha hoon.")
             }
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(query)}"))
             intent.setPackage("com.google.android.apps.maps")
             if (intent.resolveActivity(packageManager) == null) intent.setPackage(null)
             startActivity(intent)
         } catch (_: Exception) {
-            speak("Maps nahi khul paya.")
+            if (shouldSpeak) speak("Maps nahi khul paya.")
         }
         status.text = "BITTU ready hai."
         return true
     }
 
-    private fun handleScreenReadCommand(message: String): Boolean {
+    private fun handleScreenReadCommand(message: String, shouldSpeak: Boolean = true): Boolean {
         if (!BittuScreenReaderService.isReadRequest(message)) return false
 
         if (!BittuScreenReaderService.isConnected()) {
             appendChat("BITTU: Screen reading ke liye Android Accessibility setting mein BITTU Screen Reader ko manually ON karein. Yeh sirf aapke kehne par visible text padhega.")
             status.text = "Accessibility permission required."
-            speak("Screen reading ke liye Accessibility setting khol raha hoon. BITTU Screen Reader ko manually on karein.")
+            if (shouldSpeak) speak("Screen reading ke liye Accessibility setting khol raha hoon. BITTU Screen Reader ko manually on karein.")
             try {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             } catch (_: Exception) {
@@ -1809,11 +1809,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val reply = BittuScreenReaderService.readVisibleText()
         appendChat("BITTU: $reply")
         status.text = "Screen reading complete."
-        speak("Screen ka readable text chat mein dikha diya hai.")
+        if (shouldSpeak) speak("Screen ka readable text chat mein dikha diya hai.")
         return true
     }
 
-    private fun handleVoiceCommand(message: String) {
+    private fun handleVoiceCommand(message: String, shouldSpeak: Boolean = false) {
+        val explicitReadAloud = listOf(
+            "bolkar jawab do", "awaaz mein jawab do", "awaz mein jawab do",
+            "jawab suna do", "read aloud", "speak the answer",
+            "बोलकर जवाब दो", "आवाज़ में जवाब दो", "जवाब सुना दो"
+        ).any { message.contains(it, ignoreCase = true) }
+        val speakReply = shouldSpeak || explicitReadAloud
+        speakPhoneCommandReplies = speakReply
         val normalizedMessage = message.trim().lowercase(Locale.ROOT)
             .replace(Regex("\\s+"), " ")
         if (normalizedMessage in pendingAiMessages) {
@@ -1822,8 +1829,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         appendChat("Aap: $message")
         status.text = "BITTU soch raha hai..."
-        if (handleScreenReadCommand(message)) return
-        if (handleLocationCommand(message)) return
+        if (handleScreenReadCommand(message, speakReply)) return
+        if (handleLocationCommand(message, speakReply)) return
 
         val command = message.lowercase(Locale.ROOT).trim()
         val isTorchCommand = listOf(
@@ -1859,7 +1866,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             appendChat("BITTU: $offlineReply")
             status.text = "BITTU offline ready hai."
-            speak(offlineReply)
+            if (speakReply) speak(offlineReply)
             return
         }
 
@@ -1867,7 +1874,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val notice = "AI chat ke liye internet zaroori hai. Internet band hone par sirf supported phone commands aur calculator chalenge."
             appendChat("BITTU: $notice")
             status.text = "Offline — phone commands only."
-            speak(notice)
+            if (speakReply) speak(notice)
             return
         }
 
@@ -1875,13 +1882,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val notice = "AI chat aur cloud memory ke liye pehle BITTU mein Sign In karein."
             appendChat("BITTU: $notice")
             status.text = "Sign in required."
-            speak(notice)
+            if (speakReply) speak(notice)
             showAuthScreen(notice)
             return
         }
 
         status.text = "BITTU जवाब तैयार कर रहा है…"
-        askBittuAI(message)
+        askBittuAI(message, speakReply)
     }
 
     /**
@@ -2241,7 +2248,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (!isFinishing && !isDestroyed) {
                         appendChat("BITTU: $answer")
                         statusOrNull("Video transcript summary ready.")
-                        speak(answer)
                     }
                 }
             } catch (error: SecurityException) {
@@ -2264,7 +2270,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun askBittuAI(message: String) {
+    private fun askBittuAI(message: String, shouldSpeak: Boolean = false) {
         val normalizedMessage = message.trim().lowercase(Locale.ROOT)
             .replace(Regex("\\s+"), " ")
         if (!pendingAiMessages.add(normalizedMessage)) {
@@ -2340,7 +2346,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             } else {
                                 "Online AI unavailable ($errorCode). Retry after a moment."
                             }
-                            speak(displayAnswer)
+                            if (shouldSpeak) speak(displayAnswer)
                         }
                         return@execute
                     } catch (error: java.io.IOException) {
@@ -2369,7 +2375,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val notice = "Internet connection chala gaya. Wi-Fi ya mobile data dobara ON karein."
                         appendChat("BITTU: $notice")
                         status.text = "Offline — phone commands only."
-                        speak(notice)
+                        if (shouldSpeak) speak(notice)
                     } else {
                         appendChat("BITTU: AI server se response nahi mila. $detail")
                         status.text = "Internet connected; AI server/API error: $detail"
@@ -2429,6 +2435,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             error is java.io.IOException -> "Network connection failed. Check Wi-Fi/mobile data."
             else -> "Request failed (" + error.javaClass.simpleName + ")."
         }
+    }
+
+    private fun speakLastAssistantReply() {
+        if (!::conversation.isInitialized) return
+        val latest = conversation.text.toString().substringAfterLast("BITTU:", "").trim()
+        if (latest.isBlank()) {
+            Toast.makeText(this, "Abhi sunane ke liye BITTU ka jawab nahi hai.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        speak(latest)
     }
 
     private fun speak(message: String) {

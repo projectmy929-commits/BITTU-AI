@@ -65,6 +65,7 @@ class BittuDashboard(
     private val onDiagnostics: () -> Unit,
     private val onStopListening: () -> Unit,
     private val onStopSpeech: () -> Unit,
+    private val onSpeakLastReply: () -> Unit,
     private val onToggleMute: () -> Unit,
     private val onLogout: () -> Unit,
     private val onPrivacyPolicy: () -> Unit,
@@ -389,6 +390,12 @@ class BittuDashboard(
         pageBody.addView(actionCard("🎙  BITTU se bolkar poochhein", View.OnClickListener {
             onLiveTalk()
         }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)))
+        pageBody.addView(statePanel(
+            "BITTU kaise chalayein?",
+            "1. Likhein aur SEND dabayein — jawab text mein aayega.  2. Bolna ho to mic dabayein.  3. Photo ya PDF bhejne ke liye Camera, Gallery ya PDF chunein. Jawab sunne ke liye “जवाब सुनें” dabayein.",
+            cyan,
+            "✓"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { topMargin = dp(10) })
 
         pageBody.addView(label("POPULAR FEATURES", 11f, cyan, true).apply {
             setPadding(0, dp(20), 0, dp(7))
@@ -663,17 +670,18 @@ class BittuDashboard(
     }
 
     private fun chatScreen() {
-        pageBody.addView(label("BITTU CHAT", 10f, cyan, true))
-        pageBody.addView(label("Aapki conversation", 23f, primaryText, true))
-        pageBody.addView(label("Hindi, Hinglish ya English mein baat karein.", 11f, muted))
+        pageBody.addView(label("CHAT", 10f, cyan, true))
+        pageBody.addView(label("Yahan apni baat likhein", 23f, primaryText, true))
+        pageBody.addView(label("Likhein, ya mic dabakar bolkar poochhein.", 11f, muted))
         val modelRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         modelRow.addView(pill("●  PRIVATE CHAT", surface).apply {
             setTextColor(cyan)
+            contentDescription = "Aapki private chat"
         }, LinearLayout.LayoutParams(0, dp(34), 1f))
-        modelRow.addView(compactButton("MODEL  ⚙").apply {
+        modelRow.addView(compactButton("AI MODEL  ⚙").apply {
             setOnClickListener { openPage("multi_ai") }
         }, lp(dp(105), dp(38)))
         pageBody.addView(modelRow, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply {
@@ -732,7 +740,7 @@ class BittuDashboard(
             bottomMargin = dp(10)
         })
         input = EditText(activity).apply {
-            hint = "Bittu se kuch bhi poochhein…"
+            hint = "Apna sawaal yahan likhein…"
             setHintTextColor(muted)
             setTextColor(primaryText)
             textSize = 14f
@@ -749,9 +757,14 @@ class BittuDashboard(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        actions.addView(compactButton("◉ Voice").apply {
+        actions.addView(compactButton("🎙 बोलें").apply {
+            contentDescription = "Mic dabakar bolkar sawaal poochhein; jawab awaaz mein milega"
             setOnClickListener { onListen() }
         }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(4) })
+        actions.addView(compactButton("🔊 जवाब सुनें").apply {
+            contentDescription = "Latest BITTU text reply ko awaaz mein sunein"
+            setOnClickListener { onSpeakLastReply() }
+        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(4); rightMargin = dp(4) })
         actions.addView(pill("SEND  ↑", blue).apply {
             textSize = 12f
             setPadding(dp(17), dp(13), dp(17), dp(13))
@@ -769,7 +782,7 @@ class BittuDashboard(
             topMargin = dp(8)
         })
         pageBody.addView(label(
-            "Photo analysis sends the image to the configured vision provider. Avoid confidential images and documents.",
+            "Photo ka jawab dene ke liye image AI service ko bheji jaati hai. Private photo ya ID na bhejein.",
             10f, muted
         ).apply { setPadding(dp(2), dp(7), dp(2), dp(10)) })
     }
@@ -1771,7 +1784,7 @@ class BittuDashboard(
         ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { topMargin = dp(12) })
     }
     private fun moreScreen() {
-        pageHeader("Aur features", "Jo kaam chahiye, us feature ko chunein.")
+        pageHeader("Aur features", "Kaam chunein. Har feature ka apna alag page hai.")
         val sections = listOf(
             Triple("Semester Study Solver", "Question solve, step-by-step explanation, notes aur revision", "study"),
             Triple("AI Model Settings", "BITTU ke available server model ko chunein", "multi_ai"),
