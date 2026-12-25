@@ -414,6 +414,7 @@ def chat(
             conversation_history=conversation_history,
             persist_memory=False,
             voice_mode=request.voice_mode,
+            input_language=input_language,
         )
         model_ms = int((time.perf_counter() - model_started) * 1000)
         if not isinstance(answer, str) or not answer.strip():
