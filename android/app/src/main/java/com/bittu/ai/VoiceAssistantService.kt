@@ -338,15 +338,15 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 if (partialText.isNotBlank()) publishChatListening(true)
             }
 
-            override fun onLanguageDetection(results: Bundle?) {
+            override fun onLanguageDetection(results: Bundle) {
                 if (
                     Build.VERSION.SDK_INT < 34 ||
                     recognizer !== created ||
                     stopping
                 ) return
 
-                val tag = results?.getString(SpeechRecognizer.DETECTED_LANGUAGE)
-                val confidence = results?.getInt(
+                val tag = results.getString(SpeechRecognizer.DETECTED_LANGUAGE)
+                val confidence = results.getInt(
                     SpeechRecognizer.LANGUAGE_DETECTION_CONFIDENCE_LEVEL,
                     SpeechRecognizer.LANGUAGE_DETECTION_CONFIDENCE_LEVEL_UNKNOWN
                 ) ?: SpeechRecognizer.LANGUAGE_DETECTION_CONFIDENCE_LEVEL_UNKNOWN
