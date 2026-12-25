@@ -66,6 +66,7 @@ class ChatRequest(BaseModel):
     provider: Optional[str] = Field(default=None, max_length=50)
     selected_model: Optional[str] = Field(default=None, max_length=200)
     memory_context: Optional[str] = Field(default="", max_length=20000)
+    voice_mode: bool = Field(default=False)
 
 
 class OpenAIMessage(BaseModel):
@@ -405,6 +406,7 @@ def chat(
             memory_context=merged_memory,
             conversation_history=conversation_history,
             persist_memory=False,
+            voice_mode=request.voice_mode,
         )
         model_ms = int((time.perf_counter() - model_started) * 1000)
         if not isinstance(answer, str) or not answer.strip():
@@ -679,7 +681,10 @@ def chat_stream(
     stream_started = time.perf_counter()
     router_options = {
         "preferred_provider": "openrouter" if selected_model else request.provider,
-        "system_prompt": BITTU_SYSTEM_PROMPT,
+        "system_prompt": (
+            BITTU_SYSTEM_PROMPT + "\n\nVOICE RESPONSE MODE: Reply naturally in Hindi/Hinglish or the user’s language. Keep the first spoken answer to 1–3 short sentences, lead with the useful answer, and avoid headings, tables, markdown, and long preambles unless the user asks for detail."
+            if request.voice_mode else BITTU_SYSTEM_PROMPT
+        ),
         "selected_model": selected_model,
     }
 
