@@ -14,12 +14,14 @@ class TestProviderHealth(unittest.TestCase):
             "default_provider": "hapi",
             "provider_order": ["hapi", "custom", "openrouter"],
         }
-        with patch("backend.api_server.security.probe_rate_limiter", return_value="valkey"), \\
-             patch("backend.api_server.security.get_security_status", return_value={
-                 "rate_limiter_store": "valkey",
-             }), \\
-             patch("backend.api_server.ai_brain.router.get_provider_status", return_value=provider_status), \\
-             patch("backend.api_server.ai_brain.router.get_routing_status", return_value=routing_status):
+        with (
+            patch("backend.api_server.security.probe_rate_limiter", return_value="valkey"),
+            patch("backend.api_server.security.get_security_status", return_value={
+                "rate_limiter_store": "valkey",
+            }),
+            patch("backend.api_server.ai_brain.router.get_provider_status", return_value=provider_status),
+            patch("backend.api_server.ai_brain.router.get_routing_status", return_value=routing_status),
+        ):
             return asyncio.run(health())
 
     def test_health_reports_hapi_primary_and_openrouter_fallback_without_secrets(self):
