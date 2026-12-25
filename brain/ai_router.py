@@ -154,7 +154,12 @@ class AIRouter:
                 "answer": None,
                 "errors": {"openrouter": "OpenRouter is not enabled in AI_PROVIDER_ORDER."},
             }
-        route_names = ["openrouter"] if selected_model else self._route_order(preferred_provider)
+        if getattr(self, "free_only", False):
+            # Free-only mode is a strict policy boundary: only the explicitly
+            # free OpenRouter route may be considered, regardless of preference.
+            route_names = ["openrouter"] if "openrouter" in self.provider_order else []
+        else:
+            route_names = ["openrouter"] if selected_model else self._route_order(preferred_provider)
         for name in route_names:
             instance = self.providers.get(name)
             if instance is None:
@@ -201,11 +206,16 @@ class AIRouter:
         if selected_model and "openrouter" not in self.provider_order:
             raise RuntimeError("OpenRouter is not enabled for explicit model selection.")
 
-        route_names = (
-            ["openrouter"]
-            if selected_model
-            else self._route_order(preferred_provider)
-        )
+        if getattr(self, "free_only", False):
+            # Never silently route a free-only request to Gemini or a custom
+            # endpoint, even if a caller explicitly prefers that provider.
+            route_names = ["openrouter"] if "openrouter" in self.provider_order else []
+        else:
+            route_names = (
+                ["openrouter"]
+                if selected_model
+                else self._route_order(preferred_provider)
+            )
         errors: Dict[str, str] = {}
         for name in route_names:
             instance = self.providers.get(name)
