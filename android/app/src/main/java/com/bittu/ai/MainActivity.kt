@@ -1028,7 +1028,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun startNewChat() {
         if (!::conversation.isInitialized) return
-        val greeting = "BITTU: Namaste! Main BITTU hoon. Aaj aapki kya madad kar sakta hoon?\\n"
+        val greeting = "BITTU: Namaste! Main BITTU hoon. Aaj aapki kya madad kar sakta hoon?\n"
         bittuCore.startNewChatSession(greeting)
         conversation.text = greeting
         bittuCore.saveChatTranscript(greeting)
