@@ -45,37 +45,40 @@ class TestCustomProvider(unittest.TestCase):
 
 
 class TestProviderRouting(unittest.TestCase):
-    def test_default_route_excludes_gemini(self):
+    def test_default_route_includes_gemini_as_a_configurable_fallback(self):
         with patch.dict(os.environ, {}, clear=True):
             router = AIRouter()
-        self.assertEqual(list(router.provider_order), ["custom", "openrouter"])
-        self.assertNotIn("gemini", router.provider_order)
-        self.assertFalse(router.get_routing_status()["gemini_enabled"])
+        self.assertEqual(
+            list(router.provider_order),
+            ["custom", "gemini", "openrouter"],
+        )
+        self.assertTrue(router.get_routing_status()["gemini_enabled"])
 
-    def test_router_falls_back_from_custom_to_openrouter_not_gemini(self):
-        router = AIRouter(provider_order=["custom", "openrouter"])
+    def test_router_falls_back_from_custom_to_gemini_before_openrouter(self):
+        router = AIRouter(provider_order=["custom", "gemini", "openrouter"])
         custom = MagicMock()
         custom.get_status.return_value = {"available": True}
         custom.generate.side_effect = RuntimeError("custom endpoint offline")
+        gemini = MagicMock()
+        gemini.get_status.return_value = {"available": True}
+        gemini.generate.return_value = "Gemini response"
         openrouter = MagicMock()
         openrouter.get_status.return_value = {"available": True}
         openrouter.generate.return_value = "free fallback response"
-        gemini = MagicMock()
-        gemini.get_status.return_value = {"available": True}
-        gemini.generate.return_value = "must not be used"
         router.providers = {
             "custom": custom,
-            "openrouter": openrouter,
             "gemini": gemini,
+            "openrouter": openrouter,
         }
 
         result = router.generate_with_fallback("hello")
 
         self.assertTrue(result["success"])
-        self.assertEqual(result["provider"], "openrouter")
-        self.assertEqual(result["answer"], "free fallback response")
+        self.assertEqual(result["provider"], "gemini")
+        self.assertEqual(result["answer"], "Gemini response")
         self.assertIn("custom", result["errors"])
-        gemini.generate.assert_not_called()
+        gemini.generate.assert_called_once_with("hello")
+        openrouter.generate.assert_not_called()
 
 
 class TestVisionImageValidation(unittest.TestCase):
