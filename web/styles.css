@@ -179,3 +179,8 @@ footer a,.policy-card a{color:var(--accent-soft);text-underline-offset:3px}
  .studio-top-link span{font-size:16px}
  .welcome-orb{width:54px;height:54px}
 }
+
+.app-shell>.topbar{display:flex}
+.chat-active .app-shell>.topbar,.chat-active .app-shell>footer{display:none}
+.chat-topbar-left .icon-button{display:none}
+@media(max-width:760px){.chat-topbar-left .icon-button{display:block}}
