@@ -5,25 +5,32 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 
 /**
- * BITTU Nebula design system.
- * Every native workspace uses these shared tokens so layouts stay visually consistent.
+ * BITTU Mint Studio design system.
+ * Shared palette and spacing tokens keep every native workspace consistent.
  */
 internal object BittuDesignSystem {
-    val Background: Int = Color.rgb(7, 10, 24)          // #070A18
-    val Surface: Int = Color.rgb(15, 21, 43)           // #0F152B
-    val SurfaceElevated: Int = Color.rgb(26, 34, 66)    // #1A2242
-    val Field: Int = Color.rgb(12, 19, 42)             // #0C132A
-    val Accent: Int = Color.rgb(106, 91, 255)           // #6A5BFF
-    val AccentDeep: Int = Color.rgb(76, 55, 205)        // #4C37CD
-    val AccentSoft: Int = Color.rgb(65, 220, 238)       // #41DCEE
-    val Violet: Int = Color.rgb(176, 92, 255)            // #B05CFF
-    val TextPrimary: Int = Color.rgb(246, 248, 255)     // #F6F8FF
-    val TextSecondary: Int = Color.rgb(166, 179, 213)  // #A6B3D5
-    val Border: Int = Color.rgb(48, 61, 103)            // #303D67
-    val Success: Int = Color.rgb(71, 207, 151)          // #47CF97
-    val Warning: Int = Color.rgb(255, 190, 82)          // #FFBE52
-    val Error: Int = Color.rgb(255, 101, 129)            // #FF6581
-    val Selection: Int = Color.rgb(40, 37, 91)          // #28255B
+    // Deep charcoal surfaces with restrained green accents, inspired by the supplied references.
+    val Background: Int = Color.rgb(17, 23, 19)          // #111713
+    val Surface: Int = Color.rgb(29, 37, 31)             // #1D251F
+    val SurfaceElevated: Int = Color.rgb(39, 49, 41)     // #273129
+    val Field: Int = Color.rgb(21, 29, 23)               // #151D17
+    val Accent: Int = Color.rgb(67, 133, 87)             // #438557
+    val AccentDeep: Int = Color.rgb(48, 105, 66)         // #306942
+    val AccentSoft: Int = Color.rgb(185, 229, 197)       // #B9E5C5
+    val Violet: Int = Color.rgb(105, 165, 119)            // green companion for legacy gradient surfaces
+    val TextPrimary: Int = Color.rgb(245, 248, 244)      // #F5F8F4
+    val TextSecondary: Int = Color.rgb(174, 190, 177)    // #AEBEB1
+    val Border: Int = Color.rgb(58, 74, 61)               // #3A4A3D
+    val Success: Int = Color.rgb(133, 211, 151)           // #85D397
+    val Warning: Int = Color.rgb(255, 190, 82)
+    val Error: Int = Color.rgb(255, 101, 129)
+    val Selection: Int = Color.rgb(40, 59, 44)            // #283B2C
+
+    // Light mint surface used for the main creation/featured cards.
+    val MintSurface: Int = Color.rgb(199, 232, 205)       // #C7E8CD
+    val MintSurfaceSoft: Int = Color.rgb(224, 242, 226)   // #E0F2E2
+    val MintInk: Int = Color.rgb(24, 45, 29)              // #182D1D
+    val MintMuted: Int = Color.rgb(60, 91, 65)            // #3C5B41
 
     // Shared 4dp spacing scale and touch-friendly control metrics.
     val Space4 = 4
@@ -74,10 +81,19 @@ internal object BittuDesignSystem {
             cornerRadius = dp(context, radiusDp).toFloat()
         }
 
+    fun mintPanel(context: Context, radiusDp: Int = 20): GradientDrawable =
+        GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(MintSurface, MintSurfaceSoft)
+        ).apply {
+            cornerRadius = dp(context, radiusDp).toFloat()
+            setStroke(dp(context, 1), Color.rgb(215, 239, 219))
+        }
+
     fun softAccentPanel(context: Context, radiusDp: Int = 18): GradientDrawable =
         GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.rgb(32, 53, 113), Color.rgb(48, 34, 96))
+            intArrayOf(Color.rgb(42, 74, 50), Color.rgb(35, 58, 41))
         ).apply {
             cornerRadius = dp(context, radiusDp).toFloat()
             setStroke(dp(context, 1), Border)
