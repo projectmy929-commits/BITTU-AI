@@ -23,9 +23,6 @@ internal fun BittuDashboard.renderMoreTab() {
         lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(12) }
     )
 
-    pageBody.addView(sectionHeader("MORE FEATURES"), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
-        bottomMargin = dp(7)
-    })
     val sections = listOf(
         Triple("Semester Study Solver", "Question solve, explanation aur revision", "study"),
         Triple("Photo aur Poster", "Photo questions aur visual tools", "visual"),
