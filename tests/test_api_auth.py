@@ -1,6 +1,7 @@
 """Authentication boundary tests for BITTU Supabase Auth."""
 
 import unittest
+import os
 from unittest.mock import MagicMock, patch
 
 import requests
@@ -8,13 +9,35 @@ from fastapi import HTTPException
 
 from backend.api_server import (
     authenticate_supabase_user,
+    ChatRequest,
     _is_free_openrouter_model,
+    _voice_fast_model,
     _configured_admin_user_ids,
     _is_admin_user,
 )
 
 
 class TestMultiAiAndAdminAllowlist(unittest.TestCase):
+    def test_voice_mode_is_opt_in_by_default(self):
+        request = ChatRequest(
+            message="Namaste",
+            session_id="bittu-v2-owner-12345678-1234-1234-1234-123456789abc",
+        )
+        self.assertFalse(request.voice_mode)
+
+    @patch.dict("os.environ", {}, clear=False)
+    def test_voice_fast_model_is_disabled_until_owner_configures_one(self):
+        os.environ.pop("BITTU_VOICE_FAST_MODEL", None)
+        self.assertIsNone(_voice_fast_model())
+
+    @patch.dict("os.environ", {"BITTU_VOICE_FAST_MODEL": "nvidia/test:free"})
+    def test_voice_fast_model_accepts_only_free_route_ids(self):
+        self.assertEqual(_voice_fast_model(), "nvidia/test:free")
+
+    @patch.dict("os.environ", {"BITTU_VOICE_FAST_MODEL": "openai/gpt-4.1"})
+    def test_voice_fast_model_rejects_paid_route_ids(self):
+        self.assertIsNone(_voice_fast_model())
+
     def test_only_free_openrouter_model_ids_are_accepted(self):
         self.assertTrue(_is_free_openrouter_model("openrouter/free"))
         self.assertTrue(_is_free_openrouter_model("tencent/hy4-flash:free"))
