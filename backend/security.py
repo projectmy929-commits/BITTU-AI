@@ -18,7 +18,26 @@ from typing import Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
-_VALKEY_RATE_LIMIT_SCRIPT = \"\"\"\nlocal key = KEYS[1]\nlocal now = tonumber(ARGV[1])\nlocal window = tonumber(ARGV[2])\nlocal limit = tonumber(ARGV[3])\nlocal member = ARGV[4]\nredis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)\nlocal count = redis.call('ZCARD', key)\nif count >= limit then\n  local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')\n  local retry = 1\n  if oldest[2] then\n    retry = math.max(1, math.ceil((tonumber(oldest[2]) + window - now) / 1000))\n  end\n  return {0, retry}\nend\nredis.call('ZADD', key, now, member)\nredis.call('PEXPIRE', key, window)\nreturn {1, 0}\n\"\"\"
+_VALKEY_RATE_LIMIT_SCRIPT = """
+local key = KEYS[1]
+local now = tonumber(ARGV[1])
+local window = tonumber(ARGV[2])
+local limit = tonumber(ARGV[3])
+local member = ARGV[4]
+redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
+local count = redis.call('ZCARD', key)
+if count >= limit then
+  local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+  local retry = 1
+  if oldest[2] then
+    retry = math.max(1, math.ceil((tonumber(oldest[2]) + window - now) / 1000))
+  end
+  return {0, retry}
+end
+redis.call('ZADD', key, now, member)
+redis.call('PEXPIRE', key, window)
+return {1, 0}
+"""
 
 
 class SecurityManager:
