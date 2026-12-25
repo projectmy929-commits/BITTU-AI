@@ -96,7 +96,7 @@ class BittuDashboard(
     )
     private val bg = BittuDesignSystem.Background
     internal val muted = BittuDesignSystem.TextSecondary
-    private val bhashaXUrl = "https://projectmy929-commits.github.io/BhashaX/"
+    private val bhashaXUrl = "https://bittu-ai-web.onrender.com/bhashax/"
     private lateinit var page: LinearLayout
     internal lateinit var input: EditText
     internal lateinit var pageBody: LinearLayout
@@ -723,7 +723,7 @@ class BittuDashboard(
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    if (url?.startsWith(bhashaXUrl) == true || url?.contains("projectmy929-commits.github.io/BhashaX") == true) {
+                    if (url?.startsWith(bhashaXUrl) == true) {
                         bhashaXStatusView?.text = "●  BHASHAX CONNECTED · PDF PICKER + DOWNLOADS READY"
                         installBhashaXDownloadHook(view)
                     }
@@ -756,8 +756,8 @@ class BittuDashboard(
 
     private fun isAllowedBhashaXPage(uri: Uri): Boolean =
         uri.scheme == "https" &&
-            uri.host == "projectmy929-commits.github.io" &&
-            uri.path.orEmpty().startsWith("/BhashaX")
+            uri.host == "bittu-ai-web.onrender.com" &&
+            uri.path.orEmpty().startsWith("/bhashax/")
 
     private fun installBhashaXDownloadHook(view: WebView?) {
         val hook = """
