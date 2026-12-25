@@ -2396,7 +2396,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 put("input_language", detectedSpeechLanguageTag)
                             }
                             val hubPrefs = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
-                            put("selected_model", hubPrefs.getString("selected_model", "openrouter/free"))
+                            val selectedChatModel = hubPrefs.getString("selected_model", "auto")?.trim()
+                            if (!selectedChatModel.isNullOrBlank() &&
+                                !selectedChatModel.equals("auto", ignoreCase = true)
+                            ) {
+                                put("selected_model", selectedChatModel)
+                            }
                         }.toString()
                         connection.outputStream.use {
                             it.write(payload.toByteArray(Charsets.UTF_8))
