@@ -142,8 +142,9 @@ class SecurityManager:
                         health_check_interval=30,
                         decode_responses=True,
                     )
-                self._valkey_client.ping()
-                self._valkey_connected = True
+                if not self._valkey_connected:
+                    self._valkey_client.ping()
+                    self._valkey_connected = True
                 self._valkey_retry_at = 0.0
                 return self._valkey_client
             except Exception as exc:
