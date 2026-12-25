@@ -64,6 +64,9 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     private val pendingStreamUtterances = linkedSetOf<String>()
     private var streamResponseActive = false
     private var streamResponseFinished = false
+    private var streamSpeechCancelled = false
+    private var streamStartedAtNs = 0L
+    private var firstAudioStartedLogged = false
     private lateinit var router: PhoneCommandRouter
     private lateinit var bittuCore: BittuV2Core
     private lateinit var authRepository: SupabaseAuthRepository
@@ -122,7 +125,10 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP_SPEECH) {
+            streamSpeechCancelled = true
+            pendingStreamUtterances.clear()
             tts?.stop()
+            finishStreamIfReady()
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_STOP) {
@@ -372,6 +378,9 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         handler.post {
             streamResponseActive = true
             streamResponseFinished = false
+            streamSpeechCancelled = false
+            streamStartedAtNs = startedAt
+            firstAudioStartedLogged = false
             pendingStreamUtterances.clear()
             activeUtteranceId = null
         }
@@ -519,7 +528,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
 
     private fun enqueueStreamSpeechChunk(text: String) {
         val spokenText = text.trim()
-        if (spokenText.isBlank() || stopping || speechMuted) return
+        if (spokenText.isBlank() || stopping || speechMuted || streamSpeechCancelled) return
         val engine = tts ?: return
         if (!ready) return
 
@@ -562,6 +571,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     private fun finishStreamIfReady() {
         if (streamResponseActive && streamResponseFinished && pendingStreamUtterances.isEmpty()) {
             streamResponseActive = false
+            streamSpeechCancelled = false
             resumeAfterSpeech()
         }
     }
@@ -793,7 +803,15 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             tts?.language = Locale("hi", "IN")
             ready = true
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {}
+                override fun onStart(utteranceId: String?) {
+                    if (utteranceId?.startsWith("bittu_stream_") == true &&
+                        !firstAudioStartedLogged && streamStartedAtNs > 0L
+                    ) {
+                        firstAudioStartedLogged = true
+                        val firstAudioMs = (System.nanoTime() - streamStartedAtNs) / 1_000_000L
+                        android.util.Log.i("BITTU_VOICE", "first_audio_started_ms=$firstAudioMs")
+                    }
+                }
                 override fun onDone(utteranceId: String?) {
                     if (utteranceId?.startsWith("bittu_stream_") == true) {
                         finishStreamUtterance(utteranceId)
@@ -855,6 +873,10 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         recognizer?.destroy()
         recognizer = null
         tts?.stop()
+        pendingStreamUtterances.clear()
+        streamResponseActive = false
+        streamResponseFinished = false
+        streamSpeechCancelled = false
         @Suppress("DEPRECATION")
         stopForeground(true)
         stopSelf()
@@ -866,6 +888,10 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         handler.removeCallbacksAndMessages(null)
         recognizer?.destroy()
         tts?.stop()
+        pendingStreamUtterances.clear()
+        streamResponseActive = false
+        streamResponseFinished = false
+        streamSpeechCancelled = false
         tts?.shutdown()
         recognitionGeneration++
         executor.shutdownNow()
