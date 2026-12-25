@@ -1373,9 +1373,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 val encodedPdf = encodeSelectedPdfAsBase64(uri)
                 val token = authRepository.validAccessToken()
-                val hubPrefs = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
-                val selectedProvider = hubPrefs.getString("selected_provider", "auto") ?: "auto"
-                val selectedModel = hubPrefs.getString("selected_model", "openrouter/free")
+                val selectedModel = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
+                    .getString("selected_model", "openrouter/free")
                 connection = (URL("$API_BASE_URL/documents/analyze").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 20000
@@ -1390,8 +1389,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val payload = JSONObject()
                     .put("question", question)
                     .put("pdf_base64", encodedPdf)
-                    .put("provider", selectedProvider)
-                    .put("selected_model", if (selectedProvider == "openrouter") selectedModel else JSONObject.NULL)
+                    .put("selected_model", selectedModel)
                     .toString()
                 connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
@@ -2206,9 +2204,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             var connection: HttpURLConnection? = null
             try {
                 val token = authRepository.validAccessToken()
-                val prefs = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
-                val provider = prefs.getString("selected_provider", "auto") ?: "auto"
-                val selectedModel = prefs.getString("selected_model", "openrouter/free")
+                val selectedModel = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
+                    .getString("selected_model", "openrouter/free")
                 connection = (URL("$API_BASE_URL/video/youtube/analyze").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 15000
@@ -2223,8 +2220,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .put("url", videoUrl)
                     .put("transcript", transcript.trim())
                     .put("question", question.trim().ifBlank { "Summarize this video transcript in simple Hindi." })
-                    .put("provider", provider)
-                    .put("selected_model", if (provider == "openrouter") selectedModel else JSONObject.NULL)
+                    .put("selected_model", selectedModel)
                     .toString()
                 connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
@@ -2302,16 +2298,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             put("request_id", requestId)
                             put("memory_context", bittuCore.memoryContext())
                             val hubPrefs = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
-                            val selectedProvider = hubPrefs.getString("selected_provider", "auto") ?: "auto"
-                            put("provider", selectedProvider)
-                            put(
-                                "selected_model",
-                                if (selectedProvider == "openrouter") {
-                                    hubPrefs.getString("selected_model", "openrouter/free")
-                                } else {
-                                    JSONObject.NULL
-                                }
-                            )
+                            put("selected_model", hubPrefs.getString("selected_model", "openrouter/free"))
                         }.toString()
                         connection.outputStream.use {
                             it.write(payload.toByteArray(Charsets.UTF_8))
