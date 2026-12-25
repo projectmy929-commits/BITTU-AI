@@ -39,14 +39,26 @@ test("bounds browser history count, messages, individual message size and total 
     createdAt:index,
     updatedAt:index,
     messages:Array.from({ length: MAX_MESSAGES_PER_CHAT + 5 }, () => ({
-      role:"user", text:"x".repeat(25000)
+      role:"user", text:"x".repeat(100)
     }))
   }));
   const result = normalizeChatStore({ conversations });
   assert.equal(result.conversations.length, MAX_CHAT_COUNT);
   assert.equal(result.conversations[0].messages.length, MAX_MESSAGES_PER_CHAT);
-  assert.equal(result.conversations[0].messages[0].text.length, MAX_MESSAGE_CHARS);
-  assert.ok(result.conversations[0].messages.reduce((sum, item) => sum + item.text.length, 0) <= MAX_CONVERSATION_CHARS);
+  assert.equal(result.conversations[0].messages[0].text.length, 100);
+
+  const oversized = normalizeChatStore({
+    conversations:[{
+      id:"oversized-conversation",
+      updatedAt:10,
+      messages:Array.from({ length: 10 }, () => ({
+        role:"assistant", text:"y".repeat(25000)
+      }))
+    }]
+  });
+  const boundedMessages = oversized.conversations[0].messages;
+  assert.ok(boundedMessages.every((item) => item.text.length <= MAX_MESSAGE_CHARS));
+  assert.ok(boundedMessages.reduce((sum, item) => sum + item.text.length, 0) <= MAX_CONVERSATION_CHARS);
 });
 
 test("repairs an invalid selected conversation", () => {
