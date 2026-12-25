@@ -32,7 +32,7 @@ No future version should silently make BITTU dependent on HAPI-1. Integration re
 ## V1 provider routing
 
 - Default order: `custom,openrouter`.
-- HAPI provider is excluded from provider loading and routing, including when an old environment variable lists `hapi`.
+- No HAPI provider adapter is packaged or registered in BITTU V1; legacy environment values that mention `hapi` are ignored.
 - Existing custom and OpenRouter credentials remain server-side.
 - No Android package ID, signing identity, or database ownership is changed by this separation.
 
