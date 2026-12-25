@@ -61,7 +61,7 @@ function setStudioView(view, updateLocation = true) {
     const suffix = normalized === "home" ? "./studio.html" : "#" + normalized;
     window.history.replaceState(null, "", suffix);
   }
-  window.scrollTo({ top: 0, behavior: "instant" });
+  window.scrollTo({ top: 0, behavior: "auto" });
 }
 
 document.querySelectorAll("[data-studio-view]").forEach((button) => {
