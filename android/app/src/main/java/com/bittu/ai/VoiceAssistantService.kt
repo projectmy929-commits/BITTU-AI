@@ -62,8 +62,6 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     private var explicitStopRequested = false
     private var speechMuted = false
     private var recognitionGeneration = 0
-    private var forceSystemRecognizer = false
-    private var usingOnDeviceRecognizer = false
     private var speechGeneration = 0
     private var activeUtteranceId: String? = null
     private val pendingStreamUtterances = linkedSetOf<String>()
@@ -251,22 +249,14 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             return
         }
         try {
+            // One recognizer instance is created for this Live Talk service session.
+            // The same instance is reused after every onResults/onError callback.
             if (recognizer == null) {
-                usingOnDeviceRecognizer = !forceSystemRecognizer &&
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                    SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
-                recognizer = if (usingOnDeviceRecognizer) {
-                    SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-                } else {
-                    SpeechRecognizer.createSpeechRecognizer(this)
-                }
-                android.util.Log.i(
-                    "BITTU_VOICE",
-                    "speech_recognizer=" + if (usingOnDeviceRecognizer) "on_device" else "system_default"
-                )
+                recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+                android.util.Log.i("BITTU_VOICE", "speech_recognizer=system_default_single_instance")
             }
-            val onDeviceAvailable = usingOnDeviceRecognizer
-            val activeRecognizer = recognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also { recognizer = it }
+            val activeRecognizer = recognizer
+                ?: throw IllegalStateException("Speech recognizer could not be initialized.")
             speechEndAtNs = 0L
             activeRecognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) { publishChatListening(true) }
@@ -280,32 +270,34 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                     if (generation != recognitionGeneration) return
                     publishChatListening(false)
                     val retryable = error == SpeechRecognizer.ERROR_NO_MATCH ||
-                        error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-                    if (onDeviceAvailable && !retryable && !stopping) {
-                        // The installed offline speech package may not contain a Hindi model.
-                        // Switch once to Android’s normal recognizer instead of dropping the turn.
-                        forceSystemRecognizer = true
-                        usingOnDeviceRecognizer = false
-                        android.util.Log.w("BITTU_VOICE", "on_device_speech_failed; using_system_recognizer error=$error")
-                        recognizer?.destroy()
-                        recognizer = null
-                        handler.post { if (!stopping) startRecognition() }
-                        return
-                    }
+                        error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                        error == SpeechRecognizer.ERROR_NETWORK ||
+                        error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ||
+                        error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED ||
+                        error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
                     if (retryable && !stopping) {
-                        // Continuous Live Talk must survive ordinary silence. A
-                        // wake-word handoff gets one retry, then returns to wake listening.
+                        // Silence is normal in continuous Live Talk. Transient network/
+                        // recognizer hiccups retry on the same instance; no destroy/recreate.
                         if (singleCommandMode && retryAttempt >= 1) {
                             returnToWakeWord()
                             return
                         }
+                        val delayMs = when (error) {
+                            SpeechRecognizer.ERROR_NETWORK,
+                            SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
+                            SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> 1100L
+                            else -> 550L
+                        }
                         handler.postDelayed({
                             if (!stopping && generation == recognitionGeneration) {
-                                startRecognition(retryAttempt = if (singleCommandMode) 1 else 0)
+                                startRecognition(
+                                    retryAttempt = if (singleCommandMode) retryAttempt + 1 else 0
+                                )
                             }
-                        }, 750L)
+                        }, delayMs)
                         return
                     }
+                    android.util.Log.w("BITTU_VOICE", "speech_recognition_error=" + error)
                     if (!stopping) {
                         if (singleCommandMode) returnToWakeWord()
                         else stopAssistant()
@@ -353,9 +345,20 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 }
             }
             activeRecognizer.startListening(speechIntent)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            android.util.Log.w("BITTU_VOICE", "speech_recognition_start_failed=" + error.javaClass.simpleName)
             if (!stopping) {
-                if (singleCommandMode) returnToWakeWord() else stopAssistant()
+                if (retryAttempt < 2) {
+                    handler.postDelayed({
+                        if (!stopping && generation == recognitionGeneration) {
+                            startRecognition(retryAttempt + 1)
+                        }
+                    }, 650L * (retryAttempt + 1))
+                } else if (singleCommandMode) {
+                    returnToWakeWord()
+                } else {
+                    stopAssistant()
+                }
             }
         }
     }
@@ -504,15 +507,26 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                                         val sourceStart = Regex("(?im)^Sources\\s*:").find(buffered)?.range?.first
                                             ?: buffered.length
                                         val speakable = buffered.substring(0, sourceStart)
-                                        val sentenceReady = Regex("[.!?।][\"'”’)]?\\s*$")
-                                            .containsMatchIn(speakable)
-                                        if (speakable.isNotBlank() &&
-                                            ((sentenceReady && speakable.length >= 20) ||
-                                                speakable.length >= 100 ||
-                                                sourceStart < buffered.length)
-                                        ) {
-                                            handler.post { enqueueStreamSpeechChunk(speakable) }
-                                            speechBuffer.setLength(0)
+                                        val sentenceEnd = Regex("[.!?।][\"'”’)]?\\s*")
+                                            .findAll(speakable).lastOrNull()?.range?.last?.plus(1)
+                                        val clauseEnd = if (speakable.length >= 42) {
+                                            Regex("[,;:，；：]\\s*").findAll(speakable)
+                                                .lastOrNull()?.range?.last?.plus(1)
+                                                ?.takeIf { it >= 30 }
+                                        } else null
+                                        val safeWordEnd = if (speakable.length >= 120) {
+                                            speakable.lastIndexOf(' ', 120).takeIf { it >= 72 }?.plus(1)
+                                        } else null
+                                        val sourceReached = sourceStart < buffered.length
+                                        val cutAt = sentenceEnd ?: clauseEnd ?: safeWordEnd
+                                            ?: if (sourceReached) speakable.length else 0
+                                        if (cutAt > 0 && speakable.isNotBlank()) {
+                                            val chunk = speakable.substring(0, cutAt).trim()
+                                            if (chunk.isNotBlank()) {
+                                                handler.post { enqueueStreamSpeechChunk(chunk) }
+                                            }
+                                            if (sourceReached) speechBuffer.setLength(0)
+                                            else speechBuffer.delete(0, cutAt)
                                         }
                                     }
                                 }
@@ -598,14 +612,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         val engine = tts ?: return
         if (!ready) return
 
-        val language = if (spokenText.any { it in '\u0900'..'\u097F' }) {
-            Locale("hi", "IN")
-        } else {
-            Locale("en", "IN")
-        }
-        if (engine.isLanguageAvailable(language) >= TextToSpeech.LANG_AVAILABLE) {
-            engine.language = language
-        }
+        configureSpeechLanguage(engine, spokenText)
 
         val utteranceId = "bittu_stream_" + (++speechGeneration)
         pendingStreamUtterances.add(utteranceId)
@@ -777,6 +784,30 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             .notify(4104, notification)
     }
 
+    /**
+     * Select the best installed Android TTS voice for the response language.
+     * Unsupported locales fall back to the engine's current/default voice.
+     */
+    private fun configureSpeechLanguage(engine: TextToSpeech, text: String) {
+        val locale = VoiceLanguageResolver.resolve(text)
+        if (engine.isLanguageAvailable(locale) < TextToSpeech.LANG_AVAILABLE) {
+            android.util.Log.w("BITTU_VOICE", "tts_locale_unavailable=" + locale.toLanguageTag())
+            return
+        }
+        val bestVoice = engine.voices
+            ?.filter { it.locale.language.equals(locale.language, ignoreCase = true) }
+            ?.maxWithOrNull(
+                compareBy<android.speech.tts.Voice> { it.quality }
+                    .thenBy { -it.latency }
+            )
+        if (bestVoice != null) {
+            if (engine.voice?.name != bestVoice.name) engine.voice = bestVoice
+        } else {
+            engine.language = locale
+        }
+        android.util.Log.i("BITTU_VOICE", "tts_locale=" + locale.toLanguageTag())
+    }
+
     private fun speak(text: String) {
         val sourceHeading = Regex("(?im)^Sources\\s*:").find(text)
         val spokenText = sourceHeading?.let { text.substring(0, it.range.first).trim() }
@@ -788,14 +819,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             resumeAfterSpeech()
             return
         }
-        val language = if (spokenText.any { it in '\u0900'..'\u097F' }) {
-            Locale("hi", "IN")
-        } else {
-            Locale("en", "IN")
-        }
-        if (engine.isLanguageAvailable(language) >= TextToSpeech.LANG_AVAILABLE) {
-            engine.language = language
-        }
+        configureSpeechLanguage(engine, spokenText)
         val utteranceId = "bittu_voice_reply_" + (++speechGeneration)
         activeUtteranceId = utteranceId
         val result = engine.speak(spokenText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
@@ -874,7 +898,9 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
 
     override fun onInit(statusCode: Int) {
         if (statusCode == TextToSpeech.SUCCESS) {
-            tts?.language = Locale("hi", "IN")
+            tts?.setSpeechRate(0.98f)
+            tts?.setPitch(1.0f)
+            tts?.let { configureSpeechLanguage(it, "नमस्ते") }
             ready = true
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {
