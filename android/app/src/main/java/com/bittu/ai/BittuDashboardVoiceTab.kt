@@ -1,5 +1,7 @@
 package com.bittu.ai
 
+import android.view.Gravity
+
 import android.widget.LinearLayout
 
 /** voice tab renderer extracted from BittuDashboard. */
