@@ -16,22 +16,55 @@
       <div class="studio-user"><span id="studioIdentity" class="status">Checking account…</span><a class="secondary compact studio-back" href="./">Back to chat</a></div>
     </header>
 
-    <section class="studio-hero">
-      <p class="eyebrow">ONE BRAIN · MANY WORKSPACES</p>
-      <h1>Build with <span>BITTU Studio</span></h1>
-      <p class="muted">Create reusable AI agents and turn a written idea into a responsive website. Your signed-in BITTU account powers the AI requests.</p>
-    </section>
-
-    <section class="studio-section">
-      <div class="studio-section-heading"><div><p class="eyebrow">AVAILABLE NOW</p><h2>Core workspaces</h2></div><span class="studio-count">Connected modules</span></div>
-      <div class="studio-grid">
-        <a class="studio-card studio-card-live" href="./bhashax/"><span class="studio-icon">文</span><span class="studio-state">AVAILABLE</span><h3>BhashaX Document Studio</h3><p>Read text PDFs, OCR scanned pages, translate English to Hindi, review page results and export TXT/PDF.</p><span class="studio-action">Open translator →</span></a>
-        <a class="studio-card studio-card-live" href="./"><span class="studio-icon">✦</span><span class="studio-state">AVAILABLE</span><h3>BITTU Assistant</h3><p>Continue authenticated chat through the existing BITTU backend and account session.</p><span class="studio-action">Open chat →</span></a>
+    <section id="studioHome" class="studio-home">
+      <div class="studio-hero">
+        <p class="eyebrow">ONE BRAIN · MANY WORKSPACES</p>
+        <h1>Welcome to <span>BITTU Studio</span></h1>
+        <p class="muted">Choose a square workspace. Each tool opens in its own focused screen, while your BITTU account and assistant remain shared.</p>
       </div>
+      <div class="studio-section-heading studio-launch-heading">
+        <div><p class="eyebrow">YOUR WORKSPACE</p><h2>Explore Studio</h2></div>
+        <span class="studio-count">4 tools available · more planned</span>
+      </div>
+      <div class="studio-grid studio-launch-grid">
+        <button class="studio-card studio-launch-card studio-card-live" type="button" data-studio-view="agents">
+          <span class="studio-icon">✦</span><span class="studio-state">AVAILABLE</span>
+          <h3>AI Agent Studio</h3><p>Create personal agents, add instructions and memory, and delegate tasks between agents.</p><span class="studio-action">Open workspace ↗</span>
+        </button>
+        <button class="studio-card studio-launch-card studio-card-live" type="button" data-studio-view="website-builder">
+          <span class="studio-icon">⌘</span><span class="studio-state">AVAILABLE</span>
+          <h3>AI Website Builder</h3><p>Describe a site in text, generate HTML, inspect a safe preview and export it.</p><span class="studio-action">Open workspace ↗</span>
+        </button>
+        <a class="studio-card studio-launch-card studio-card-live" href="./bhashax/">
+          <span class="studio-icon">文</span><span class="studio-state">AVAILABLE</span>
+          <h3>BhashaX Document Studio</h3><p>Translate documents, use OCR on supported scans, and export your results.</p><span class="studio-action">Open workspace ↗</span>
+        </a>
+        <a class="studio-card studio-launch-card studio-card-live" href="./">
+          <span class="studio-icon">◉</span><span class="studio-state">AVAILABLE</span>
+          <h3>BITTU Chat & Research</h3><p>Return to your assistant for conversation, study, research, writing and coding help.</p><span class="studio-action">Open BITTU ↗</span>
+        </a>
+        <article class="studio-card studio-launch-card studio-card-planned">
+          <span class="studio-icon">⚡</span><span class="studio-state studio-state-planned">PLANNED</span>
+          <h3>Automation Center</h3><p>Visual workflows, triggers and scheduled actions with explicit approvals.</p><span class="studio-action">Not enabled yet</span>
+        </article>
+        <article class="studio-card studio-launch-card studio-card-planned">
+          <span class="studio-icon">✧</span><span class="studio-state studio-state-planned">PLANNED</span>
+          <h3>Creator Studio</h3><p>Unified image, video and document creation workspaces.</p><span class="studio-action">Not enabled yet</span>
+        </article>
+        <article class="studio-card studio-launch-card studio-card-planned">
+          <span class="studio-icon">◈</span><span class="studio-state studio-state-planned">PLANNED</span>
+          <h3>Agent Marketplace</h3><p>Reusable, versioned agents and verified integrations.</p><span class="studio-action">Not enabled yet</span>
+        </article>
+        <article class="studio-card studio-launch-card studio-card-planned">
+          <span class="studio-icon">⌬</span><span class="studio-state studio-state-planned">PLANNED</span>
+          <h3>HAPI-1 Model Lab</h3><p>Model training, checkpoint evaluation and managed deployment after readiness.</p><span class="studio-action">Not connected yet</span>
+        </article>
+      </div>
+      <section class="studio-note"><strong>One account · clear boundaries</strong><p>Agent profiles and notes are saved in this browser on this device. Agent runs and website generation send your task and selected instructions to the signed-in BITTU API and its configured provider. Website previews are sandboxed and export does not publish a site. BhashaX uses external OCR and translation services; avoid confidential files.</p></section>
     </section>
 
-    <section class="studio-section studio-workspace" id="agentStudio">
-      <div class="studio-section-heading"><div><p class="eyebrow">01 · PERSONAL AI TEAM</p><h2>AI Agent Studio</h2></div><span class="studio-count">Create · Save · Delegate</span></div>
+    <section class="studio-section studio-workspace studio-view" id="agentStudio" hidden>
+      <div class="studio-section-heading"><div><p class="eyebrow">01 · PERSONAL AI TEAM</p><h2>AI Agent Studio</h2></div><button class="secondary compact studio-view-back" type="button" data-studio-back>← All Studio tools</button></div>
       <p class="studio-intro">Make a specialist agent without coding. Add instructions and your own context, then run it through BITTU. Agents are configurable prompt profiles—not separately trained AI models.</p>
       <div class="studio-two-column">
         <div class="studio-panel">
@@ -66,8 +99,8 @@
       </div>
     </section>
 
-    <section class="studio-section studio-workspace" id="websiteBuilder">
-      <div class="studio-section-heading"><div><p class="eyebrow">02 · TEXT TO WEBSITE</p><h2>AI Website Builder</h2></div><span class="studio-count">Generate · Preview · Export</span></div>
+    <section class="studio-section studio-workspace studio-view" id="websiteBuilder" hidden>
+      <div class="studio-section-heading"><div><p class="eyebrow">02 · TEXT TO WEBSITE</p><h2>AI Website Builder</h2></div><button class="secondary compact studio-view-back" type="button" data-studio-back>← All Studio tools</button></div>
       <p class="studio-intro">Describe the website in plain language. BITTU generates a self-contained HTML page, then you can inspect it in an isolated preview and export the file. Publishing is not automatic.</p>
       <div class="studio-panel">
         <form id="websiteForm" class="studio-form">
