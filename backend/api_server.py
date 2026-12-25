@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from backend.cloud_memory import CloudMemoryStore
 from backend.security import SecurityManager
 from brain.ai_brain import AIBrain
+from brain.youtube import normalize_youtube_url
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("BITTU_API")
@@ -95,7 +96,17 @@ class VisionAnalyzeRequest(BaseModel):
 class DocumentAnalyzeRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=1500)
     pdf_base64: str = Field(..., min_length=100, max_length=7_100_000)
+    provider: Optional[str] = Field(default=None, max_length=50)
     selected_model: Optional[str] = Field(default=None, max_length=200)
+
+
+class YouTubeAnalyzeRequest(BaseModel):
+    url: str = Field(..., min_length=16, max_length=2048)
+    question: str = Field(
+        default="Summarize this public YouTube video in simple Hindi with key points.",
+        min_length=1,
+        max_length=1500,
+    )
 
 
 class ImageSearchRequest(BaseModel):
@@ -316,10 +327,23 @@ def chat(
     message = request.message.strip()
     session_id = request.session_id.strip()
     selected_model = (request.selected_model or "").strip() or None
+    selected_provider = (request.provider or "").strip().lower() or None
+    if selected_provider == "auto":
+        selected_provider = None
+    if selected_provider and selected_provider not in ai_brain.router.provider_order:
+        raise HTTPException(
+            status_code=400,
+            detail="This AI provider is not enabled in the BITTU server configuration.",
+        )
     if selected_model and not _is_free_openrouter_model(selected_model):
         raise HTTPException(
             status_code=400,
             detail="Only OpenRouter free model IDs are allowed in the BITTU Multi-AI Hub.",
+        )
+    if selected_model and selected_provider not in (None, "openrouter"):
+        raise HTTPException(
+            status_code=400,
+            detail="Choose OpenRouter when selecting an OpenRouter model.",
         )
 
     if not security.validate_input(message):
@@ -386,7 +410,7 @@ def chat(
         model_started = time.perf_counter()
         answer = request_brain.ask(
             message,
-            provider="openrouter" if selected_model else request.provider,
+            provider="openrouter" if selected_model else selected_provider,
             selected_model=selected_model,
             memory_context=merged_memory,
             conversation_history=conversation_history,
@@ -602,10 +626,23 @@ def analyze_pdf_document(
     question = request.question.strip()
     if not security.validate_input(question, max_length=1500):
         raise HTTPException(status_code=400, detail="Invalid document question.")
+    selected_provider = (request.provider or "").strip().lower() or None
+    if selected_provider == "auto":
+        selected_provider = None
+    if selected_provider and selected_provider not in ai_brain.router.provider_order:
+        raise HTTPException(
+            status_code=400,
+            detail="This AI provider is not enabled in the BITTU server configuration.",
+        )
     if request.selected_model and not _is_free_openrouter_model(request.selected_model):
         raise HTTPException(
             status_code=400,
             detail="Only OpenRouter free model IDs are allowed in BITTU document analysis.",
+        )
+    if request.selected_model and selected_provider not in (None, "openrouter"):
+        raise HTTPException(
+            status_code=400,
+            detail="Choose OpenRouter when selecting an OpenRouter model.",
         )
 
     user_id, _ = authenticate_supabase_user(authorization)
@@ -631,6 +668,7 @@ def analyze_pdf_document(
     try:
         result = ai_brain.router.generate_with_fallback(
             prompt,
+            preferred_provider=selected_provider,
             selected_model=request.selected_model,
         )
         if not result.get("success") or not str(result.get("answer") or "").strip():
@@ -657,6 +695,73 @@ def analyze_pdf_document(
         raise HTTPException(
             status_code=503,
             detail="BITTU could not process this PDF right now.",
+        ) from exc
+
+
+@app.post("/video/youtube/analyze")
+def analyze_youtube_video(
+    request: YouTubeAnalyzeRequest,
+    http_request: Request,
+    authorization: Optional[str] = Header(default=None),
+):
+    """Summarize a public YouTube URL with Gemini video understanding.
+
+    Video bytes are handled by Google's Gemini service. BITTU does not download
+    or store the video, transcript, or request in chat memory.
+    """
+    question = request.question.strip()
+    if not security.validate_input(question, max_length=1500):
+        raise HTTPException(status_code=400, detail="Invalid video question.")
+    try:
+        video_url = normalize_youtube_url(request.url)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    user_id, _ = authenticate_supabase_user(authorization)
+    client_id = f"{user_id}:{get_client_id(http_request)}"
+    if security.is_rate_limited(client_id):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many requests. Please try again shortly.",
+            headers={"Retry-After": "60"},
+        )
+
+    if "gemini" not in ai_brain.router.provider_order:
+        raise HTTPException(
+            status_code=503,
+            detail="Gemini is not enabled in the BITTU server configuration.",
+        )
+    gemini = ai_brain.router.providers.get("gemini")
+    if gemini is None or not gemini.get_status().get("available", False):
+        raise HTTPException(
+            status_code=503,
+            detail="YouTube summary needs a configured Gemini API key on the BITTU server.",
+        )
+
+    prompt = (
+        "You are BITTU, a careful study and video assistant. Analyze only the "
+        "video supplied in this request. Do not invent scenes, quotes, or timestamps. "
+        "If a detail is unclear, say so. Match the user's language.\n\n"
+        f"User request: {question}\n"
+        "Give a clear, structured answer. When asked for timestamps, include them "
+        "only when the video input provides reliable timing information."
+    )
+    try:
+        started = time.perf_counter()
+        answer = gemini.generate_youtube_video(video_url, prompt)
+        elapsed_ms = int((time.perf_counter() - started) * 1000)
+        return {
+            "success": True,
+            "answer": answer,
+            "provider": "gemini",
+            "video_stored": False,
+            "elapsed_ms": elapsed_ms,
+        }
+    except Exception as exc:
+        logger.warning("youtube_video_analysis_failed type=%s", type(exc).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail="Gemini could not analyze this video. It may be unavailable, private, or unsupported; try again or use a different public video.",
         ) from exc
 
 
