@@ -64,6 +64,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     private var explicitStopRequested = false
     private var speechMuted = false
     private var recognitionGeneration = 0
+    private var forceSystemRecognizer = false
     private var speechGeneration = 0
     private var activeUtteranceId: String? = null
     private lateinit var router: PhoneCommandRouter
@@ -227,7 +228,8 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         }
         try {
             recognizer?.destroy()
-            val onDeviceAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            val onDeviceAvailable = !forceSystemRecognizer &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
             recognizer = if (onDeviceAvailable) {
                 SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
@@ -246,6 +248,14 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                     publishChatListening(false)
                     val retryable = error == SpeechRecognizer.ERROR_NO_MATCH ||
                         error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                    if (onDeviceAvailable && !retryable && !stopping) {
+                        // Some handset speech packages do not include Hindi offline assets.
+                        // Fall back once to the system recognizer instead of abandoning the turn.
+                        forceSystemRecognizer = true
+                        Log.w(TAG, "on_device_speech_failed; falling_back_to_system error=$error")
+                        handler.post { if (!stopping) startRecognition() }
+                        return
+                    }
                     if (retryable && !stopping) {
                         // Continuous Live Talk must survive ordinary silence. A
                         // wake-word handoff gets one retry, then returns to wake listening.
