@@ -125,8 +125,8 @@ class BittuV2Core(context: Context) {
         val sessions = readChatSessions()
         val old = sessions.firstOrNull { it.id == id }
         val firstUserLine = transcript.lineSequence()
-            .firstOrNull { it.startsWith("YOU:") }
-            ?.substringAfter("YOU:")
+            .firstOrNull { it.startsWith("YOU:") || it.startsWith("Aap:") || it.startsWith("USER:") }
+            ?.substringAfter(":")
             ?.trim()
             .orEmpty()
         val title = if (firstUserLine.isBlank()) {
