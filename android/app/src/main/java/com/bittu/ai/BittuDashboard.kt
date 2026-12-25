@@ -70,6 +70,8 @@ class BittuDashboard(
     internal val onLogout: () -> Unit,
     internal val onPrivacyPolicy: () -> Unit,
     internal val onDeleteAccount: () -> Unit,
+    private val onLoadMemory: () -> List<String>,
+    private val onDeleteMemory: (String, (Boolean) -> Unit) -> Unit,
     private val onSignIn: () -> Unit
 ) {
     // BITTU Premium Dark design tokens.
@@ -248,6 +250,7 @@ class BittuDashboard(
             "assistant" -> assistantSetupScreen()
             "privacy" -> privacyScreen()
             "settings" -> settingsScreen()
+            "memory" -> memoryScreen()
             else -> homeScreen()
         }
         if (page.childCount > 0) page.removeViewAt(page.childCount - 1)
@@ -1484,6 +1487,81 @@ class BittuDashboard(
                 "Account deletion is permanent. Verify the account and data scope before confirming.",
                 10f, muted
             ).apply { setPadding(0, dp(12), 0, dp(8)) })
+        }
+    }
+
+    private fun memoryScreen() {
+        pageHeader("BITTU Memory", "Sirf woh baatein jo aapne BITTU se explicitly yaad rakhne ko kahi hain.")
+        pageBody.addView(statePanel(
+            "MEMORY CONTROL",
+            "Saved notes yahan dekhein aur ek-ek karke delete karein. Normal chat automatically permanent memory mein add nahi hoti.",
+            cyan,
+            "▤"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(9) })
+
+        pageBody.addView(statePanel(
+            if (currentUserId.isNullOrBlank()) "LOCAL GUEST MEMORY" else "SIGNED-IN ACCOUNT MEMORY",
+            if (currentUserId.isNullOrBlank())
+                "Guest mode mein notes sirf isi phone par hain; cloud sync ke liye sign in karein."
+            else
+                "Signed-in mode mein notes aapke authenticated account ke cloud memory snapshot se sync hote hain.",
+            if (currentUserId.isNullOrBlank()) BittuDesignSystem.Warning else cyan,
+            if (currentUserId.isNullOrBlank()) "!" else "●"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(9) })
+
+        val items = onLoadMemory()
+        if (items.isEmpty()) {
+            pageBody.addView(statePanel(
+                "NO SAVED NOTES",
+                "Abhi koi note saved nahi hai. Chat mein 'BITTU, yaad rakhna: ...' bolkar ya likhkar note save karein.",
+                muted,
+                "○"
+            ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2))
+            return
+        }
+
+        pageBody.addView(sectionHeader("SAVED NOTES · ${items.size}"), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
+            bottomMargin = dp(6)
+        })
+        items.forEach { note ->
+            val noteRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(BittuDesignSystem.Surface, 16).apply {
+                    setStroke(dp(1), BittuDesignSystem.Border)
+                }
+                setPadding(dp(12), dp(9), dp(8), dp(9))
+            }
+            noteRow.addView(label(note, 12f, primaryText).apply {
+                maxLines = 8
+                setLineSpacing(dp(2).toFloat(), 1.04f)
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) })
+            noteRow.addView(compactButton("DELETE").apply {
+                setTextColor(Color.WHITE)
+                setOnClickListener {
+                    AlertDialog.Builder(activity)
+                        .setTitle("Delete this saved memory?")
+                        .setMessage("BITTU will remove this note from the current profile. Cloud deletion is shown as successful only after the server confirms.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("DELETE") { _, _ ->
+                            onDeleteMemory(note) { deleted ->
+                                activity.runOnUiThread {
+                                    if (activePage != "memory") return@runOnUiThread
+                                    if (deleted) {
+                                        Toast.makeText(activity, "Memory deleted.", Toast.LENGTH_SHORT).show()
+                                        openPage("memory")
+                                    } else {
+                                        Toast.makeText(activity, "Delete failed. The saved note was kept.", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }
+                        }
+                        .show()
+                }
+            }, lp(dp(70), dp(38)))
+            pageBody.addView(noteRow, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
+                topMargin = dp(7)
+            })
         }
     }
 

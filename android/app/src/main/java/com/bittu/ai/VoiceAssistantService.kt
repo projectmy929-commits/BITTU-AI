@@ -281,12 +281,13 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                     publishChatListening(false)
                     val retryable = error == SpeechRecognizer.ERROR_NO_MATCH ||
                         error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-                    if (onDeviceAvailable && !retryable && !stopping) {
-                        // The installed offline speech package may not contain a Hindi model.
-                        // Switch once to Android’s normal recognizer instead of dropping the turn.
+                    if (onDeviceAvailable && !stopping &&
+                        (error == SpeechRecognizer.ERROR_NO_MATCH || !retryable)) {
+                        // Some bundled/on-device recognizers report Hindi no-match as ERROR_NO_MATCH (7).
+                        // Try Android's system recognizer once instead of repeatedly restarting the same model.
                         forceSystemRecognizer = true
                         usingOnDeviceRecognizer = false
-                        android.util.Log.w("BITTU_VOICE", "on_device_speech_failed; using_system_recognizer error=$error")
+                        android.util.Log.w("BITTU_VOICE", "on_device_speech_fallback error=$error using=system")
                         recognizer?.destroy()
                         recognizer = null
                         handler.post { if (!stopping) startRecognition() }
@@ -684,12 +685,15 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 setRequestProperty("Authorization", "Bearer $token")
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
+            val content = bittuCore.memoryContext().take(4000)
             val payload = JSONObject()
                 .put("session_id", bittuCore.sessionId)
-                .put("content", bittuCore.memoryContext())
+                .put("content", content)
                 .toString()
             connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-            if (connection.responseCode !in 200..299) {
+            val code = connection.responseCode
+            android.util.Log.i("BITTU_MEMORY", "voice_cloud_put status_code=$code content_chars=${content.length}")
+            if (code !in 200..299) {
                 handler.post { speak("Cloud memory sync nahi ho payi. Internet dobara check karein.") }
             }
         } catch (_: Exception) {
