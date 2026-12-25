@@ -518,8 +518,11 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                                             speakable.lastIndexOf(' ', 120).takeIf { it >= 72 }?.plus(1)
                                         } else null
                                         val sourceReached = sourceStart < buffered.length
-                                        val cutAt = sentenceEnd ?: clauseEnd ?: safeWordEnd
-                                            ?: if (sourceReached) speakable.length else 0
+                                        val cutAt = if (sourceReached) {
+                                            speakable.length
+                                        } else {
+                                            sentenceEnd ?: clauseEnd ?: safeWordEnd ?: 0
+                                        }
                                         if (cutAt > 0 && speakable.isNotBlank()) {
                                             val chunk = speakable.substring(0, cutAt).trim()
                                             if (chunk.isNotBlank()) {
