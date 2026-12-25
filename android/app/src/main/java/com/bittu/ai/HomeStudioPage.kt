@@ -303,7 +303,7 @@ internal class HomeStudioPage(
     private fun addButton(parent: LinearLayout, text: String, onClick: () -> Unit) {
         val button = label(text, 12f, white, true).apply {
             gravity = Gravity.CENTER
-            background = roundedGradient(intArrayOf(accent, Color.rgb(88, 25, 40)), 15)
+            background = roundedGradient(intArrayOf(accent, BittuDesignSystem.Selection), 15)
             setPadding(dp(12), dp(14), dp(12), dp(14))
             minHeight = dp(48)
             setOnClickListener { onClick() }
