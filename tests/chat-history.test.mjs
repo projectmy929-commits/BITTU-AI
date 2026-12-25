@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeConversationTitle, normalizeChatStore, MAX_CHAT_COUNT, MAX_MESSAGES_PER_CHAT } from "../web/chat-history.mjs";
+import {
+  makeConversationTitle,
+  normalizeChatStore,
+  MAX_CHAT_COUNT,
+  MAX_MESSAGES_PER_CHAT,
+  MAX_MESSAGE_CHARS,
+  MAX_CONVERSATION_CHARS
+} from "../web/chat-history.mjs";
 
 test("normalizes titles and keeps a concise first-message title", () => {
   assert.equal(makeConversationTitle("  Build   my\nwebsite  "), "Build my website");
@@ -26,7 +33,7 @@ test("keeps only safe conversation and message shapes", () => {
   assert.deepEqual(result.conversations[0].messages.map((item) => item.role), ["user","assistant"]);
 });
 
-test("bounds history, messages and message text length", () => {
+test("bounds browser history count, messages, individual message size and total transcript size", () => {
   const conversations = Array.from({ length: MAX_CHAT_COUNT + 4 }, (_, index) => ({
     id:"conversation-" + index,
     createdAt:index,
@@ -38,7 +45,8 @@ test("bounds history, messages and message text length", () => {
   const result = normalizeChatStore({ conversations });
   assert.equal(result.conversations.length, MAX_CHAT_COUNT);
   assert.equal(result.conversations[0].messages.length, MAX_MESSAGES_PER_CHAT);
-  assert.equal(result.conversations[0].messages[0].text.length, 20000);
+  assert.equal(result.conversations[0].messages[0].text.length, MAX_MESSAGE_CHARS);
+  assert.ok(result.conversations[0].messages.reduce((sum, item) => sum + item.text.length, 0) <= MAX_CONVERSATION_CHARS);
 });
 
 test("repairs an invalid selected conversation", () => {
