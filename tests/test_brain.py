@@ -137,12 +137,18 @@ class TestBITTUBrain(unittest.TestCase):
             ai_mode="online",
         )
 
-        answer = brain.ask("Explain gravity", voice_mode=True, persist_memory=False)
+        answer = brain.ask(
+            "Explain gravity",
+            voice_mode=True,
+            input_language="hi-IN",
+            persist_memory=False,
+        )
 
         self.assertEqual(answer, "Gravity attracts objects with mass.")
         system_prompt = router.generate_with_fallback.call_args.kwargs["system_prompt"]
         self.assertIn("VOICE RESPONSE MODE", system_prompt)
         self.assertIn("1–3 short sentences", system_prompt)
+        self.assertIn("Detected input language (BCP 47): hi-IN", system_prompt)
 
     def test_ai_router_creation(self):
         from brain.ai_router import AIRouter
