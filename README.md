@@ -5,8 +5,8 @@ BITTU AI is a Hindi/Hinglish personal Android assistant with its own authenticat
 ## Architecture
 
 - **Android app:** Kotlin, Android SDK 36, min SDK 23, Gradle 8.11.1, Java/Kotlin 17.
-- **BITTU API:** FastAPI on Render. Android uses the existing authenticated `/chat` route; external clients can use the OpenAI-compatible `/v1/chat/completions` route.
-- **Online brain:** OpenAI-compatible model routing plus a dedicated Multi-AI Hub. The Android Hub defaults to OpenRouter's free router and only accepts model IDs that end in `:free`; the backend remains the authority for provider selection.
+- **BITTU API:** FastAPI on Render. Typed chat uses authenticated JSON `/chat`; Live Talk uses authenticated SSE `/chat/stream` for incremental text delivery. External clients can use `/v1/chat/completions`.
+- **Online brain:** An owner-hosted OpenAI-compatible model configured by `BITTU_MODEL_BASE_URL` and `BITTU_MODEL_NAME` is the primary product model. OpenRouter's free models are an optional fallback/demo inside Multi-AI Hub; normal chat defaults to `Auto` and does not force a free model.
 - **Offline brain:** Local command handling and supported offline responses remain available.
 - **Authentication:** Supabase Auth email/password. Android stores access/refresh tokens encrypted with AES-GCM using Android Keystore.
 - **Cloud memory:** Supabase PostgreSQL. User-scoped Row Level Security protects `bittu_messages`, `bittu_session_memories`, and `bittu_chat_requests`.
@@ -22,7 +22,7 @@ The default provider order is:
 
 The router tries the next enabled provider when the current one is unavailable or returns an error. Gemini, Groq, DeepSeek, Claude, and other integrations are not selected unless explicitly added to `AI_PROVIDER_ORDER`.
 
-**Important:** BITTU's custom provider is the API connector, not an AI model or a GPU host. A working online brain still needs a running model server and a model. Render's existing free API service is not a GPU inference server. Until `BITTU_MODEL_BASE_URL` and `BITTU_MODEL_NAME` are configured for a reachable model endpoint (or an OpenRouter key is supplied), online model generation will remain unavailable. No model is silently invented or downloaded by the backend.
+**Important:** BITTU's custom provider is the API connector, not an AI model or a GPU host. Render's API service is not a GPU inference server. The stable online brain requires a reachable always-on OpenAI-compatible model host and its exact model ID in `BITTU_MODEL_BASE_URL` and `BITTU_MODEL_NAME`. OpenRouter remains a bounded fallback and the optional Multi-AI demo; it is not a substitute for provisioning the primary model. No model host or paid inference service is silently invented or enabled.
 
 ## Live Talk and device testing
 
@@ -34,7 +34,7 @@ The router tries the next enabled provider when the current one is unavailable o
 6. Say “Bittu band” or press **Stop listening** to end the session and release the microphone.
 7. Test on Wi-Fi and mobile data separately. Speech recognition availability and TTS voice quality depend on the phone's selected speech services and installed language data.
 
-Live Talk uses Android speech recognition plus the BITTU server chat API and Android text-to-speech. It reduces repeated taps, but the AI answer still waits for a complete server response; it is not live token-by-token or full-duplex audio streaming.
+Live Talk uses Android speech recognition, authenticated `/chat/stream` SSE and Android TextToSpeech. It starts speaking sentence-sized chunks as the server emits them, before the complete answer has arrived. It remains turn-by-turn speech, not simultaneous full-duplex audio.
 
 ## Tiyan, Multi-AI and Admin workspaces
 
@@ -60,7 +60,7 @@ Configure these on the existing `BITTU-AI` web service. Keep all credentials in 
 | `BITTU_MODEL_BASE_URL` | For custom brain | HTTPS base URL ending in `/v1` for the owner-hosted OpenAI-compatible model service. |
 | `BITTU_MODEL_NAME` | For custom brain | Exact model identifier accepted by that service. |
 | `BITTU_MODEL_API_KEY` | When required by host | Server-side credential for the custom model service. May be omitted for a secured endpoint that does not require one. |
-| `BITTU_MODEL_TIMEOUT` | Optional | Custom-model request timeout in seconds; defaults to 20 and is capped at 60. |
+| `BITTU_MODEL_TIMEOUT` | Optional | Primary-model request timeout in seconds; defaults to 18 and is capped at 20. |
 | `BITTU_OPENROUTER_TIMEOUT` | Optional fallback | OpenRouter request timeout in seconds; defaults to 18. |
 | `OPENROUTER_API_KEY` | Optional fallback | Server-side OpenRouter key. |
 | `OPENROUTER_MODEL` | Optional fallback | Defaults to `tencent/hy4-flash:free`. The provider rejects paid model IDs. |
@@ -127,7 +127,7 @@ Example body:
 }
 ```
 
-Keep the same `session_id` for a conversation to restore its Supabase chat history. Session IDs must follow `bittu-v2-{client-label}-{UUID}`; the label can contain 1-32 letters, numbers, underscores or hyphens. If omitted, the API creates a secure API-scoped UUID session. Streaming is not implemented. API access requires an authenticated Supabase user; the app must not contain a shared server secret.
+Keep the same `session_id` for a conversation to restore its Supabase chat history. Session IDs must follow `bittu-v2-{client-label}-{UUID}`; the label can contain 1-32 letters, numbers, underscores or hyphens. If omitted, the API creates a secure API-scoped UUID session. Live Talk uses authenticated `POST /chat/stream` (SSE); typed chat keeps the JSON `POST /chat` contract. API access requires an authenticated Supabase user; the app must not contain a shared server secret.
 
 ## Search setup
 
@@ -172,7 +172,7 @@ BhashaX still uses public third-party services: MyMemory receives extracted text
 
 CSS and visual styling are not security controls. BITTU's security must be enforced by the Android platform and backend. The current code includes Supabase bearer-token authentication for protected API routes, user-scoped database RLS, request/session input validation, request rate limiting, exact-origin CORS allow-listing when configured, HTTPS-only app network traffic, and server-side provider secrets. Never put model/API secrets or Supabase service-role credentials in Android code, CSS, JavaScript bundles, or the public repository.
 
-The current in-process rate limiter is local to the running API process; it is not a distributed abuse-prevention system across multiple instances and it resets when the process restarts. Before scaling, move rate-limit counters to a shared server-side store such as the already provisioned Valkey service, add monitoring/alerting, and perform a separate security review. No application can be guaranteed “unhackable”; these controls reduce risk but do not replace updates, monitoring, and authorized testing.
+Authenticated API rate limits are keyed by the verified Supabase user UUID and stored atomically in the provisioned Render Valkey service through the `REDIS_URL` internal connection. If Valkey is temporarily unreachable, the API degrades to a bounded in-process limiter and `/health` reports that state; this fallback is not distributed protection. RLS and bearer-token authentication remain unchanged. No application can be guaranteed “unhackable”; these controls reduce risk but do not replace updates, monitoring, and authorized security testing.
 
 ## BITTU Command Center and local plugins
 
@@ -192,10 +192,10 @@ The current in-process rate limiter is local to the running API process; it is n
 ## GitHub Actions and release artifacts
 
 - **BITTU AI Quality Gate** runs Python checks/tests and Android build verification.
-- **BITTU AI Android APK** builds a debug APK and, on trusted pushes/dispatches to `main`, a signed release APK plus Play Store AAB when signing secrets are configured.
+- **BITTU AI Android APK** builds a debug APK on pull requests. Only pushes or manual dispatches targeting `main` can create the signed release APK and Play Store AAB when signing secrets are configured.
 - Required release secrets: `BITTU_KEYSTORE_BASE64`, `BITTU_KEYSTORE_PASSWORD`, `BITTU_KEY_ALIAS`, and `BITTU_KEY_PASSWORD`.
-- Pull-request builds do not receive release signing secrets. Do not distribute a debug APK as a production release.
-- Android application ID remains com.bittu.ai; the next configured baseline versionCode is 137 so an update can replace the previously shared build (verify the Play Console's latest uploaded code before final upload).
+- Pull-request and non-main workflow builds never consume release signing secrets and never create a signed APK/AAB. Only `main` creates distributable signed artifacts. Do not distribute a debug APK as a production release.
+- Android application ID remains `com.bittu.ai`. `android/version.properties` is the single source of truth for Play Console `versionCode`; the previous signed build was 279 and the next release is set to 280. Increment this property once for each new Play Console release.
 
 ## Development
 
@@ -228,4 +228,4 @@ The Android Home screen and Command Center expose an AI Feature Studio for:
 - YouTube URL discussion prompts. Full video understanding is not guaranteed: when public transcript/captions are unavailable, the user is asked to provide the transcript instead of receiving invented content.
 - Pasted CSV/table/JSON/text analysis through the current chat model, bounded to 6,000 characters per submission.
 
-The Feature Studio also provides shortcuts to the existing Voice, Search, Multi-AI, Tiyan, Bhasha-X, Photo Studio and Power Button workspaces. It labels image generation/editing, video/music generation, Google OAuth account access, live camera/screen sharing, temporary non-persistent chat, and direct PDF/XLSX analytics as not yet connected. The Plugin Hub currently launches installed apps; it does not access Gmail/Calendar/Drive account data. Android app versionCode baseline is 140.
+The Feature Studio also provides shortcuts to the existing Voice, Search, Multi-AI, Tiyan, Bhasha-X, Photo Studio and Power Button workspaces. It labels image generation/editing, video/music generation, Google OAuth account access, live camera/screen sharing, temporary non-persistent chat, and direct PDF/XLSX analytics as not yet connected. The Plugin Hub currently launches installed apps; it does not access Gmail/Calendar/Drive account data. Android `versionCode` is maintained only in `android/version.properties`.
