@@ -23,13 +23,13 @@ internal class HomeStudioPage(
     private val prefs by lazy {
         activity.getSharedPreferences("bittu_home_studio_v1", Context.MODE_PRIVATE)
     }
-    private val screenBackground = Color.rgb(5, 8, 17)
-    private val panel = Color.rgb(17, 25, 43)
-    private val inputBackground = Color.rgb(22, 29, 48)
-    private val accent = Color.rgb(91, 105, 255)
-    private val cyan = Color.rgb(69, 231, 245)
-    private val muted = Color.rgb(155, 166, 190)
-    private val white = Color.WHITE
+    private val screenBackground = BittuDesignSystem.Background
+    private val panel = BittuDesignSystem.Surface
+    private val inputBackground = BittuDesignSystem.Field
+    private val accent = BittuDesignSystem.Accent
+    private val cyan = BittuDesignSystem.AccentSoft
+    private val muted = BittuDesignSystem.TextSecondary
+    private val white = BittuDesignSystem.TextPrimary
     private lateinit var root: LinearLayout
 
     fun create(): View {
@@ -59,7 +59,7 @@ internal class HomeStudioPage(
             "🧠  AI EMPLOYEE STUDIO",
             "Research, content, data analysis aur workflow planning ke liye apna AI employee setup karein aur task BITTU se run karayein.",
             "OPEN EMPLOYEE STUDIO",
-            Color.rgb(37, 145, 132)
+            BittuDesignSystem.AccentSoft
         ) { showEmployeeStudio() }, params(bottom = 14))
         root.addView(label("STUDIO CAPABILITIES", 11f, cyan, true), params(bottom = 6))
         listOf(
@@ -278,12 +278,14 @@ internal class HomeStudioPage(
             }
             background = rounded(inputBackground, 15)
             setPadding(dp(13), dp(11), dp(13), dp(11))
+            minHeight = dp(48)
+            contentDescription = hintText
         }
 
     private fun featureCard(
         heading: String, description: String, cta: String, color: Int, onClick: () -> Unit
     ): View = column().apply {
-        background = rounded(panel, 20)
+        background = BittuDesignSystem.elevatedPanel(activity, 20)
         setPadding(dp(15), dp(15), dp(15), dp(15))
         addView(label(heading, 15f, white, true), params(bottom = 7))
         addView(label(description, 11f, muted), params(bottom = 12))
@@ -292,7 +294,7 @@ internal class HomeStudioPage(
     }
 
     private fun infoPanel(heading: String, message: String): View = column().apply {
-        background = rounded(Color.rgb(20, 34, 54), 16)
+        background = rounded(BittuDesignSystem.SurfaceElevated, 16)
         setPadding(dp(13), dp(11), dp(13), dp(11))
         addView(label(heading, 10f, cyan, true), params(bottom = 4))
         addView(label(message, 10f, muted))
@@ -301,8 +303,9 @@ internal class HomeStudioPage(
     private fun addButton(parent: LinearLayout, text: String, onClick: () -> Unit) {
         val button = label(text, 12f, white, true).apply {
             gravity = Gravity.CENTER
-            background = roundedGradient(intArrayOf(accent, Color.rgb(54, 70, 155)), 15)
+            background = roundedGradient(intArrayOf(accent, Color.rgb(88, 25, 40)), 15)
             setPadding(dp(12), dp(14), dp(12), dp(14))
+            minHeight = dp(48)
             setOnClickListener { onClick() }
         }
         parent.addView(button, params(height = 50, top = 7, bottom = 2))

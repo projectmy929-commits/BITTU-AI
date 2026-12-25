@@ -7,7 +7,10 @@ import android.app.role.RoleManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.Uri
@@ -31,6 +34,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
@@ -61,13 +65,59 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingContactAction: String = PhoneCommandRouter.ContactAction.CALL.name
     private var pendingWakeWordStart = false
     private var pendingLiveTalkStart = false
+    private var pendingAssistantListen = false
+    private var assistantInvocationPending = false
+    private var sessionRestoreComplete = false
     private var pendingVisionQuestion = "Is photo mein kya dikh raha hai? Simple Hindi mein samjhao."
     private var pendingBhashaXFileCallback: ValueCallback<Array<Uri>>? = null
     private val networkExecutor = Executors.newSingleThreadExecutor()
+    // Health probes must never queue ahead of a real chat request on the same executor.
+    private val healthExecutor = Executors.newSingleThreadExecutor()
     private val pendingAiMessages = ConcurrentHashMap.newKeySet<String>()
     private val serverHealthCheckInFlight = AtomicBoolean(false)
     @Volatile private var lastServerHealthCheckAt = 0L
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var voiceChatReceiverRegistered = false
+    private var voiceRequestThinking = false
+
+    private val voiceChatReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                VoiceAssistantService.ACTION_CHAT_TRANSCRIPT -> {
+                    drainPendingVoiceTranscript()
+                }
+                VoiceAssistantService.ACTION_CHAT_THINKING -> {
+                    voiceRequestThinking = intent.getBooleanExtra(
+                        VoiceAssistantService.EXTRA_CHAT_THINKING, false
+                    )
+                    val isThinking = voiceRequestThinking || pendingAiMessages.isNotEmpty()
+                    dashboard?.setThinking(isThinking)
+                    if (::status.isInitialized) {
+                        status.text = if (isThinking) {
+                            "BITTU जवाब तैयार कर रहा है…"
+                        } else {
+                            "BITTU ready hai."
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun registerVoiceChatReceiver() {
+        if (voiceChatReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(VoiceAssistantService.ACTION_CHAT_TRANSCRIPT)
+            addAction(VoiceAssistantService.ACTION_CHAT_THINKING)
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(voiceChatReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(voiceChatReceiver, filter)
+        }
+        voiceChatReceiverRegistered = true
+    }
 
     companion object {
         private const val MIC_REQUEST = 101
@@ -82,6 +132,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val PRIVACY_POLICY_URL = "https://bittu-ai-web.onrender.com/privacy.html"
         private const val BHASHAX_URL = "https://projectmy929-commits.github.io/BhashaX/"
         const val EXTRA_START_LISTENING = "com.bittu.ai.EXTRA_START_LISTENING"
+        const val EXTRA_ASSISTANT_INVOCATION = "com.bittu.ai.EXTRA_ASSISTANT_INVOCATION"
         const val EXTRA_PENDING_TORCH_COMMAND = "com.bittu.ai.EXTRA_PENDING_TORCH_COMMAND"
         const val EXTRA_CONTACT_ACTION = "com.bittu.ai.EXTRA_CONTACT_ACTION"
         private const val CONTACT_PICK_REQUEST = 105
@@ -92,6 +143,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         pendingContactAction = savedInstanceState?.getString(STATE_PENDING_CONTACT_ACTION)
             ?: PhoneCommandRouter.ContactAction.CALL.name
+        assistantInvocationPending = isAssistantInvocation(intent)
 
         bittuCore = BittuV2Core(this)
         authRepository = SupabaseAuthRepository(this)
@@ -109,6 +161,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
+                    sessionRestoreComplete = true
                     if (session != null) {
                         createAssistantDashboard()
                         status.text = if (cloudMemorySynced) {
@@ -116,6 +169,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         } else {
                             "BITTU signed in. Local memory kept; cloud sync pending."
                         }
+                        if (assistantInvocationPending) consumeAssistantInvocation()
+                    } else if (assistantInvocationPending) {
+                        // The system assistant must still be useful without an account:
+                        // allow local phone commands, but keep cloud AI/auth gated.
+                        bittuCore.setAccountId(null)
+                        createAssistantDashboard()
+                        status.text = "Guest assistant ready. Sign in for cloud AI and memory."
                     } else {
                         showAuthScreen("Sign in to use AI chat and permanent cloud memory.")
                     }
@@ -123,7 +183,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (_: Exception) {
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        showAuthScreen("Sign-in check needs internet. You can use local commands offline.")
+                        sessionRestoreComplete = true
+                        if (assistantInvocationPending) {
+                            bittuCore.setAccountId(null)
+                            createAssistantDashboard()
+                            status.text = "Offline guest assistant ready. Cloud AI needs sign-in and internet."
+                        } else {
+                            showAuthScreen("Sign-in check needs internet. You can use local commands offline.")
+                        }
                     }
                 }
             }
@@ -368,14 +435,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onToggleMute = { toggleSpeechMute() },
             onLogout = { confirmSignOut() },
             onPrivacyPolicy = { openPrivacyPolicy() },
-            onDeleteAccount = { confirmDeleteAccount() }
+            onDeleteAccount = { confirmDeleteAccount() },
+            onSignIn = { showAuthScreen("Sign in to unlock BITTU cloud AI and memory.") }
         )
         setContentView(dashboard!!.create())
+        registerVoiceChatReceiver()
+        drainPendingVoiceTranscript()
         registerNetworkMonitor()
         handleContactPickerIntent(intent)
 
-        if (intent.getBooleanExtra(EXTRA_START_LISTENING, false)) {
-            status.post { requestMicrophoneAndListen() }
+        if (assistantInvocationPending || isAssistantInvocation(intent)) {
+            consumeAssistantInvocation()
         }
         intent.getStringExtra(EXTRA_PENDING_TORCH_COMMAND)?.let { command ->
             status.post {
@@ -388,6 +458,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+        restoreWakeWordIfEnabled()
+    }
+
+    private fun restoreWakeWordIfEnabled() {
+        val prefs = getSharedPreferences("bittu_wake_word_status", MODE_PRIVATE)
+        if (!prefs.getBoolean("enabled", false)) return
+
+        val microphoneGranted =
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (!microphoneGranted || !notificationsGranted) {
+            prefs.edit()
+                .putString("message", "Hey Bittu paused. Microphone and notification permissions are required.")
+                .putBoolean("active", false)
+                .putBoolean("enabled", false)
+                .apply()
+            if (::status.isInitialized) {
+                status.text = "Hey Bittu paused — permissions required."
+            }
+            return
+        }
+        startWakeWordService()
     }
 
 
@@ -595,6 +688,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try { speechRecognizer?.stopListening() } catch (_: Exception) {}
         speechRecognizer?.destroy()
         speechRecognizer = null
+        getSharedPreferences("bittu_wake_word_status", MODE_PRIVATE).edit()
+            .putString("message", "Listening stopped. Microphone released.")
+            .putBoolean("active", false)
+            .putBoolean("enabled", false)
+            .apply()
         stopService(Intent(this, VoiceAssistantService::class.java))
         stopService(Intent(this, WakeWordService::class.java))
         statusOrNull("Listening stopped. Microphone released.")
@@ -627,15 +725,54 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (intent != null) {
             setIntent(intent)
             if (handlePasswordRecoveryIntent(intent)) return
-            if (dashboardCreated) {
-                handleContactPickerIntent(intent)
-                if (intent.getBooleanExtra(EXTRA_START_LISTENING, false)) {
-                    intent.removeExtra(EXTRA_START_LISTENING)
-                    status.post {
-                        if (!isFinishing && !isDestroyed) requestMicrophoneAndListen()
-                    }
+            if (isAssistantInvocation(intent)) {
+                assistantInvocationPending = true
+                if (sessionRestoreComplete && !dashboardCreated) {
+                    bittuCore.setAccountId(null)
+                    createAssistantDashboard()
                 }
+                if (dashboardCreated) consumeAssistantInvocation()
+            } else if (dashboardCreated) {
+                handleContactPickerIntent(intent)
             }
+        }
+    }
+
+    private fun isAssistantInvocation(source: Intent?): Boolean {
+        return BittuAssistantIntentPolicy.shouldStartListening(
+            action = source?.action,
+            startListeningExtra = source?.getBooleanExtra(EXTRA_START_LISTENING, false) == true,
+            assistantInvocationExtra = source?.getBooleanExtra(EXTRA_ASSISTANT_INVOCATION, false) == true
+        )
+    }
+
+    /** Consume one system assistant invocation and start one user-requested voice turn. */
+    private fun consumeAssistantInvocation() {
+        if (!assistantInvocationPending && !isAssistantInvocation(intent)) return
+        assistantInvocationPending = false
+        intent?.removeExtra(EXTRA_START_LISTENING)
+        intent?.removeExtra(EXTRA_ASSISTANT_INVOCATION)
+        if (intent?.action == Intent.ACTION_ASSIST) intent.action = null
+        dashboard?.showVoiceWorkspace()
+        status.post {
+            if (!isFinishing && !isDestroyed) startAssistantListening()
+        }
+    }
+
+    private fun startAssistantListening() {
+        stopListening()
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            status.text = "Speech recognition is unavailable on this phone."
+            speak("Is phone par speech recognition available nahi hai. Google speech services check karein.")
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED) {
+            status.text = "BITTU sun raha hai..."
+            startListening()
+        } else {
+            pendingAssistantListen = true
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MIC_REQUEST)
         }
     }
 
@@ -1093,6 +1230,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             PackageManager.PERMISSION_GRANTED) {
             startListening()
         } else {
+            pendingAssistantListen = false
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MIC_REQUEST)
         }
     }
@@ -1156,14 +1294,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun startWakeWordService() {
         pendingWakeWordStart = false
+        val wakePrefs = getSharedPreferences("bittu_wake_word_status", MODE_PRIVATE)
+        wakePrefs.edit()
+            .putString("message", "Hey Bittu service start ho rahi hai…")
+            .putBoolean("active", false)
+            .putBoolean("enabled", true)
+            .apply()
         try {
             val intent = Intent(this, WakeWordService::class.java).apply {
                 action = WakeWordService.ACTION_START
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
             else startService(intent)
-            status.text = "BITTU offline wake-word active hai."
+            status.text = "Hey Bittu service start ho rahi hai…"
+            status.postDelayed({
+                if (!isFinishing && !isDestroyed &&
+                    status.text.toString() == "Hey Bittu service start ho rahi hai…") {
+                    status.text = wakePrefs.getString(
+                        "message",
+                        "Wake-word startup status unavailable. Check the notification."
+                    )
+                }
+            }, 1800L)
         } catch (_: Exception) {
+            wakePrefs.edit()
+                .putString("message", "Wake-word service start nahi hui. Dobara BITTU kholkar try karein.")
+                .putBoolean("active", false)
+                .putBoolean("enabled", false)
+                .apply()
             status.text = "Wake-word start nahi hua. BITTU dobara kholkar try karein."
             Toast.makeText(this, "Wake-word service start nahi hui.", Toast.LENGTH_LONG).show()
         }
@@ -1210,6 +1368,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val message = results?.getStringArrayList(
                         SpeechRecognizer.RESULTS_RECOGNITION
                     )?.firstOrNull().orEmpty().trim()
+                    // A power-key assistant launch is a single turn. Release the
+                    // recognizer before starting network work or text-to-speech.
+                    speechRecognizer?.destroy()
+                    speechRecognizer = null
                     if (message.isNotBlank()) handleVoiceCommand(message)
                     else status.text = "Awaaz samajh nahi aayi. Dobara boliye."
                 }
@@ -1227,9 +1389,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }, 650L)
                         return
                     }
+                    speechRecognizer?.destroy()
+                    speechRecognizer = null
                     val message = speechErrorMessage(error)
                     status.text = "Voice input: $message"
                     Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                    if (assistantInvocationPending.not()) speak(message)
                 }
 
                 override fun onBeginningOfSpeech() {}
@@ -1405,7 +1570,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        status.text = "Connecting to BITTU AI server…"
+        status.text = "BITTU जवाब तैयार कर रहा है…"
         askBittuAI(message)
     }
 
@@ -1476,11 +1641,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        runOnUiThread {
-            if (!isFinishing && !isDestroyed && pendingAiMessages.isEmpty()) {
-                status.text = "Internet available — checking BITTU server..."
-            }
-        }
+        // Only show "checking" when a new probe is actually scheduled.
+        // A throttled or already-running probe must not leave a stale checking label.
         checkBittuServerHealth()
     }
 
@@ -1490,8 +1652,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (now - lastServerHealthCheckAt < 15000L) return
         if (!serverHealthCheckInFlight.compareAndSet(false, true)) return
         lastServerHealthCheckAt = now
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed && pendingAiMessages.isEmpty()) {
+                status.text = "Checking BITTU server…"
+            }
+        }
 
-        networkExecutor.execute {
+        healthExecutor.execute {
             var connection: HttpURLConnection? = null
             try {
                 connection = (URL("$API_BASE_URL/health").openConnection() as HttpURLConnection).apply {
@@ -1652,6 +1819,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             status.text = "Yeh sawaal pehle se process ho raha hai. BITTU ka jawab aane dein."
             return
         }
+        runOnUiThread {
+            dashboard?.setThinking(true)
+            status.text = "BITTU जवाब तैयार कर रहा है…"
+        }
         // Keep one request ID across bounded retries so the server can deduplicate.
         val requestId = UUID.randomUUID().toString()
         networkExecutor.execute {
@@ -1754,6 +1925,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             } finally {
                 pendingAiMessages.remove(normalizedMessage)
+                runOnUiThread {
+                    dashboard?.setThinking(pendingAiMessages.isNotEmpty() || voiceRequestThinking)
+                }
             }
         }
     }
@@ -1910,15 +2084,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             MIC_REQUEST -> {
                 if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
                     when {
+                        pendingAssistantListen -> {
+                            pendingAssistantListen = false
+                            statusOrNull("BITTU sun raha hai...")
+                            startListening()
+                        }
                         pendingLiveTalkStart -> startLiveTalkService()
                         pendingWakeWordStart -> startWakeWordService()
                         else -> startListening()
                     }
                 } else {
+                    pendingAssistantListen = false
                     pendingLiveTalkStart = false
                     pendingWakeWordStart = false
-                    Toast.makeText(this, "Microphone permission zaroori hai.",
-                        Toast.LENGTH_SHORT).show()
+                    statusOrNull("Microphone permission denied. Assistant voice is paused.")
+                    Toast.makeText(this, "BITTU ko sunne ke liye microphone permission allow karein.",
+                        Toast.LENGTH_LONG).show()
                 }
             }
             CAMERA_REQUEST -> {
@@ -1930,6 +2111,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     speak("Torch ke liye camera permission zaroori hai.")
                 }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        drainPendingVoiceTranscript()
+    }
+
+    private fun drainPendingVoiceTranscript() {
+        if (!dashboardCreated || !::conversation.isInitialized) return
+        val prefs = getSharedPreferences("bittu_voice_chat", MODE_PRIVATE)
+        val raw = prefs.getString("pending_events", "[]") ?: "[]"
+        val events = try {
+            JSONArray(raw)
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        if (events.length() == 0) return
+
+        // Clear only after the Activity is ready to append the queued voice turns.
+        prefs.edit().remove("pending_events").apply()
+        for (index in 0 until events.length()) {
+            val event = events.optJSONObject(index) ?: continue
+            val speaker = event.optString("speaker")
+                .takeIf { it == "YOU" || it == "BITTU" } ?: continue
+            val text = event.optString("text").trim()
+            if (text.isNotBlank()) appendChat("$speaker: $text")
         }
     }
 
@@ -1946,9 +2154,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         speechGeneration++
         pendingBhashaXFileCallback?.onReceiveValue(null)
         pendingBhashaXFileCallback = null
+        if (voiceChatReceiverRegistered) {
+            try { unregisterReceiver(voiceChatReceiver) } catch (_: Exception) {}
+            voiceChatReceiverRegistered = false
+        }
         dashboard?.destroy()
         speechRecognizer?.destroy()
         networkExecutor.shutdownNow()
+        healthExecutor.shutdownNow()
         if (::tts.isInitialized) {
             tts.stop()
             tts.shutdown()

@@ -37,8 +37,13 @@ private class BittuVoiceInteractionSession(
         super.onShow(args, showFlags)
 
         val assistantIntent = Intent(hostContext, MainActivity::class.java).apply {
+            action = Intent.ACTION_ASSIST
             putExtra(MainActivity.EXTRA_START_LISTENING, true)
-            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(MainActivity.EXTRA_ASSISTANT_INVOCATION, true)
+            addFlags(
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
         }
 
         if (Build.VERSION.SDK_INT >= 34) {

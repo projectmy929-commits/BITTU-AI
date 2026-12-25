@@ -24,6 +24,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -38,6 +39,11 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_STOP_SPEECH = "com.bittu.ai.VOICE_STOP_SPEECH"
         const val ACTION_TOGGLE_MUTE = "com.bittu.ai.VOICE_TOGGLE_MUTE"
         const val EXTRA_RETURN_TO_WAKE_WORD = "com.bittu.ai.EXTRA_RETURN_TO_WAKE_WORD"
+        const val ACTION_CHAT_TRANSCRIPT = "com.bittu.ai.VOICE_CHAT_TRANSCRIPT"
+        const val ACTION_CHAT_THINKING = "com.bittu.ai.VOICE_CHAT_THINKING"
+        const val EXTRA_CHAT_SPEAKER = "com.bittu.ai.EXTRA_CHAT_SPEAKER"
+        const val EXTRA_CHAT_TEXT = "com.bittu.ai.EXTRA_CHAT_TEXT"
+        const val EXTRA_CHAT_THINKING = "com.bittu.ai.EXTRA_CHAT_THINKING"
         private const val CHANNEL_ID = "bittu_voice_session"
         private const val NOTIFICATION_ID = 4102
         private const val API_URL = "https://bittu-ai.onrender.com/chat"
@@ -50,6 +56,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     private var ready = false
     private var stopping = false
     private var singleCommandMode = false
+    private var explicitStopRequested = false
     private var speechMuted = false
     private var recognitionGeneration = 0
     private var speechGeneration = 0
@@ -112,15 +119,18 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            disableWakeWordAutoResume()
             stopAssistant()
             return START_NOT_STICKY
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            disableWakeWordAutoResume()
             speak("Microphone permission nahi mili. BITTU app kholkar permission dein.")
             stopAssistant()
             return START_NOT_STICKY
         }
         singleCommandMode = intent?.getBooleanExtra(EXTRA_RETURN_TO_WAKE_WORD, false) ?: false
+        explicitStopRequested = false
         stopping = false
         updateVoiceNotification()
         if (ready) startRecognition()
@@ -280,11 +290,13 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun processCommand(message: String) {
+        publishChatTranscript("YOU", message)
         if (message.contains("bittu band", true) ||
             message.contains("stop listening", true) ||
             message.contains("सुनना बंद", true)) {
+            explicitStopRequested = true
+            disableWakeWordAutoResume()
             speak("Theek hai, listening band kar raha hoon.")
-            handler.postDelayed({ stopAssistant() }, 1200)
             return
         }
         if (isTorchCommand(message) &&
@@ -325,6 +337,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             speak(offlineReply)
             return
         }
+        publishChatThinking(true)
         executor.execute {
             var lastFailure = "BITTU AI server se response nahi mila."
             try {
@@ -370,7 +383,10 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                         val response = JSONObject(body)
                         val answer = response.optString("answer", "")
                             .ifBlank { "Mujhe jawab nahi mila. Dobara poochhiye." }
-                        handler.post { speak(answer) }
+                        handler.post {
+                            publishChatThinking(false)
+                            speak(answer)
+                        }
                         return@execute
                     } finally {
                         connection?.disconnect()
@@ -383,7 +399,10 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                     bittuCore.setAccountId(null)
                 }
             }
-            handler.post { speak(lastFailure) }
+            handler.post {
+                publishChatThinking(false)
+                speak(lastFailure)
+            }
         }
     }
 
@@ -528,6 +547,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             ?: text
         val engine = tts
         if (stopping || spokenText.isBlank()) return
+        publishChatTranscript("BITTU", spokenText)
         if (engine == null || !ready || speechMuted) {
             resumeAfterSpeech()
             return
@@ -546,12 +566,60 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         if (result == TextToSpeech.ERROR) finishUtterance(utteranceId)
     }
 
+    private fun publishChatTranscript(speaker: String, text: String) {
+        // Queue recent voice turns so they can be restored when the chat Activity resumes.
+        // This is local transcript UI state; cloud conversation storage remains on /chat.
+        val prefs = getSharedPreferences("bittu_voice_chat", MODE_PRIVATE)
+        val pending = try {
+            JSONArray(prefs.getString("pending_events", "[]") ?: "[]")
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        pending.put(
+            JSONObject()
+                .put("speaker", speaker)
+                .put("text", text.take(8000))
+        )
+        val bounded = JSONArray()
+        for (i in (pending.length() - 80).coerceAtLeast(0) until pending.length()) {
+            bounded.put(pending.getJSONObject(i))
+        }
+        prefs.edit().putString("pending_events", bounded.toString()).apply()
+
+        sendBroadcast(
+            Intent(ACTION_CHAT_TRANSCRIPT)
+                .setPackage(packageName)
+                .putExtra(EXTRA_CHAT_SPEAKER, speaker)
+                .putExtra(EXTRA_CHAT_TEXT, text)
+        )
+    }
+
+    private fun publishChatThinking(isThinking: Boolean) {
+        sendBroadcast(
+            Intent(ACTION_CHAT_THINKING)
+                .setPackage(packageName)
+                .putExtra(EXTRA_CHAT_THINKING, isThinking)
+        )
+    }
+
     private fun resumeAfterSpeech() {
         handler.post {
             if (!stopping) {
-                if (singleCommandMode) returnToWakeWord() else startRecognition()
+                when {
+                    explicitStopRequested -> stopAssistant()
+                    singleCommandMode -> returnToWakeWord()
+                    else -> startRecognition()
+                }
             }
         }
+    }
+
+    private fun disableWakeWordAutoResume() {
+        getSharedPreferences("bittu_wake_word_status", MODE_PRIVATE).edit()
+            .putString("message", "Listening stopped. Microphone released.")
+            .putBoolean("active", false)
+            .putBoolean("enabled", false)
+            .apply()
     }
 
     private fun finishUtterance(utteranceId: String?) {
