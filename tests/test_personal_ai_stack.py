@@ -76,6 +76,35 @@ class TestProviderRouting(unittest.TestCase):
         self.assertEqual(list(router.provider_order), ["custom", "openrouter"])
         self.assertNotIn("hapi", router.get_routing_status()["provider_order"])
 
+    def test_auto_route_prefers_a_ready_enabled_provider(self):
+        router = AIRouter(provider_order=["custom", "openrouter"])
+        custom = MagicMock()
+        custom.get_status.return_value = {"available": False}
+        openrouter = MagicMock()
+        openrouter.get_status.return_value = {"available": True}
+        router.providers = {"custom": custom, "openrouter": openrouter}
+        self.assertEqual(router._route_order(), ["openrouter"])
+
+    def test_admin_routing_config_rejects_hapi_and_unknown_providers(self):
+        router = AIRouter(provider_order=["custom", "openrouter"])
+        with self.assertRaisesRegex(ValueError, "Unsupported or excluded"):
+            router.configure_routing(
+                provider_order=["custom", "hapi"],
+                default_provider="custom",
+            )
+        with self.assertRaisesRegex(ValueError, "Unsupported or excluded"):
+            router.configure_routing(
+                provider_order=["custom", "unknown"],
+                default_provider="custom",
+            )
+        result = router.configure_routing(
+            provider_order=["custom", "openrouter"],
+            default_provider="openrouter",
+            auto_route=False,
+        )
+        self.assertEqual(result["default_provider"], "openrouter")
+        self.assertFalse(result["auto_route"])
+
     def test_router_falls_back_from_custom_to_openrouter_not_gemini(self):
         router = AIRouter(provider_order=["custom", "openrouter"])
         custom = MagicMock()
