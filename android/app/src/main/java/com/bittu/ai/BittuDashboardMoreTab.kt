@@ -29,7 +29,8 @@ internal fun BittuDashboard.renderMoreTab() {
         Triple("Writing aur Coding", "Drafts, ideas aur code help", "prompt_lab"),
         Triple("Phone ke tools", "Timer, torch aur supported phone actions", "tools"),
         Triple("BITTU Memory", "Saved notes dekhein ya delete karein", "memory"),
-        Triple("BhashaX PDF", "PDF translate aur text samjhein", "bhashax")
+        Triple("BhashaX PDF", "PDF translate aur text samjhein", "bhashax"),
+        Triple("BITTU Studio Web", "AI Super Platform aur connected workspaces", "platform")
     )
     sections.forEach { (title, subtitle, route) ->
         pageBody.addView(moduleCard(title, subtitle, blue) { openPage(route) },
