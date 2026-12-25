@@ -52,6 +52,25 @@ const status = (id, message, isError = false) => {
   node.classList.toggle("error", isError);
   node.classList.toggle("success", !isError);
 };
+function setStudioView(view, updateLocation = true) {
+  const normalized = view === "agents" || view === "website-builder" ? view : "home";
+  $("studioHome").hidden = normalized !== "home";
+  $("agentStudio").hidden = normalized !== "agents";
+  $("websiteBuilder").hidden = normalized !== "website-builder";
+  if (updateLocation) {
+    const suffix = normalized === "home" ? "./studio.html" : "#" + normalized;
+    window.history.replaceState(null, "", suffix);
+  }
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+document.querySelectorAll("[data-studio-view]").forEach((button) => {
+  button.addEventListener("click", () => setStudioView(button.dataset.studioView));
+});
+document.querySelectorAll("[data-studio-back]").forEach((button) => {
+  button.addEventListener("click", () => setStudioView("home"));
+});
+
 const storageKey = () => "bittu_studio_agents_v1_" + currentUserId;
 const sessionKey = () => "bittu_studio_session_v1_" + currentUserId;
 
