@@ -93,10 +93,10 @@ class OpenRouterProvider:
         try:
             return max(
                 8.0,
-                min(30.0, float(os.getenv("BITTU_OPENROUTER_TIMEOUT", "18"))),
+                min(20.0, float(os.getenv("BITTU_OPENROUTER_TIMEOUT", "15"))),
             )
         except (TypeError, ValueError):
-            return 18.0
+            return 15.0
 
     def _initialize(self):
         if not self.api_key:

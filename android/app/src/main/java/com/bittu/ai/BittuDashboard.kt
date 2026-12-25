@@ -39,65 +39,73 @@ import android.webkit.WebResourceError
 import android.webkit.ValueCallback
 
 class BittuDashboard(
-    private val activity: Activity,
-    private val currentUserId: String?,
+    internal val activity: Activity,
+    internal val currentUserId: String?,
     private val onLoadFreeModels: ((List<Pair<String, String>>) -> Unit) -> Unit,
-    private val onCheckAdminStatus: ((Boolean?, String) -> Unit) -> Unit,
+    internal val onCheckAdminStatus: ((Boolean?, String) -> Unit) -> Unit,
     private val onLoadAdminOverview: ((String) -> Unit) -> Unit,
     private val statusView: TextView,
-    private val conversationView: TextView,
-    private val onSend: (String) -> Unit,
+    internal val conversationView: TextView,
+    internal val onSend: (String) -> Unit,
     private val agentStorageScope: String,
     private val onBhashaX: () -> Unit,
     private val onChooseBhashaXPdf: (ValueCallback<Array<Uri>>) -> Boolean,
     private val onChooseImage: (String) -> Unit,
-    private val onCapturePhoto: () -> Unit,
-    private val onPickGalleryPhoto: () -> Unit,
-    private val onPickPdf: () -> Unit,
+    internal val onCapturePhoto: () -> Unit,
+    internal val onPickGalleryPhoto: () -> Unit,
+    internal val onPickPdf: () -> Unit,
     private val onSearchPosters: (String) -> Unit,
-    private val onListen: () -> Unit,
-    private val onLiveTalk: () -> Unit,
-    private val onWakeWord: () -> Unit,
+    internal val onListen: () -> Unit,
+    internal val onLiveTalk: () -> Unit,
+    internal val onWakeWord: () -> Unit,
     private val onAssistantSetup: () -> Unit,
     private val onProfile: () -> Unit,
     private val onLocation: () -> Unit,
     private val onNotifications: () -> Unit,
     private val onDiagnostics: () -> Unit,
-    private val onStopListening: () -> Unit,
-    private val onStopSpeech: () -> Unit,
-    private val onSpeakLastReply: () -> Unit,
-    private val onToggleMute: () -> Unit,
-    private val onLogout: () -> Unit,
-    private val onPrivacyPolicy: () -> Unit,
-    private val onDeleteAccount: () -> Unit,
+    internal val onStopListening: () -> Unit,
+    internal val onStopSpeech: () -> Unit,
+    internal val onSpeakLastReply: () -> Unit,
+    internal val onToggleMute: () -> Unit,
+    internal val onLogout: () -> Unit,
+    internal val onPrivacyPolicy: () -> Unit,
+    internal val onDeleteAccount: () -> Unit,
     private val onSignIn: () -> Unit
 ) {
     // BITTU Premium Dark design tokens.
-    private val blue = BittuDesignSystem.Accent
-    private val cyan = BittuDesignSystem.AccentSoft
-    private val skullRed = BittuDesignSystem.Accent
-    private val surface = BittuDesignSystem.Surface
-    private val fieldSurface = BittuDesignSystem.Field
-    private val primaryText = BittuDesignSystem.TextPrimary
+    internal val blue = BittuDesignSystem.Accent
+    internal val cyan = BittuDesignSystem.AccentSoft
+    internal val skullRed = BittuDesignSystem.Accent
+    internal val surface = BittuDesignSystem.Surface
+    internal val fieldSurface = BittuDesignSystem.Field
+    internal val primaryText = BittuDesignSystem.TextPrimary
     private val hubPrefs by lazy { activity.getSharedPreferences("bittu_ai_hub_v1", Context.MODE_PRIVATE) }
-    private var selectedModelId = hubPrefs.getString("selected_model", "openrouter/free") ?: "openrouter/free"
+    private var selectedModelId = run {
+        val stored = hubPrefs.getString("selected_model", "auto") ?: "auto"
+        // Migrate the old installation default away from treating the free router as BITTU's brain.
+        if (stored == "openrouter/free") {
+            hubPrefs.edit().putString("selected_model", "auto").apply()
+            "auto"
+        } else stored
+    }
     private var freeModelCatalog: List<Pair<String, String>> = listOf(
-        "openrouter/free" to "OpenRouter Free Router"
+        "auto" to "BITTU Auto · owner model first",
+        "openrouter/free" to "OpenRouter Free Router · demo fallback"
     )
     private val bg = BittuDesignSystem.Background
-    private val muted = BittuDesignSystem.TextSecondary
+    internal val muted = BittuDesignSystem.TextSecondary
     private val bhashaXUrl = "https://projectmy929-commits.github.io/BhashaX/"
     private lateinit var page: LinearLayout
-    private lateinit var input: EditText
-    private lateinit var pageBody: LinearLayout
+    internal lateinit var input: EditText
+    internal lateinit var pageBody: LinearLayout
     private var activeTab = 0
-    private var activePage = "home"
+    internal var activePage = "home"
     private var posterResultsJson = "[]"
     private val agentStore by lazy { BittuAgentStore(activity, agentStorageScope) }
     private var bhashaXWebView: WebView? = null
     private var bhashaXStatusView: TextView? = null
-    private var thinking = false
-    private var thinkingIndicator: View? = null
+    internal var thinking = false
+    internal var thinkingIndicator: View? = null
     private var bhashaXDownloadBridge: BhashaXDownloadBridge? = null
 
     fun setThinking(isThinking: Boolean) {
@@ -209,7 +217,7 @@ class BittuDashboard(
             }
         )
     }
-    private fun openPage(destination: String) {
+    internal fun openPage(destination: String) {
         if (destination != "bhashax") disposeBhashaXWebView()
         activePage = destination
         pageBody.gravity = Gravity.NO_GRAVITY
@@ -245,7 +253,7 @@ class BittuDashboard(
         if (page.childCount > 0) page.removeViewAt(page.childCount - 1)
         page.addView(bottomNav(), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(66)))
     }
-    private fun pageHeader(title: String, subtitle: String) {
+    internal fun pageHeader(title: String, subtitle: String) {
         val backTab = if (activeTab == 1) 0 else activeTab
         val backLabel = when (backTab) {
             0 -> "HOME"
@@ -278,7 +286,7 @@ class BittuDashboard(
     }
 
     /** Non-clickable status/empty/error surface; use only for information. */
-    private fun statePanel(title: String, message: String, accent: Int = cyan, marker: String = "●"): View =
+    internal fun statePanel(title: String, message: String, accent: Int = cyan, marker: String = "●"): View =
         column().apply {
             background = BittuDesignSystem.elevatedPanel(activity, 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -293,7 +301,7 @@ class BittuDashboard(
         if (!::pageBody.isInitialized) return
         openPage("voice")
     }
-    private fun moduleCard(
+    internal fun moduleCard(
         title: String,
         subtitle: String,
         accent: Int = blue,
@@ -320,7 +328,7 @@ class BittuDashboard(
         contentDescription = "$title. $subtitle"
         setOnClickListener { action() }
     }
-    private fun attachmentActions(): View = LinearLayout(activity).apply {
+    internal fun attachmentActions(): View = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         addView(compactButton("📷 Camera").apply {
@@ -339,80 +347,7 @@ class BittuDashboard(
         }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(4) })
     }
 
-    private fun homeScreen() {
-        pageBody.addView(label("Namaste 👋", 13f, cyan, true))
-        pageBody.addView(label("Main BITTU hoon. Kya madad chahiye?", 22f, primaryText, true))
-        pageBody.addView(label("Seedha apna sawaal likhein ya bolkar poochhein.", 12f, muted))
-
-        val composer = column().apply {
-            background = BittuDesignSystem.elevatedPanel(activity, 20)
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-        }
-        val prompt = EditText(activity).apply {
-            hint = "Yahan sawaal likhein…"
-            setHintTextColor(muted)
-            setTextColor(primaryText)
-            textSize = 16f
-            minLines = 2
-            maxLines = 4
-            background = rounded(fieldSurface, 15)
-            setPadding(dp(13), dp(12), dp(13), dp(12))
-            contentDescription = "Apna sawaal likhein"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
-                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        }
-        composer.addView(prompt, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(82)))
-        composer.addView(attachmentActions(), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply {
-            topMargin = dp(8)
-        })
-        composer.addView(pill("Bittu se poochhein  ↑", blue).apply {
-            textSize = 14f
-            setPadding(dp(18), dp(14), dp(18), dp(14))
-            setOnClickListener {
-                val message = prompt.text.toString().trim()
-                if (message.isBlank()) {
-                    Toast.makeText(activity, "Pehle apna sawaal likhein.", Toast.LENGTH_SHORT).show()
-                } else {
-                    prompt.setText("")
-                    openPage("chat")
-                    onSend(message)
-                }
-            }
-        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(9) })
-        pageBody.addView(composer, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
-            topMargin = dp(18)
-        })
-
-        pageBody.addView(label("BOLKAR BAAT KAREIN", 11f, cyan, true).apply {
-            setPadding(0, dp(20), 0, dp(7))
-        })
-        pageBody.addView(actionCard("🎙  BITTU se bolkar poochhein", View.OnClickListener {
-            onLiveTalk()
-        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)))
-        pageBody.addView(statePanel(
-            "BITTU kaise chalayein?",
-            "1. Likhein aur SEND dabayein — jawab text mein aayega.  2. Bolna ho to mic dabayein.  3. Photo ya PDF bhejne ke liye Camera, Gallery ya PDF chunein. Jawab sunne ke liye “जवाब सुनें” dabayein.",
-            cyan,
-            "✓"
-        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { topMargin = dp(10) })
-
-        pageBody.addView(label("POPULAR FEATURES", 11f, cyan, true).apply {
-            setPadding(0, dp(20), 0, dp(7))
-        })
-        val features = listOf(
-            Triple("PDF ka anuvaad", "Hindi aur English mein PDF samjhein", "bhashax"),
-            Triple("Padhai aur quiz", "Notes, questions aur revision", "labs"),
-            Triple("Internet par khojein", "Web research aur latest jaankari", "search")
-        )
-        features.forEach { (title, subtitle, route) ->
-            pageBody.addView(moduleCard(title, subtitle, blue) { openPage(route) },
-                lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(68)).apply { bottomMargin = dp(7) })
-        }
-        pageBody.addView(actionCard("Saare features aur settings dekhein  →", View.OnClickListener {
-            openPage("more")
-        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(8) })
-    }
+    private fun homeScreen() = renderHomeTab()
 
     private fun homeStudioScreen() {
         pageHeader("Home Studio", "WhatsApp Bot Builder aur AI Employee Studio.")
@@ -506,7 +441,7 @@ class BittuDashboard(
     }
 
     private fun multiAiScreen() {
-        pageHeader("Multi-AI Hub", "Sirf free OpenRouter models. Selected model BITTU chats mein use hoga.")
+        pageHeader("Multi-AI Hub", "Auto BITTU ke owner-hosted primary model ko use karta hai. Free OpenRouter models optional demo/testing ke liye hain.")
         pageBody.addView(statePanel(
             "ACTIVE MODEL",
             "$selectedModelId · requests use the current BITTU server configuration.",
@@ -516,7 +451,7 @@ class BittuDashboard(
         val selectedLabel = label(selectedModelId, 15f, primaryText, true)
         pageBody.addView(selectedLabel)
         pageBody.addView(label(
-            "Free models par provider ki request limits ho sakti hain. Ye unlimited service nahi hai. Paid models yahan allow nahi hain.",
+            "Auto mode pehle BITTU_MODEL_BASE_URL wale owner model ko use karta hai. Free models optional testing ke liye hain; unki availability aur limits provider par depend karti hain.",
             10f, muted
         ).apply { setPadding(0, dp(5), 0, dp(12)) })
         pageBody.addView(statePanel(
@@ -529,7 +464,8 @@ class BittuDashboard(
             selectedLabel.text = "Loading free model catalogue…"
             onLoadFreeModels { models ->
                 pageBody.post {
-                    freeModelCatalog = models.ifEmpty { listOf("openrouter/free" to "OpenRouter Free Router") }
+                    freeModelCatalog = listOf("auto" to "BITTU Auto · owner model first") +
+                        models.filterNot { it.first.equals("auto", ignoreCase = true) }
                     if (activePage == "multi_ai") openPage("multi_ai")
                 }
             }
@@ -549,13 +485,13 @@ class BittuDashboard(
                 }
             ), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(62)).apply { bottomMargin = dp(7) })
         }
-        pageBody.addView(actionCard("AUTO · OPENROUTER FREE ROUTER", View.OnClickListener {
-            selectedModelId = "openrouter/free"
+        pageBody.addView(actionCard("USE BITTU AUTO · OWNER MODEL FIRST", View.OnClickListener {
+            selectedModelId = "auto"
             hubPrefs.edit().putString("selected_model", selectedModelId).apply()
             openPage("multi_ai")
         }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(6) })
         pageBody.addView(label(
-            "API keys Android app mein store nahi hoti. BITTU server par OpenRouter key configured honi chahiye. Model choose karke Chat ya Voice se sawal poochhein.",
+            "API keys Android app mein store nahi hoti. Auto mode owner model ko pehle try karta hai; OpenRouter ko manually choose karna Multi-AI Hub testing hai.",
             10f, muted
         ).apply { setPadding(0, dp(14), 0, 0) })
     }
@@ -669,302 +605,11 @@ class BittuDashboard(
         }
     }
 
-    private fun chatScreen() {
-        pageBody.addView(label("CHAT", 10f, cyan, true))
-        pageBody.addView(label("Yahan apni baat likhein", 23f, primaryText, true))
-        pageBody.addView(label("Likhein, ya mic dabakar bolkar poochhein.", 11f, muted))
-        val modelRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        modelRow.addView(pill("●  PRIVATE CHAT", surface).apply {
-            setTextColor(cyan)
-            contentDescription = "Aapki private chat"
-        }, LinearLayout.LayoutParams(0, dp(34), 1f))
-        modelRow.addView(compactButton("AI MODEL  ⚙").apply {
-            setOnClickListener { openPage("multi_ai") }
-        }, lp(dp(105), dp(38)))
-        pageBody.addView(modelRow, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply {
-            topMargin = dp(9)
-        })
-        val chatCard = column().apply {
-            background = rounded(surface, 20).apply { setStroke(dp(1), BittuDesignSystem.Border) }
-            setPadding(dp(13), dp(12), dp(13), dp(12))
-            (conversationView.parent as? ViewGroup)?.removeView(conversationView)
-            val transcript = android.text.SpannableString(conversationView.text.toString())
-            Regex("(?m)^(BITTU:|YOU:|USER:)").findAll(transcript).forEach { match ->
-                transcript.setSpan(
-                    android.text.style.ForegroundColorSpan(cyan),
-                    match.range.first, match.range.last + 1,
-                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                )
-                transcript.setSpan(
-                    android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
-                    match.range.first, match.range.last + 1,
-                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                )
-            }
-            conversationView.text = transcript
-            addView(ScrollView(activity).apply {
-                isFillViewport = true
-                addView(conversationView.apply {
-                    setTextColor(primaryText)
-                    textSize = 14f
-                    setLineSpacing(dp(4).toFloat(), 1.05f)
-                    setPadding(dp(2), dp(4), dp(2), dp(4))
-                })
-            }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(290)))
-        }
-        pageBody.addView(chatCard, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
-            topMargin = dp(11); bottomMargin = dp(8)
-        })
-        val thinkingPanel = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = BittuDesignSystem.elevatedPanel(activity, 16)
-            setPadding(dp(13), dp(10), dp(13), dp(10))
-            visibility = if (thinking) View.VISIBLE else View.GONE
-            val spinner = android.widget.ProgressBar(activity).apply {
-                isIndeterminate = true
-                indeterminateTintList = android.content.res.ColorStateList.valueOf(cyan)
-                contentDescription = "BITTU is generating a reply"
-            }
-            addView(spinner, lp(dp(24), dp(24)).apply { rightMargin = dp(12) })
-            addView(column().apply {
-                addView(label("BITTU सोच रहा है…", 12f, primaryText, true))
-                addView(label("Aapke sawaal ka jawab tayyar ho raha hai.", 10f, muted))
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-        }
-        thinkingIndicator = thinkingPanel
-        pageBody.addView(thinkingPanel, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
-            bottomMargin = dp(10)
-        })
-        input = EditText(activity).apply {
-            hint = "Apna sawaal yahan likhein…"
-            setHintTextColor(muted)
-            setTextColor(primaryText)
-            textSize = 14f
-            minLines = 2
-            maxLines = 4
-            background = rounded(fieldSurface, 17)
-            setPadding(dp(13), dp(12), dp(13), dp(12))
-        }
-        pageBody.addView(input, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(78)))
-        pageBody.addView(attachmentActions(), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply {
-            topMargin = dp(7)
-        })
-        val actions = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        actions.addView(compactButton("🎙 बोलें").apply {
-            contentDescription = "Mic dabakar bolkar sawaal poochhein; jawab awaaz mein milega"
-            setOnClickListener { onListen() }
-        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(4) })
-        actions.addView(compactButton("🔊 जवाब सुनें").apply {
-            contentDescription = "Latest BITTU text reply ko awaaz mein sunein"
-            setOnClickListener { onSpeakLastReply() }
-        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(4); rightMargin = dp(4) })
-        actions.addView(pill("SEND  ↑", blue).apply {
-            textSize = 12f
-            setPadding(dp(17), dp(13), dp(17), dp(13))
-            setOnClickListener {
-                val message = input.text.toString().trim()
-                if (message.isBlank()) {
-                    Toast.makeText(activity, "Message likhein.", Toast.LENGTH_SHORT).show()
-                } else {
-                    input.setText("")
-                    onSend(message)
-                }
-            }
-        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(4) })
-        pageBody.addView(actions, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
-            topMargin = dp(8)
-        })
-        pageBody.addView(label(
-            "Photo ka jawab dene ke liye image AI service ko bheji jaati hai. Private photo ya ID na bhejein.",
-            10f, muted
-        ).apply { setPadding(dp(2), dp(7), dp(2), dp(10)) })
-    }
-    private fun voiceScreen() {
-        pageHeader("Live Talk", "BITTU se bina type kiye baat karein.")
-        pageBody.gravity = Gravity.CENTER_HORIZONTAL
-        val voicePanel = column().apply {
-            gravity = Gravity.CENTER
-            background = rounded(surface, 24).apply { setStroke(dp(1), BittuDesignSystem.Border) }
-            setPadding(dp(16), dp(20), dp(16), dp(20))
-        }
-        voicePanel.addView(label("READY TO LISTEN", 10f, cyan, true))
-        voicePanel.addView(OrbView(activity), lp(dp(184), dp(184)).apply {
-            topMargin = dp(12); bottomMargin = dp(12)
-        })
-        voicePanel.addView(label("Tap to start speaking", 19f, primaryText, true))
-        voicePanel.addView(label("Microphone starts only after you choose a voice action.", 11f, muted))
-        voicePanel.addView(pill("◉  START LIVE TALK", blue).apply {
-            textSize = 13f
-            setPadding(dp(24), dp(15), dp(24), dp(15))
-            setOnClickListener { onLiveTalk() }
-        })
-        pageBody.addView(voicePanel, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
-            topMargin = dp(10)
-        })
-        pageBody.addView(actionCard("🎙  TAP-TO-SPEAK · ONE QUESTION", onListen),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(10) })
-        pageBody.addView(label("VOICE CONTROLS", 10f, cyan, true).apply {
-            setPadding(0, dp(21), 0, dp(7))
-        })
-        pageBody.addView(actionCard("Hey Bittu · Wake word", onWakeWord),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
-        pageBody.addView(actionCard("⏹  Stop listening", onStopListening),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
-        pageBody.addView(actionCard("◼  Stop speaking", onStopSpeech),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
-        pageBody.addView(actionCard("🔇  Mute / unmute voice", onToggleMute),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
-        pageBody.addView(label(
-            "Hey Bittu starts only after you enable it and grant microphone + notification permission. It can resume when you reopen BITTU; the visible notification stays available. Tap Stop or say 'Bittu band' to turn it off.",
-            10f, muted
-        ).apply { setPadding(0, dp(12), 0, dp(8)) })
-    }
-    private fun toolsScreen() {
-        pageHeader("COMMAND CENTER", "Phone ke local actions aur personal tools ek jagah.")
-        pageBody.addView(statePanel(
-            "ON-DEVICE COMMAND ROUTER",
-            "Local phone actions are handled before cloud AI. Permissions and Android system confirmation remain under your control.",
-            cyan,
-            "⌘"
-        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(10) })
-        pageBody.addView(label("Command Mode", 24f, primaryText, true))
-        pageBody.addView(label(
-            "Hindi, Hinglish ya English mein command likhein. Phone actions local router se chalti hain.",
-            12f, muted
-        ))
-        val commandInput = EditText(activity).apply {
-            hint = "Example: WhatsApp kholo / torch chalu / 10 minute timer"
-            setHintTextColor(muted)
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            minLines = 2
-            maxLines = 3
-            background = rounded(BittuDesignSystem.Field, 18)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-        }
-        pageBody.addView(commandInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(76)).apply {
-            topMargin = dp(12)
-        })
-        pageBody.addView(actionCard("⌘  EXECUTE COMMAND", View.OnClickListener {
-            val command = commandInput.text.toString().trim()
-            if (command.isBlank()) {
-                Toast.makeText(activity, "Pehle command likhein.", Toast.LENGTH_SHORT).show()
-            } else {
-                commandInput.setText("")
-                onSend(command)
-            }
-        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
+    private fun chatScreen() = renderChatTab()
 
-        pageBody.addView(label("ONE-TAP COMMANDS", 11f, cyan, true).apply {
-            setPadding(0, dp(18), 0, dp(4))
-        })
-        val commands = listOf(
-            "▶  Open YouTube" to "youtube kholo",
-            "✉  Open WhatsApp" to "whatsapp kholo",
-            "🔦  Flashlight ON" to "torch chalu",
-            "◼  Flashlight OFF" to "torch band",
-            "⌁  Wi-Fi settings" to "wifi settings",
-            "ᛒ  Bluetooth settings" to "bluetooth settings",
-            "⏱  25-minute timer" to "set timer 25 minutes",
-            "▦  Show installed apps" to "installed apps dikhao",
-            "⌕  Search latest AI news" to "Search the web for latest AI news",
-            "🧠  View saved memory" to "meri memory dikhao"
-        )
-        commands.forEach { (title, command) ->
-            pageBody.addView(actionCard(title, View.OnClickListener { onSend(command) }),
-                lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(6) })
-        }
+    private fun voiceScreen() = renderVoiceTab()
 
-        pageBody.addView(label("STUDY TOOLS", 11f, cyan, true).apply {
-            setPadding(0, dp(18), 0, dp(4))
-        })
-        pageBody.addView(actionCard("📘  Bhasha-X · PDF Translator", View.OnClickListener { openPage("bhashax") }),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(7) })
-        pageBody.addView(label(
-            "Bhasha-X browser mein khulega. OCR aur translation ke waqt PDF text third-party services ko bheja ja sakta hai.",
-            10f, muted
-        ))
-
-        pageBody.addView(label("SMART ROUTINES", 11f, cyan, true).apply {
-            setPadding(0, dp(18), 0, dp(4))
-        })
-        pageBody.addView(label(
-            "Routine start karne par BITTU sirf selected safe commands chalata hai. Timer aur alarm ko Clock app mein review karke confirm karein.",
-            11f, muted
-        ))
-        pageBody.addView(actionCard("📚  STUDY SPRINT · volume down + 25-minute timer", View.OnClickListener {
-            onSend("volume down")
-            onSend("set timer 25 minutes")
-        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(54)).apply { topMargin = dp(7) })
-        pageBody.addView(actionCard("☕  QUICK BREAK · 5-minute timer", View.OnClickListener {
-            onSend("set timer 5 minutes")
-        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(7) })
-
-        pageBody.addView(label("PERSONAL MEMORY VAULT", 11f, cyan, true).apply {
-            setPadding(0, dp(18), 0, dp(4))
-        })
-        val noteInput = EditText(activity).apply {
-            hint = "Koi baat yaad rakhni hai..."
-            setHintTextColor(muted)
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            minLines = 2
-            maxLines = 3
-            background = rounded(BittuDesignSystem.Field, 18)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-        }
-        pageBody.addView(noteInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
-            topMargin = dp(8)
-        })
-        pageBody.addView(actionCard("＋  SAVE TO MY MEMORY", View.OnClickListener {
-            val note = noteInput.text.toString().trim()
-            if (note.isBlank()) {
-                Toast.makeText(activity, "Pehle note likhein.", Toast.LENGTH_SHORT).show()
-            } else {
-                noteInput.setText("")
-                onSend("yaad rakhna: $note")
-            }
-        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(7) })
-        pageBody.addView(actionCard("▤  SHOW MY SAVED MEMORY", View.OnClickListener {
-            onSend("meri memory dikhao")
-        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(7) })
-
-        pageBody.addView(label("DEVICE STATUS", 11f, cyan, true).apply {
-            setPadding(0, dp(18), 0, dp(4))
-        })
-        pageBody.addView(actionCard(deviceStatusSummary(), View.OnClickListener {
-            Toast.makeText(activity, deviceStatusSummary(), Toast.LENGTH_LONG).show()
-        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(64)))
-
-        pageBody.addView(label("ADVANCED AI WORKSPACES", 11f, cyan, true).apply {
-            setPadding(0, dp(18), 0, dp(4))
-        })
-        pageBody.addView(actionCard("✦  OPEN AI FEATURE STUDIO", View.OnClickListener {
-            openPage("labs")
-        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(7) })
-
-        pageBody.addView(label("ACCOUNT & PRIVACY", 11f, cyan, true).apply {
-            setPadding(0, dp(20), 0, dp(4))
-        })
-        pageBody.addView(actionCard("🔒  READ BITTU PRIVACY POLICY", onPrivacyPolicy),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(7) })
-        pageBody.addView(actionCard("↪  SIGN OUT", onLogout),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(7) })
-        pageBody.addView(actionCard("⚠  DELETE MY BITTU ACCOUNT", onDeleteAccount),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(7) })
-        pageBody.addView(label(
-            "Account deletion permanently removes your BITTU account and associated cloud chat, memory and request records.",
-            10f, muted
-        ))
-        addPluginHub()
-    }
+    private fun toolsScreen() = renderToolsTab()
 
     private fun bhashaXScreen() {
         pageHeader("BHASHA-X PDF TRANSLATOR", "Ab BhashaX BITTU ke andar hi khulega.")
@@ -1783,43 +1428,7 @@ class BittuDashboard(
             "◉"
         ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { topMargin = dp(12) })
     }
-    private fun moreScreen() {
-        pageHeader("Aur features", "Kaam chunein. Har feature ka apna alag page hai.")
-        val sections = listOf(
-            Triple("Semester Study Solver", "Question solve, step-by-step explanation, notes aur revision", "study"),
-            Triple("AI Model Settings", "BITTU ke available server model ko chunein", "multi_ai"),
-            Triple("Photo aur Poster", "Tasveer se sawaal aur poster tools", "visual"),
-            Triple("Writing aur Coding", "Likhein, ideas aur code par kaam karein", "prompt_lab"),
-            Triple("Phone ke tools", "Timer, torch aur phone commands", "tools"),
-            Triple("Voice settings", "Hey Bittu, bolna aur microphone controls", "voice"),
-            Triple("BhashaX PDF", "PDF translate aur text samjhein", "bhashax"),
-            Triple("Account aur Settings", "Profile, privacy aur permissions", "settings")
-        )
-        sections.forEach { (title, subtitle, route) ->
-            pageBody.addView(moduleCard(title, subtitle, blue) { openPage(route) },
-                lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(68)).apply { bottomMargin = dp(8) })
-        }
-
-        // Admin stays separate and is shown only after server-side role verification.
-        if (!currentUserId.isNullOrBlank()) {
-            val verifiedAdminSlot = column()
-            pageBody.addView(verifiedAdminSlot, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2))
-            onCheckAdminStatus { isAdmin, _ ->
-                pageBody.post {
-                    if (activePage == "more" && isAdmin == true && verifiedAdminSlot.childCount == 0) {
-                        verifiedAdminSlot.addView(moduleCard(
-                            "Admin Console",
-                            "Admin ke liye server aur users ka control panel",
-                            skullRed
-                        ) { openPage("admin") },
-                            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(68)).apply {
-                                topMargin = dp(12)
-                            })
-                    }
-                }
-            }
-        }
-    }
+    private fun moreScreen() = renderMoreTab()
 
     private fun settingsScreen() {
         pageHeader("Settings", "Profile, device status, assistant behaviour and account controls.")
@@ -1905,7 +1514,7 @@ class BittuDashboard(
             10f, muted
         ).apply { setPadding(0, dp(12), 0, 0) })
     }
-    private fun addPluginHub() {
+    internal fun addPluginHub() {
         pageBody.addView(label("APP CONNECTIONS · PLUGIN HUB", 11f, cyan, true).apply {
             setPadding(0, dp(20), 0, dp(4))
         })
@@ -1974,7 +1583,7 @@ class BittuDashboard(
         ).apply { setPadding(0, dp(9), 0, 0) })
     }
 
-    private fun deviceStatusSummary(): String {
+    internal fun deviceStatusSummary(): String {
         val battery = runCatching {
             val manager = activity.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
             manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
@@ -1993,7 +1602,7 @@ class BittuDashboard(
         return "$batteryText\n$connectivity"
     }
 
-    private fun compactButton(text: String): TextView = TextView(activity).apply {
+    internal fun compactButton(text: String): TextView = TextView(activity).apply {
         this.text = text
         textSize = 9f
         setTextColor(Color.WHITE)
@@ -2016,10 +1625,10 @@ class BittuDashboard(
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     }.getOrNull()
 
-    private fun actionCard(text: String, action: () -> Unit): View =
+    internal fun actionCard(text: String, action: () -> Unit): View =
         actionCard(text, View.OnClickListener { action() })
 
-    private fun actionCard(text: String, action: View.OnClickListener): View =
+    internal fun actionCard(text: String, action: View.OnClickListener): View =
         TextView(activity).apply {
             this.text = text
             textSize = 13f
@@ -2035,7 +1644,7 @@ class BittuDashboard(
             setOnClickListener(action)
         }
 
-    private fun pill(text: String, color: Int): TextView = TextView(activity).apply {
+    internal fun pill(text: String, color: Int): TextView = TextView(activity).apply {
         this.text = text
         textSize = 10f
         setTextColor(primaryText)
@@ -2045,7 +1654,7 @@ class BittuDashboard(
         minimumHeight = dp(36)
     }
 
-    private fun label(text: String, size: Float, color: Int, bold: Boolean = false) =
+    internal fun label(text: String, size: Float, color: Int, bold: Boolean = false) =
         TextView(activity).apply {
             this.text = text
             textSize = size
@@ -2055,9 +1664,9 @@ class BittuDashboard(
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
 
-    private fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    internal fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
-    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+    internal fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(radius).toFloat()
     }
@@ -2066,10 +1675,10 @@ class BittuDashboard(
         GradientDrawable.Orientation.TL_BR, colors
     ).apply { cornerRadius = dp(radius).toFloat() }
 
-    private fun lp(width: Int, height: Int) = LinearLayout.LayoutParams(width, height)
-    private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
+    internal fun lp(width: Int, height: Int) = LinearLayout.LayoutParams(width, height)
+    internal fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
 
-    private class OrbView(activity: Activity) : View(activity) {
+    internal class OrbView(activity: Activity) : View(activity) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)

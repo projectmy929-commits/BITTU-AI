@@ -2,7 +2,30 @@
 
 import unittest
 
-from backend.api_server import _provider_failure_code
+import asyncio
+from unittest.mock import patch
+
+from backend.api_server import _provider_failure_code, health
+
+
+class TestProviderHealth(unittest.TestCase):
+    @patch("backend.api_server.security.probe_rate_limiter", return_value="valkey")
+    @patch("backend.api_server.security.get_security_status", return_value={
+        "rate_limiter_store": "valkey",
+    })
+    @patch("backend.api_server.ai_brain.router.get_provider_status", return_value={
+        "custom": {"available": False, "endpoint_configured": False},
+        "openrouter": {"available": True},
+    })
+    def test_health_reports_primary_and_fallback_without_secrets(self, _providers, _security, _probe):
+        result = asyncio.run(health())
+        self.assertEqual(result["status"], "healthy")
+        self.assertFalse(result["provider_ok"])
+        self.assertTrue(result["fallback_ok"])
+        self.assertEqual(result["provider_check"], "configuration")
+        self.assertEqual(result["rate_limiter"], "valkey")
+        self.assertNotIn("api_key", result)
+        self.assertNotIn("base_url", result)
 
 
 class TestProviderFailureCodes(unittest.TestCase):

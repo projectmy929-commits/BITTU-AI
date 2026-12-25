@@ -1,12 +1,18 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
-val bittuVersionCode = maxOf(
-    141,
-    System.getenv("BITTU_VERSION_CODE")?.toIntOrNull() ?: 141
-)
+val releaseVersionProperties = Properties()
+val releaseVersionFile = rootProject.file("version.properties")
+require(releaseVersionFile.isFile) {
+    "Missing android/version.properties; set VERSION_CODE before building a release."
+}
+releaseVersionFile.inputStream().use { releaseVersionProperties.load(it) }
+val bittuVersionCode = releaseVersionProperties.getProperty("VERSION_CODE")?.toIntOrNull()
+    ?: error("android/version.properties must define a numeric VERSION_CODE.")
 
 val stableKeystorePath = System.getenv("BITTU_KEYSTORE_PATH")
 val stableKeystorePassword = System.getenv("BITTU_KEYSTORE_PASSWORD")
