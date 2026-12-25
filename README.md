@@ -40,7 +40,9 @@ Live Talk uses Android speech recognition plus the BITTU server chat API and And
 
 - **Tiyan AI:** Reuses the account-scoped local Agent Studio. Saved profiles and templates run through the selected BITTU model; these are prompt profiles, not separately trained models.
 - **BhashaX:** Opens the hosted BhashaX PDF translator inside a restricted WebView. Its translation/OCR services need internet and may send extracted text to third-party services; do not upload confidential documents.
-- **Multi-AI Hub:** Lists OpenRouter's live catalogue but only shows `openrouter/free` and explicit `:free` text models. Users can select a model for subsequent BITTU chat/voice requests. Free models are rate-limited and can be unavailable; this is not unlimited inference. A server-side `OPENROUTER_API_KEY` is required for model generation.
+- **Multi-AI Hub:** Lists OpenRouter's live free-model catalogue and lets users select an available free model for BITTU chat/voice. Free models are rate-limited and can be unavailable; this is not unlimited inference. A server-side `OPENROUTER_API_KEY` is required.
+- **Semester Study Solver:** A dedicated study workspace for step-by-step solutions, concept explanations, checking a student's attempted answer, and exam-ready notes/practice. Camera, Gallery and PDF attachment actions include academic question solving.
+- **YouTube Video Study:** Share a YouTube link from the YouTube app to BITTU. The user pastes the video's available transcript/captions, then asks for a Hindi summary, translation, key points or questions. BITTU does not claim to watch a URL by itself, scrape YouTube, or retrieve private/unlisted videos automatically; transcript text is processed in memory and not stored.
 - **Prompt Lab:** Provides one-tap Study, Writing, Code Review, Research and Idea prompts.
 - **Home Studio:** A separate Android workspace for locally saved WhatsApp bot flow drafts (welcome/menu/handoff, preview, and BITTU-assisted flow improvement) plus on-demand AI Employee tasks for research, content, data analysis and workflow planning. Live WhatsApp delivery, OAuth account actions, and unattended 24/7 automation are not connected until their official APIs and secure backend workflows are configured.
 - **Unified attachments:** Home and Chat expose Camera, Gallery and PDF controls beside the question composer. Selected images can be described, summarized, read or translated with the authenticated vision route. Text-based PDFs can be summarized, translated or queried through authenticated `POST /documents/analyze`; uploads are limited to 5 MB, extraction is bounded to 20 pages / 30,000 characters, and the PDF is not stored in BITTU chat memory. Scanned/image-only PDFs still need BhashaX OCR or page photos.
@@ -100,6 +102,8 @@ Base URL: `https://bittu-ai.onrender.com`
 - `POST /v1/chat/completions` — OpenAI-compatible non-streaming chat endpoint.
 - `POST /chat` — existing Android app endpoint.
 - `POST /vision/analyze` — authenticated, bounded JPEG image analysis through the enabled OpenRouter free vision route. Image bytes are not added to chat memory.
+- `POST /documents/analyze` — authenticated text-based PDF summarization, translation and Q&A; size and extraction limits are enforced, and the PDF is not stored.
+- `POST /video/youtube/analyze` — authenticated analysis of a user-pasted public YouTube transcript/captions with the selected BITTU free model. The link is validated as a reference; the video is not downloaded or scraped.
 - `POST /search/images` — authenticated HTTPS-only image search results from self-hosted SearXNG for the poster gallery.
 - `GET /health` — public service health check.
 
