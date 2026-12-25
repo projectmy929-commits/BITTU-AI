@@ -199,8 +199,8 @@ class BittuDashboard(
             when (tab) {
                 0 -> "home"
                 1 -> "chat"
-                2 -> "labs"
-                3 -> "tiyan"
+                2 -> "voice"
+                3 -> "tools"
                 else -> "more"
             }
         )
@@ -212,8 +212,8 @@ class BittuDashboard(
         activeTab = when (destination) {
             "home" -> 0
             "chat" -> 1
-            "labs", "studio" -> 2
-            "creator", "tiyan" -> 3
+            "voice" -> 2
+            "tools" -> 3
             else -> 4
         }
         pageBody.removeAllViews()
