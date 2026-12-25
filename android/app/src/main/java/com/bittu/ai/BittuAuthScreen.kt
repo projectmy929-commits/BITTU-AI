@@ -38,7 +38,7 @@ class BittuAuthScreen(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(24), dp(32), dp(24), dp(24))
-            setBackgroundColor(Color.rgb(5, 8, 17))
+            setBackgroundColor(BittuDesignSystem.Background)
         }
         val scroll = ScrollView(activityContext).apply { isFillViewport = true }
         val content = LinearLayout(activityContext).apply {
@@ -50,7 +50,7 @@ class BittuAuthScreen(
             text = "BITTU AI"
             textSize = 28f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
+            setTextColor(BittuDesignSystem.TextPrimary)
             gravity = Gravity.CENTER
         }
         content.addView(logo, lp(-1, dp(52)))
@@ -65,7 +65,7 @@ class BittuAuthScreen(
             text = "Sign in or create your account"
             textSize = 19f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
+            setTextColor(BittuDesignSystem.TextPrimary)
             gravity = Gravity.CENTER
         }, lp(-1, dp(64)))
 
@@ -74,7 +74,7 @@ class BittuAuthScreen(
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
             setSingleLine(true)
             textSize = 15f
-            setTextColor(Color.WHITE)
+            setTextColor(BittuDesignSystem.TextPrimary)
             setHintTextColor(Color.rgb(150, 160, 180))
             background = fieldBackground()
             setPadding(dp(16), dp(12), dp(16), dp(12))
@@ -87,7 +87,7 @@ class BittuAuthScreen(
             transformationMethod = PasswordTransformationMethod.getInstance()
             setSingleLine(true)
             textSize = 15f
-            setTextColor(Color.WHITE)
+            setTextColor(BittuDesignSystem.TextPrimary)
             setHintTextColor(Color.rgb(150, 160, 180))
             background = fieldBackground()
             setPadding(dp(16), dp(12), dp(16), dp(12))
@@ -118,7 +118,7 @@ class BittuAuthScreen(
         signInButton = Button(activityContext).apply {
             text = "SIGN IN"
             isAllCaps = false
-            setTextColor(Color.WHITE)
+            setTextColor(BittuDesignSystem.TextPrimary)
             background = buttonBackground(Color.rgb(58, 94, 255))
             setOnClickListener { submit(onSignIn) }
         }
@@ -146,7 +146,7 @@ class BittuAuthScreen(
         signUpButton = Button(activityContext).apply {
             text = "CREATE ACCOUNT"
             isAllCaps = false
-            setTextColor(Color.WHITE)
+            setTextColor(BittuDesignSystem.TextPrimary)
             background = buttonBackground(Color.rgb(24, 36, 65))
             setOnClickListener { submit(onSignUp) }
         }
