@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bittu_background">#080B18</color>
+    <color name="bittu_background">#0A0C16</color>
+    <color name="bittu_surface">#131727</color>
+    <color name="bittu_accent">#697DFF</color>
+    <color name="bittu_accent_soft">#59D3DE</color>
+    <color name="bittu_text_primary">#F5F7FF</color>
+    <color name="bittu_text_secondary">#A3ADC7</color>
 </resources>
