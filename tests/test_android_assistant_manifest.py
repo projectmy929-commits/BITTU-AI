@@ -47,13 +47,18 @@ class BittuDefaultAssistantManifestTests(unittest.TestCase):
         recognizer = self.services[".BittuRecognitionService"]
         self.assertEqual(
             recognizer.get(ANDROID_NS + "permission"),
-            "android.permission.BIND_SPEECH_RECOGNITION",
+            "android.permission.BIND_RECOGNITION_SERVICE",
         )
         actions = {
             action.get(ANDROID_NS + "name")
             for action in recognizer.findall("intent-filter/action")
         }
         self.assertIn("android.speech.RecognitionService", actions)
+        categories = {
+            category.get(ANDROID_NS + "name")
+            for category in recognizer.findall("intent-filter/category")
+        }
+        self.assertIn("android.intent.category.DEFAULT", categories)
 
         metadata = recognizer.find("meta-data")
         self.assertEqual(metadata.get(ANDROID_NS + "name"), "android.speech")
