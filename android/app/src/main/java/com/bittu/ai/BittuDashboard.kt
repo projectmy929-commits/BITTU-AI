@@ -1434,59 +1434,62 @@ class BittuDashboard(
     private fun moreScreen() = renderMoreTab()
 
     private fun settingsScreen() {
-        pageHeader("Settings", "Profile, device status, assistant behaviour and account controls.")
+        pageHeader("Main Settings", "Sirf zaroori controls. Routine AI aur provider decisions BITTU khud sambhalega.")
+        pageBody.addView(statePanel(
+            "BITTU AUTO MODE",
+            "Model, provider aur search routing automatic hain. BITTU task ke hisaab se available service choose karega; manual model controls advanced use ke liye alag rakhe gaye hain.",
+            cyan,
+            "✦"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(10) })
+
         pageBody.addView(statePanel("DEVICE STATUS", deviceStatusSummary(), cyan, "◉"),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(10) })
-        pageBody.addView(sectionHeader("ASSISTANT & VOICE", "Choose how BITTU opens and listens."), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
-            topMargin = dp(12); bottomMargin = dp(6)
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(12) })
+
+        pageBody.addView(sectionHeader("ESSENTIAL", "Assistant aur personal account"), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
+            bottomMargin = dp(7)
         })
-        pageBody.addView(moduleCard("Default Assistant / Side Key", "Select BITTU as Android assistant and map Samsung Side key long-press", blue) {
+        pageBody.addView(moduleCard("Default Assistant / Side Key", "Samsung Side key long-press se BITTU kholein", blue) {
             openPage("assistant")
-        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply { bottomMargin = dp(7) })
-        pageBody.addView(actionCard("◉  Start one-time voice input", onListen),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
-        pageBody.addView(actionCard("🎙  Start Live Talk", onLiveTalk),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
-        pageBody.addView(actionCard("⌁  Configure Hey Bittu wake word", onWakeWord),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
-        pageBody.addView(sectionHeader("PROFILE & PERMISSIONS"), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
-            topMargin = dp(18); bottomMargin = dp(6)
-        })
-        pageBody.addView(moduleCard("Personal profile", "Switch local assistant profile; memory stays isolated", cyan) {
+        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(70)).apply { bottomMargin = dp(7) })
+        pageBody.addView(moduleCard("Personal profile", "Profile aur alag-alag memory spaces", cyan) {
             onProfile()
-        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(70)).apply { bottomMargin = dp(7) })
-        pageBody.addView(actionCard("⌖  Location permission", onLocation),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
-        pageBody.addView(actionCard("♧  Notification permission", onNotifications),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
-        pageBody.addView(sectionHeader("PRIVACY & ACCOUNT"), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
-            topMargin = dp(18); bottomMargin = dp(6)
+        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(66)).apply { bottomMargin = dp(7) })
+
+        pageBody.addView(sectionHeader("PERMISSIONS", "Zaroorat par hi permission dein"), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
+            topMargin = dp(14); bottomMargin = dp(7)
         })
-        pageBody.addView(moduleCard("Privacy & Security", "Data handling and connected provider disclosures", blue) {
+        pageBody.addView(actionCard("⌖  Location permission", onLocation),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply { bottomMargin = dp(6) })
+        pageBody.addView(actionCard("♧  Notification permission", onNotifications),
+            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply { bottomMargin = dp(6) })
+
+        pageBody.addView(sectionHeader("PRIVACY & ACCOUNT"), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
+            topMargin = dp(14); bottomMargin = dp(7)
+        })
+        pageBody.addView(moduleCard("Privacy & Security", "Data aur connected services ki jankari", blue) {
             openPage("privacy")
-        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(70)).apply { bottomMargin = dp(7) })
-        pageBody.addView(actionCard("↗  Privacy policy", onPrivacyPolicy),
-            lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
+        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(66)).apply { bottomMargin = dp(7) })
+
         if (currentUserId.isNullOrBlank()) {
             pageBody.addView(statePanel(
                 "GUEST / OFFLINE MODE",
-                "Local phone commands and one-turn assistant input are available. Sign in is required for cloud AI, saved cloud memory and account-scoped features.",
+                "Phone ke supported local actions available hain. Cloud AI aur synced memory ke liye sign in zaroori hai.",
                 BittuDesignSystem.Warning,
                 "!"
             ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
                 topMargin = dp(8); bottomMargin = dp(7)
             })
             pageBody.addView(actionCard("↗  SIGN IN TO UNLOCK CLOUD AI", onSignIn),
-                lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { bottomMargin = dp(7) })
+                lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
         } else {
             pageBody.addView(actionCard("↪  Sign out", onLogout),
-                lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
+                lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply { bottomMargin = dp(6) })
             pageBody.addView(actionCard("⚠  Delete my BITTU account", onDeleteAccount),
-                lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { bottomMargin = dp(7) })
+                lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply { bottomMargin = dp(6) })
             pageBody.addView(label(
-                "Account deletion is permanent. Verify the account and data scope before confirming.",
+                "Account deletion permanent hai. Confirm karne se pehle account aur data scope verify karein.",
                 10f, muted
-            ).apply { setPadding(0, dp(12), 0, dp(8)) })
+            ).apply { setPadding(0, dp(10), 0, dp(8)) })
         }
     }
 
