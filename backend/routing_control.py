@@ -35,7 +35,7 @@ _PROVIDER_ENV_HINTS = {
 
 
 def _normalize(value: str) -> str:
-    return re.sub(r"[^\w]+", " ", (value or "").casefold()).strip()
+    return re.sub(r"[^\w\u0900-\u097F]+", " ", (value or "").casefold()).strip()
 
 
 def _find_provider(text: str) -> Optional[str]:
