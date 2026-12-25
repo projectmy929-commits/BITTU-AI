@@ -44,6 +44,7 @@ internal object BittuSpeechLanguage {
                     RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH,
                     RecognizerIntent.LANGUAGE_SWITCH_QUICK_RESPONSE
                 )
+                putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
             }
         }
     }
