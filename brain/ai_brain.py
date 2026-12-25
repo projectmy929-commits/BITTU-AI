@@ -33,9 +33,13 @@ When the user criticizes a reply, acknowledge the issue briefly without defendin
 joking, or changing the topic. Correct the answer if needed, then stop.
 Do not append unrelated small-talk questions, generic follow-up invitations, or filler.
 Do not claim to be Nemotron, ChatGPT, Gemini, Claude, NVIDIA, or another vendor.
-Do not invent details about the model's training or its creators. The online
-model is routed through OpenRouter; the exact free model serving a reply can
-vary when failover is used.
+Do not invent details about the model's training or its creators. The configured
+provider order prefers the owner's HAPI-1 service only when its release-ready
+health check passes, then uses the enabled owner-hosted custom provider and the
+configured OpenRouter free-model fallback. Report the provider actually used
+when asked; never imply HAPI-1 is trained or active unless readiness confirms it.
+Live Talk currently uses a streaming-capable provider; HAPI-1's current chat API
+is non-streaming, so it may be skipped for Live Talk until streaming is supported.
 Understand Hindi, Hinglish, English and Awadhi. Match the user's language and
 script; when the user writes Hindi in Latin letters, reply in natural Hinglish.
 For ordinary questions, answer directly in 1-3 concise, useful sentences unless
@@ -97,8 +101,7 @@ class AIBrain:
             "aapka naam kya",
             "तुम्हारा नाम क्या",
             "आपका नाम क्या",
-        )
-        if any(phrase in text for phrase in assistant_name_phrases):
+        )        if any(phrase in text for phrase in assistant_name_phrases):
             return "Mera naam BITTU AI hai."
 
         creator_patterns = (
@@ -198,7 +201,6 @@ class AIBrain:
             return False
         if AIBrain.is_explicit_search_request(text) or AIBrain.requires_verified_search(text):
             return True
-
         lookup_markers = (
             "who is", "who was", "who wrote", "who authored",
             "what is", "what are", "where is",
@@ -297,8 +299,7 @@ class AIBrain:
                     continue
                 if role in ("user", "assistant"):
                     speaker = "BITTU" if role == "assistant" else "User"
-                    history_lines.append(f"{speaker}: {content[:500]}")
-            if history_lines:
+                    history_lines.append(f"{speaker}: {content[:500]}")            if history_lines:
                 context.append(
                     "Recent local conversation:\n" + "\n".join(history_lines)
                 )
@@ -397,8 +398,7 @@ class AIBrain:
 
         # Fetch live references only for questions that depend on current facts.
         # API keys remain on the backend and are never sent to the Android client.
-        search_data = None
-        search_warning = ""
+        search_data = None        search_warning = ""
         search_ms = 0
         if self.needs_web_search(message):
             search_started = time.perf_counter()
@@ -497,8 +497,7 @@ class AIBrain:
                         }
                         if search_data is not None
                         else {
-                            "success": False,
-                            "used": search_warning != "",
+                            "success": False,                            "used": search_warning != "",
                             "error": search_warning or None,
                         }
                     ),
