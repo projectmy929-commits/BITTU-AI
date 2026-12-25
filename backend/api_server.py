@@ -51,9 +51,9 @@ if _allowed_origins:
     )
 
 security = SecurityManager()
-# The owner-hosted custom model is primary; OpenRouter free is the default fallback.
+# HAPI-1 is the intended primary; the router safely falls through until it is ready.
 ai_brain = AIBrain(
-    default_provider=os.getenv("AI_DEFAULT_PROVIDER", "custom"),
+    default_provider=os.getenv("AI_DEFAULT_PROVIDER", "hapi"),
     ai_mode=os.getenv("AI_MODE", "online"),
 )
 cloud_memory = CloudMemoryStore()
