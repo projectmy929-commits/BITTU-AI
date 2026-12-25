@@ -74,7 +74,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var assistantInvocationPending = false
     private var sessionRestoreComplete = false
     private var pendingVisionQuestion = "Is photo mein kya dikh raha hai? Simple Hindi mein samjhao."
-    private var pendingCameraUri: Uri? = null\n    private var pendingSharedYoutubeUrl: String? = null
+    private var pendingCameraUri: Uri? = null
+    private var pendingSharedYoutubeUrl: String? = null
     private var pendingBhashaXFileCallback: ValueCallback<Array<Uri>>? = null
     private val networkExecutor = Executors.newSingleThreadExecutor()
     // Health probes must never queue ahead of a real chat request on the same executor.
@@ -2121,6 +2122,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun youtubeDialogDp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
     private fun youtubeUrlFromShareIntent(source: Intent?): String? {
         if (source?.action != Intent.ACTION_SEND) return null
         val shared = source.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
@@ -2174,8 +2177,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(14, 12, 14, 12)
         }
         panel.addView(guidance)
-        panel.addView(transcript, LinearLayout.LayoutParams(-1, dp(170)).apply { bottomMargin = 10 })
-        panel.addView(question, LinearLayout.LayoutParams(-1, dp(88)))
+        panel.addView(transcript, LinearLayout.LayoutParams(-1, youtubeDialogDp(170)).apply { bottomMargin = 10 })
+        panel.addView(question, LinearLayout.LayoutParams(-1, youtubeDialogDp(88)))
         AlertDialog.Builder(this)
             .setTitle("YouTube · BITTU Video Study")
             .setMessage(videoUrl)
