@@ -12,7 +12,8 @@ from typing import Any, Dict, List, Optional
 from brain.providers import create_provider, get_provider_names
 
 
-DEFAULT_PROVIDER_ORDER = ("custom", "openrouter")\nAUTO_FALLBACK_ORDER = ("custom", "openrouter")
+DEFAULT_PROVIDER_ORDER = ("custom", "openrouter")
+AUTO_FALLBACK_ORDER = ("custom", "openrouter")
 
 
 class AIRouter:
