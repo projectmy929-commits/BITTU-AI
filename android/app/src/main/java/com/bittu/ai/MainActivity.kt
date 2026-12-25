@@ -146,12 +146,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         const val EXTRA_CONTACT_ACTION = "com.bittu.ai.EXTRA_CONTACT_ACTION"
         private const val CONTACT_PICK_REQUEST = 105
         private const val STATE_PENDING_CONTACT_ACTION = "state_pending_contact_action"
+        private const val STATE_PENDING_CAMERA_URI = "state_pending_camera_uri"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingContactAction = savedInstanceState?.getString(STATE_PENDING_CONTACT_ACTION)
             ?: PhoneCommandRouter.ContactAction.CALL.name
+        pendingCameraUri = savedInstanceState?.getString(STATE_PENDING_CAMERA_URI)?.let(Uri::parse)
         assistantInvocationPending = isAssistantInvocation(intent)
 
         bittuCore = BittuV2Core(this)
@@ -729,6 +731,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(STATE_PENDING_CONTACT_ACTION, pendingContactAction)
+        outState.putString(STATE_PENDING_CAMERA_URI, pendingCameraUri?.toString())
         super.onSaveInstanceState(outState)
     }
 
