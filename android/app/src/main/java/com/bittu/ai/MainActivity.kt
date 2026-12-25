@@ -1380,6 +1380,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return Base64.encodeToString(bytes, Base64.NO_WRAP)
     }
 
+    private fun validatePdfForUpload(uri: Uri) {
+        contentResolver.openAssetFileDescriptor(uri, "r")?.use { descriptor ->
+            val size = descriptor.length
+            if (size > 5L * 1024L * 1024L) {
+                throw java.io.IOException("PDF 5 MB se chhoti honi chahiye.")
+            }
+        }
+        val fileDescriptor = contentResolver.openFileDescriptor(uri, "r")
+            ?: throw java.io.IOException("PDF file open nahi ho payi.")
+        val pageCount = try {
+            android.graphics.pdf.PdfRenderer(fileDescriptor).use { renderer ->
+                renderer.pageCount
+            }
+        } finally {
+            fileDescriptor.close()
+        }
+        if (pageCount > 20) {
+            throw java.io.IOException("BITTU ek baar mein adhiktam 20 PDF pages padh sakta hai. Pages kam karke dobara bhejein.")
+        }
+        if (pageCount <= 0) throw java.io.IOException("PDF mein readable pages nahi mile.")
+    }
+
     private fun analyzeSelectedPdf(uri: Uri, question: String) {
         appendChat("YOU: [PDF attached] $question")
         dashboard?.setThinking(true)
@@ -1387,10 +1409,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         networkExecutor.execute {
             var connection: HttpURLConnection? = null
             try {
+                validatePdfForUpload(uri)
                 val encodedPdf = encodeSelectedPdfAsBase64(uri)
                 val token = authRepository.validAccessToken()
                 val selectedModel = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
-                    .getString("selected_model", "openrouter/free")
+                    .getString("selected_model", "auto")
                 connection = (URL("$API_BASE_URL/documents/analyze").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 20000
@@ -1402,11 +1425,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     setRequestProperty("Authorization", "Bearer $token")
                     setRequestProperty("Connection", "close")
                 }
-                val payload = JSONObject()
+                val payloadObject = JSONObject()
                     .put("question", question)
                     .put("pdf_base64", encodedPdf)
-                    .put("selected_model", selectedModel)
-                    .toString()
+                if (!selectedModel.isNullOrBlank() &&
+                    !selectedModel.equals("auto", ignoreCase = true)
+                ) {
+                    payloadObject.put("selected_model", selectedModel)
+                }
+                val payload = payloadObject.toString()
                 connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
                 val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
@@ -2005,15 +2032,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } else {
                     connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 }
-                val healthy = code == 200 &&
-                    JSONObject(body).optString("status") == "healthy"
+                val health = runCatching { JSONObject(body) }.getOrNull()
+                val healthy = code == 200 && health?.optString("status") == "healthy"
+                val primaryProviderReady = health?.optBoolean("provider_ok", false) == true
+                val fallbackReady = health?.optBoolean("fallback_ok", false) == true
+                val rateLimiter = health?.optString("rate_limiter", "unknown") ?: "unknown"
 
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed && pendingAiMessages.isEmpty()) {
-                        status.text = if (healthy) {
-                            "BITTU server connected · AI model checked on each message."
-                        } else {
-                            "BITTU server is starting or unavailable (HTTP $code). Retry shortly."
+                        status.text = when {
+                            !healthy -> "BITTU API unavailable (HTTP $code). Offline phone commands remain available."
+                            primaryProviderReady -> "BITTU API connected · primary model configured · $rateLimiter limiter."
+                            fallbackReady -> "Primary model not configured. Phone commands work offline; free fallback is in Multi-AI Hub."
+                            else -> "BITTU API online, but primary AI model is not configured. Offline phone commands remain available."
                         }
                     }
                 }
@@ -2187,6 +2218,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = BittuDesignSystem.input(this@MainActivity)
             setPadding(14, 12, 14, 12)
         }
+        val transcriptHint = TextView(this).apply {
+            text = "Transcript khaali ho to pehle YouTube se captions copy karke yahan paste karein."
+            textSize = 11f
+            setTextColor(BittuDesignSystem.TextSecondary)
+            setPadding(0, 4, 0, 10)
+        }
         val question = EditText(this).apply {
             hint = "Summary, Hindi translation, key points ya apna sawaal"
             setText("Is video ka simple Hindi mein detailed summary, important points aur conclusion batao.")
@@ -2198,7 +2235,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(14, 12, 14, 12)
         }
         panel.addView(guidance)
-        panel.addView(transcript, LinearLayout.LayoutParams(-1, youtubeDialogDp(170)).apply { bottomMargin = 10 })
+        panel.addView(transcript, LinearLayout.LayoutParams(-1, youtubeDialogDp(170)))
+        panel.addView(transcriptHint, LinearLayout.LayoutParams(-1, -2))
         panel.addView(question, LinearLayout.LayoutParams(-1, youtubeDialogDp(88)))
         AlertDialog.Builder(this)
             .setTitle("YouTube · BITTU Video Study")
@@ -2229,7 +2267,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 val token = authRepository.validAccessToken()
                 val selectedModel = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
-                    .getString("selected_model", "openrouter/free")
+                    .getString("selected_model", "auto")
                 connection = (URL("$API_BASE_URL/video/youtube/analyze").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 15000
@@ -2240,12 +2278,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     setRequestProperty("Authorization", "Bearer $token")
                     setRequestProperty("Accept", "application/json")
                 }
-                val payload = JSONObject()
+                val payloadObject = JSONObject()
                     .put("url", videoUrl)
                     .put("transcript", transcript.trim())
                     .put("question", question.trim().ifBlank { "Summarize this video transcript in simple Hindi." })
-                    .put("selected_model", selectedModel)
-                    .toString()
+                if (!selectedModel.isNullOrBlank() &&
+                    !selectedModel.equals("auto", ignoreCase = true)
+                ) {
+                    payloadObject.put("selected_model", selectedModel)
+                }
+                val payload = payloadObject.toString()
                 connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
                 val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
