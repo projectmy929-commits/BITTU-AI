@@ -80,9 +80,17 @@ class BittuDashboard(
     private val fieldSurface = BittuDesignSystem.Field
     private val primaryText = BittuDesignSystem.TextPrimary
     private val hubPrefs by lazy { activity.getSharedPreferences("bittu_ai_hub_v1", Context.MODE_PRIVATE) }
-    private var selectedModelId = hubPrefs.getString("selected_model", "openrouter/free") ?: "openrouter/free"
+    private var selectedModelId = run {
+        val stored = hubPrefs.getString("selected_model", "auto") ?: "auto"
+        // Migrate the old installation default away from treating the free router as BITTU's brain.
+        if (stored == "openrouter/free") {
+            hubPrefs.edit().putString("selected_model", "auto").apply()
+            "auto"
+        } else stored
+    }
     private var freeModelCatalog: List<Pair<String, String>> = listOf(
-        "openrouter/free" to "OpenRouter Free Router"
+        "auto" to "BITTU Auto · owner model first",
+        "openrouter/free" to "OpenRouter Free Router · demo fallback"
     )
     private val bg = BittuDesignSystem.Background
     private val muted = BittuDesignSystem.TextSecondary
@@ -506,7 +514,7 @@ class BittuDashboard(
     }
 
     private fun multiAiScreen() {
-        pageHeader("Multi-AI Hub", "Sirf free OpenRouter models. Selected model BITTU chats mein use hoga.")
+        pageHeader("Multi-AI Hub", "Auto BITTU ke owner-hosted primary model ko use karta hai. Free OpenRouter models optional demo/testing ke liye hain.")
         pageBody.addView(statePanel(
             "ACTIVE MODEL",
             "$selectedModelId · requests use the current BITTU server configuration.",
@@ -516,7 +524,7 @@ class BittuDashboard(
         val selectedLabel = label(selectedModelId, 15f, primaryText, true)
         pageBody.addView(selectedLabel)
         pageBody.addView(label(
-            "Free models par provider ki request limits ho sakti hain. Ye unlimited service nahi hai. Paid models yahan allow nahi hain.",
+            "Auto mode pehle BITTU_MODEL_BASE_URL wale owner model ko use karta hai. Free models optional testing ke liye hain; unki availability aur limits provider par depend karti hain.",
             10f, muted
         ).apply { setPadding(0, dp(5), 0, dp(12)) })
         pageBody.addView(statePanel(
@@ -529,7 +537,8 @@ class BittuDashboard(
             selectedLabel.text = "Loading free model catalogue…"
             onLoadFreeModels { models ->
                 pageBody.post {
-                    freeModelCatalog = models.ifEmpty { listOf("openrouter/free" to "OpenRouter Free Router") }
+                    freeModelCatalog = listOf("auto" to "BITTU Auto · owner model first") +
+                        models.filterNot { it.first.equals("auto", ignoreCase = true) }
                     if (activePage == "multi_ai") openPage("multi_ai")
                 }
             }
@@ -549,13 +558,13 @@ class BittuDashboard(
                 }
             ), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(62)).apply { bottomMargin = dp(7) })
         }
-        pageBody.addView(actionCard("AUTO · OPENROUTER FREE ROUTER", View.OnClickListener {
-            selectedModelId = "openrouter/free"
+        pageBody.addView(actionCard("USE BITTU AUTO · OWNER MODEL FIRST", View.OnClickListener {
+            selectedModelId = "auto"
             hubPrefs.edit().putString("selected_model", selectedModelId).apply()
             openPage("multi_ai")
         }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(6) })
         pageBody.addView(label(
-            "API keys Android app mein store nahi hoti. BITTU server par OpenRouter key configured honi chahiye. Model choose karke Chat ya Voice se sawal poochhein.",
+            "API keys Android app mein store nahi hoti. Auto mode owner model ko pehle try karta hai; OpenRouter ko manually choose karna Multi-AI Hub testing hai.",
             10f, muted
         ).apply { setPadding(0, dp(14), 0, 0) })
     }
