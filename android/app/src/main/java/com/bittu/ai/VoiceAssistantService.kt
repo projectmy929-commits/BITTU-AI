@@ -67,6 +67,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     private var streamSpeechCancelled = false
     private var streamStartedAtNs = 0L
     private var firstAudioStartedLogged = false
+    private var speechEndAtNs = 0L
     private lateinit var router: PhoneCommandRouter
     private lateinit var bittuCore: BittuV2Core
     private lateinit var authRepository: SupabaseAuthRepository
@@ -247,12 +248,15 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         try {
             val activeRecognizer = recognizer
                 ?: SpeechRecognizer.createSpeechRecognizer(this).also { recognizer = it }
+            speechEndAtNs = 0L
             activeRecognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {}
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
+                override fun onEndOfSpeech() {
+                    speechEndAtNs = System.nanoTime()
+                }
                 override fun onError(error: Int) {
                     if (generation != recognitionGeneration) return
                     val retryable = error == SpeechRecognizer.ERROR_NO_MATCH ||
@@ -278,6 +282,10 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 }
                 override fun onResults(results: Bundle?) {
                     if (generation != recognitionGeneration) return
+                    if (speechEndAtNs > 0L) {
+                        val asrFinalizationMs = (System.nanoTime() - speechEndAtNs) / 1_000_000L
+                        android.util.Log.i("BITTU_VOICE", "asr_finalization_ms=$asrFinalizationMs")
+                    }
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull().orEmpty().trim()
                     if (text.isNotBlank()) {
@@ -815,6 +823,10 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                         firstAudioStartedLogged = true
                         val firstAudioMs = (System.nanoTime() - streamStartedAtNs) / 1_000_000L
                         android.util.Log.i("BITTU_VOICE", "first_audio_started_ms=$firstAudioMs")
+                        if (speechEndAtNs > 0L) {
+                            val endToAudioMs = (System.nanoTime() - speechEndAtNs) / 1_000_000L
+                            android.util.Log.i("BITTU_VOICE", "speech_end_to_first_audio_ms=$endToAudioMs")
+                        }
                     }
                 }
                 override fun onDone(utteranceId: String?) {
