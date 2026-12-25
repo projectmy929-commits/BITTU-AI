@@ -3,14 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#090d18">
+  <meta name="theme-color" content="#070A18">
   <title>BITTU AI — Your personal assistant</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
   <main class="shell">
     <header class="topbar">
-      <a class="brand" href="./" aria-label="BITTU AI home"><span class="mark">B</span><span>BITTU <small>AI</small></span></a>
+      <a class="brand" href="./" aria-label="BITTU AI home"><span class="mark" aria-hidden="true">
+            <svg viewBox="0 0 108 108" role="img">
+              <defs><linearGradient id="bittuGhost" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#B05CFF"/><stop offset="1" stop-color="#6A5BFF"/></linearGradient></defs>
+              <circle cx="54" cy="54" r="49" fill="#070A18" stroke="#303D67" stroke-width="2"/>
+              <path d="M54 17C34 17 21 31 21 50v29c0 5 4 8 8 5l9-6 8 7c5 4 11 4 16 0l8-7 9 6c4 3 8 0 8-5V50c0-19-13-33-33-33Z" fill="url(#bittuGhost)" stroke="#41DCEE" stroke-width="2.4" stroke-linejoin="round"/>
+              <path d="M27 39c1-19 13-28 27-28s27 10 28 28" fill="none" stroke="#41DCEE" stroke-width="5" stroke-linecap="round"/>
+              <path d="M15 38c-5 1-6 7-5 14s7 10 12 6V38Zm78 0c5 1 6 7 5 14s-7 10-12 6V38Z" fill="#17224A" stroke="#41DCEE" stroke-width="2"/>
+              <path d="M34 46c0-5 4-9 8-9 5 0 8 4 8 9s-3 8-8 8c-4 0-8-3-8-8Zm25 0c0-5 3-9 8-9s8 4 8 9-3 8-8 8-8-3-8-8Z" fill="#111A3B"/>
+              <circle cx="42" cy="43" r="2" fill="#F6F8FF"/><circle cx="67" cy="43" r="2" fill="#F6F8FF"/>
+              <path d="M44 60c5 4 15 4 20 0-2 9-17 9-20 0Z" fill="#FF79BC"/>
+              <circle cx="54" cy="83" r="14" fill="#382B93" stroke="#41DCEE" stroke-width="1.8"/>
+              <path d="M48 77v12m0-12h9c6 0 6 6 0 6h-9m9 0c7 0 6 6 0 6h-9" fill="none" stroke="#F6F8FF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </span><span>BITTU <small>AI</small></span></a>
       <span id="connection" class="status">Connecting…</span>
     </header>
     <section id="authPanel" class="auth-card">

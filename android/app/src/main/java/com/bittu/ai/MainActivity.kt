@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
 import android.content.BroadcastReceiver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -20,8 +21,10 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.Settings
 import android.provider.ContactsContract
+import android.provider.MediaStore
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
@@ -37,6 +40,8 @@ import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -69,6 +74,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var assistantInvocationPending = false
     private var sessionRestoreComplete = false
     private var pendingVisionQuestion = "Is photo mein kya dikh raha hai? Simple Hindi mein samjhao."
+    private var pendingCameraUri: Uri? = null
     private var pendingBhashaXFileCallback: ValueCallback<Array<Uri>>? = null
     private val networkExecutor = Executors.newSingleThreadExecutor()
     // Health probes must never queue ahead of a real chat request on the same executor.
@@ -127,6 +133,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val ASSISTANT_ROLE_REQUEST = 106
         private const val IMAGE_PICK_REQUEST = 107
         private const val BHASHAX_PDF_PICK_REQUEST = 108
+        private const val CAMERA_CAPTURE_REQUEST = 109
+        private const val GALLERY_ATTACHMENT_REQUEST = 110
+        private const val PDF_ANALYZE_REQUEST = 111
         private const val API_BASE_URL = "https://bittu-ai.onrender.com"
         private const val API_URL = "$API_BASE_URL/chat"
         private const val PRIVACY_POLICY_URL = "https://bittu-ai-web.onrender.com/privacy.html"
@@ -137,12 +146,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         const val EXTRA_CONTACT_ACTION = "com.bittu.ai.EXTRA_CONTACT_ACTION"
         private const val CONTACT_PICK_REQUEST = 105
         private const val STATE_PENDING_CONTACT_ACTION = "state_pending_contact_action"
+        private const val STATE_PENDING_CAMERA_URI = "state_pending_camera_uri"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingContactAction = savedInstanceState?.getString(STATE_PENDING_CONTACT_ACTION)
             ?: PhoneCommandRouter.ContactAction.CALL.name
+        pendingCameraUri = savedInstanceState?.getString(STATE_PENDING_CAMERA_URI)?.let(Uri::parse)
         assistantInvocationPending = isAssistantInvocation(intent)
 
         bittuCore = BittuV2Core(this)
@@ -416,6 +427,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onBhashaX = { openBhashaX() },
             onChooseBhashaXPdf = { callback -> launchBhashaXPdfPicker(callback) },
             onChooseImage = { question -> requestImageAnalysis(question) },
+            onCapturePhoto = { launchCameraCapture() },
+            onPickGalleryPhoto = { launchGalleryAttachmentPicker() },
+            onPickPdf = { launchPdfAnalyzePicker() },
             onSearchPosters = { title -> searchMoviePosters(title) },
             onListen = { requestMicrophoneAndListen() },
             onLiveTalk = { startLiveTalkSession() },
@@ -717,6 +731,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(STATE_PENDING_CONTACT_ACTION, pendingContactAction)
+        outState.putString(STATE_PENDING_CAMERA_URI, pendingCameraUri?.toString())
         super.onSaveInstanceState(outState)
     }
 
@@ -980,6 +995,179 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun launchCameraCapture() {
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            showAuthScreen("Sign in to ask BITTU about photos.")
+            return
+        }
+        try {
+            val capture = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "BITTU_${System.currentTimeMillis()}.jpg")
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    put(
+                        MediaStore.Images.Media.RELATIVE_PATH,
+                        Environment.DIRECTORY_PICTURES + "/BITTU"
+                    )
+                }
+                val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: throw java.io.IOException("Camera output file could not be created.")
+                pendingCameraUri = uri
+                capture.putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                capture.clipData = android.content.ClipData.newUri(contentResolver, "BITTU camera photo", uri)
+                capture.addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            } else {
+                pendingCameraUri = null
+            }
+            startActivityForResult(capture, CAMERA_CAPTURE_REQUEST)
+        } catch (error: Exception) {
+            pendingCameraUri?.let { runCatching { contentResolver.delete(it, null, null) } }
+            pendingCameraUri = null
+            statusOrNull("Camera open nahi hua. Gallery se photo chunein.")
+            Toast.makeText(this, "Camera app available nahi hai.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun launchGalleryAttachmentPicker() {
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            showAuthScreen("Sign in to ask BITTU about photos.")
+            return
+        }
+        try {
+            val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivityForResult(picker, GALLERY_ATTACHMENT_REQUEST)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Gallery picker open nahi hua.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun launchPdfAnalyzePicker() {
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            showAuthScreen("Sign in to summarize or translate a PDF.")
+            return
+        }
+        try {
+            val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/pdf"))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivityForResult(picker, PDF_ANALYZE_REQUEST)
+        } catch (_: Exception) {
+            Toast.makeText(this, "PDF picker open nahi hua.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun keepPickedUriPermission(uri: Uri, data: Intent?) {
+        val flags = data?.flags?.and(Intent.FLAG_GRANT_READ_URI_PERMISSION) ?: 0
+        if (flags != 0) {
+            runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+        }
+    }
+
+    private fun saveCameraThumbnail(bitmap: Bitmap): Uri {
+        val target = File(cacheDir, "bittu-camera-${System.currentTimeMillis()}.jpg")
+        FileOutputStream(target).use { output ->
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, output)) {
+                throw java.io.IOException("Camera photo could not be saved.")
+            }
+        }
+        return Uri.fromFile(target)
+    }
+
+    private fun showImageAttachmentActions(uri: Uri) {
+        val actions = arrayOf(
+            "Is photo ka saar batao",
+            "Photo ka text padho",
+            "Photo ke text ka Hindi mein anuvad karo",
+            "Apna sawaal poochho"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Photo BITTU ko bhejein")
+            .setMessage(
+                "Photo BITTU ke AI vision provider ko analysis ke liye bheji jayegi. " +
+                    "BITTU ise apni chat memory mein save nahi karta. Private documents, passwords ya IDs na bhejein."
+            )
+            .setItems(actions) { _, index ->
+                val prompt = when (index) {
+                    0 -> "Is photo ka saar aur ismein kya dikh raha hai, simple Hindi mein samjhao."
+                    1 -> "Photo mein dikh raha saara padhne layak text padho aur saaf likho."
+                    2 -> "Photo mein dikh rahe text ka Hindi mein anuvad karo."
+                    else -> null
+                }
+                if (prompt != null) {
+                    analyzeSelectedImage(uri, prompt)
+                } else {
+                    showCustomAttachmentQuestion(uri, isPdf = false)
+                }
+            }
+            .setNegativeButton("Abhi nahi", null)
+            .show()
+    }
+
+    private fun showPdfAttachmentActions(uri: Uri) {
+        val actions = arrayOf(
+            "Poore PDF ka saar batao",
+            "PDF ko saral Hindi mein translate karo",
+            "Mukhya points aur important dates nikalo",
+            "Apna sawaal poochho"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("PDF BITTU ko bhejein")
+            .setMessage(
+                "PDF ka selectable text BITTU AI ko processing ke liye bheja jayega. " +
+                    "BITTU document ko apni memory mein save nahi karta. Password ya confidential document upload na karein. " +
+                    "Scanned/image-only PDF ke liye BhashaX OCR istemal karein."
+            )
+            .setItems(actions) { _, index ->
+                val prompt = when (index) {
+                    0 -> "Is poore PDF ka saar simple Hindi mein batao. Har section ke main points aur conclusion likho."
+                    1 -> "Is poore PDF ka text saral aur natural Hindi mein translate karo. Headings aur meaning ko preserve karo."
+                    2 -> "Is PDF ke important points, definitions, names aur dates ki bullet list banao."
+                    else -> null
+                }
+                if (prompt != null) analyzeSelectedPdf(uri, prompt)
+                else showCustomAttachmentQuestion(uri, isPdf = true)
+            }
+            .setNegativeButton("Abhi nahi", null)
+            .show()
+    }
+
+    private fun showCustomAttachmentQuestion(uri: Uri, isPdf: Boolean) {
+        val question = EditText(this).apply {
+            hint = if (isPdf) "Is PDF ke baare mein kya poochhna hai?" else "Is photo ke baare mein kya poochhna hai?"
+            setTextColor(BittuDesignSystem.TextPrimary)
+            setHintTextColor(BittuDesignSystem.TextSecondary)
+            background = BittuDesignSystem.input(this@MainActivity)
+            setPadding(18, 14, 18, 14)
+            minLines = 2
+            maxLines = 4
+        }
+        AlertDialog.Builder(this)
+            .setTitle("BITTU se sawaal poochhein")
+            .setView(question)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Bhejein") { _, _ ->
+                val text = question.text.toString().trim()
+                if (text.isBlank()) {
+                    Toast.makeText(this, "Pehle apna sawaal likhein.", Toast.LENGTH_SHORT).show()
+                } else if (isPdf) {
+                    analyzeSelectedPdf(uri, text)
+                } else {
+                    analyzeSelectedImage(uri, text)
+                }
+            }
+            .show()
+    }
+
     private fun requestImageAnalysis(question: String) {
         if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
             Toast.makeText(this, "Photo analysis ke liye BITTU mein sign in karein.", Toast.LENGTH_LONG).show()
@@ -999,9 +1187,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNegativeButton("CANCEL", null)
             .setPositiveButton("CHOOSE PHOTO") { _, _ ->
                 try {
-                    val picker = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         type = "image/*"
                         addCategory(Intent.CATEGORY_OPENABLE)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     startActivityForResult(picker, IMAGE_PICK_REQUEST)
                 } catch (_: Exception) {
@@ -1062,8 +1251,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun analyzeSelectedImage(uri: Uri) {
-        statusOrNull("BITTU photo analyze kar raha hai…")
+    private fun analyzeSelectedImage(uri: Uri, question: String) {
+        appendChat("YOU: [Photo attached] $question")
+        dashboard?.setThinking(true)
+        statusOrNull("BITTU photo ko samajh raha hai…")
         networkExecutor.execute {
             var connection: HttpURLConnection? = null
             try {
@@ -1081,7 +1272,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     setRequestProperty("Connection", "close")
                 }
                 val payload = JSONObject()
-                    .put("question", pendingVisionQuestion)
+                    .put("question", question)
                     .put("image_data_url", imageDataUrl)
                     .toString()
                 connection.outputStream.use {
@@ -1091,21 +1282,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
                     ?.bufferedReader()?.use { it.readText() }.orEmpty()
 
-                if (code == 401) throw SecurityException("BITTU sign-in expired. Sign in again.")
-                if (code == 429) throw java.io.IOException("Photo analysis rate limit reached. Retry shortly.")
-                if (code !in 200..299) throw java.io.IOException("Photo analysis service unavailable (HTTP $code).")
+                if (code == 401) throw SecurityException("BITTU sign-in expire ho gaya. Dobara sign in karein.")
+                if (code == 429) throw java.io.IOException("Photo analysis limit abhi poori hai. Baad mein try karein.")
+                if (code !in 200..299) {
+                    val detail = runCatching { JSONObject(body).optString("detail") }.getOrNull()
+                    throw java.io.IOException(detail?.takeIf { it.isNotBlank() }
+                        ?: "Photo analysis service unavailable (HTTP $code).")
+                }
 
                 val response = JSONObject(body)
                 if (!response.optBoolean("success", false)) {
-                    throw java.io.IOException("Photo analysis did not return a usable answer.")
+                    throw java.io.IOException("BITTU photo ka jawab nahi de paya.")
                 }
                 val answer = response.optString("answer", "").trim()
-                if (answer.isBlank()) throw java.io.IOException("BITTU could not read this photo.")
+                if (answer.isBlank()) throw java.io.IOException("BITTU ko photo samajh nahi aayi.")
 
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         appendChat("BITTU: $answer")
-                        statusOrNull("BITTU photo analysis complete.")
+                        statusOrNull("Photo ka jawab taiyar hai.")
                         speak(answer)
                     }
                 }
@@ -1114,17 +1309,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 bittuCore.setAccountId(null)
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        showAuthScreen("Session expired. Sign in again for photo analysis.")
+                        showAuthScreen("Session expire ho gaya. Photo analysis ke liye dobara sign in karein.")
                     }
                 }
             } catch (error: Exception) {
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         val detail = when (error) {
-                            is java.net.SocketTimeoutException -> "Vision model timed out. Retry shortly."
-                            is java.net.UnknownHostException -> "Server address could not be reached."
-                            is java.io.IOException -> error.message ?: "Network or image error."
-                            else -> "Photo analysis failed (" + error.javaClass.simpleName + ")."
+                            is java.net.SocketTimeoutException -> "Photo analysis mein der ho gayi. Dobara try karein."
+                            is java.net.UnknownHostException -> "BITTU server tak pahunch nahi pa raha."
+                            is java.io.IOException -> error.message ?: "Photo ya network mein dikkat hai."
+                            else -> "Photo analysis fail hua (" + error.javaClass.simpleName + ")."
                         }
                         appendChat("BITTU: $detail")
                         statusOrNull(detail)
@@ -1132,6 +1327,108 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             } finally {
                 connection?.disconnect()
+                runOnUiThread { dashboard?.setThinking(false) }
+            }
+        }
+    }
+
+    private fun encodeSelectedPdfAsBase64(uri: Uri): String {
+        val output = ByteArrayOutputStream()
+        contentResolver.openInputStream(uri)?.use { input ->
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > 5 * 1024 * 1024) {
+                    throw java.io.IOException("PDF 5 MB se chhoti honi chahiye.")
+                }
+                output.write(buffer, 0, count)
+            }
+        } ?: throw java.io.IOException("PDF file open nahi ho payi.")
+        val bytes = output.toByteArray()
+        if (bytes.isEmpty()) throw java.io.IOException("PDF file khaali hai.")
+        return Base64.encodeToString(bytes, Base64.NO_WRAP)
+    }
+
+    private fun analyzeSelectedPdf(uri: Uri, question: String) {
+        appendChat("YOU: [PDF attached] $question")
+        dashboard?.setThinking(true)
+        statusOrNull("BITTU PDF padh raha hai…")
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                val encodedPdf = encodeSelectedPdfAsBase64(uri)
+                val token = authRepository.validAccessToken()
+                val selectedModel = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
+                    .getString("selected_model", "openrouter/free")
+                connection = (URL("$API_BASE_URL/documents/analyze").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20000
+                    readTimeout = 120000
+                    doOutput = true
+                    useCaches = false
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Connection", "close")
+                }
+                val payload = JSONObject()
+                    .put("question", question)
+                    .put("pdf_base64", encodedPdf)
+                    .put("selected_model", selectedModel)
+                    .toString()
+                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code == 401) throw SecurityException("BITTU sign-in expire ho gaya. Dobara sign in karein.")
+                if (code == 429) throw java.io.IOException("Document analysis limit poori hai. Baad mein try karein.")
+                if (code !in 200..299) {
+                    val detail = runCatching { JSONObject(body).optString("detail") }.getOrNull()
+                    throw java.io.IOException(detail?.takeIf { it.isNotBlank() }
+                        ?: "PDF service unavailable (HTTP $code).")
+                }
+                val response = JSONObject(body)
+                if (!response.optBoolean("success", false)) {
+                    throw java.io.IOException("BITTU PDF ka jawab nahi de paya.")
+                }
+                val answer = response.optString("answer", "").trim()
+                if (answer.isBlank()) throw java.io.IOException("PDF se jawab nahi mila.")
+                val pages = response.optInt("pages_processed", 0)
+                val total = response.optInt("total_pages", pages)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        appendChat("BITTU: $answer")
+                        statusOrNull("PDF taiyar · $pages/$total pages padhe gaye.")
+                        speak(answer)
+                    }
+                }
+            } catch (error: SecurityException) {
+                authRepository.clearSession()
+                bittuCore.setAccountId(null)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        showAuthScreen("Session expire ho gaya. PDF analysis ke liye dobara sign in karein.")
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        val detail = when (error) {
+                            is java.net.SocketTimeoutException -> "PDF analysis mein der ho gayi. Dobara try karein."
+                            is java.net.UnknownHostException -> "BITTU server tak pahunch nahi pa raha."
+                            is java.io.IOException -> error.message ?: "PDF ya network mein dikkat hai."
+                            else -> "PDF analysis fail hua (" + error.javaClass.simpleName + ")."
+                        }
+                        appendChat("BITTU: $detail")
+                        statusOrNull(detail)
+                    }
+                }
+            } finally {
+                connection?.disconnect()
+                runOnUiThread { dashboard?.setThinking(false) }
             }
         }
     }
@@ -2016,9 +2313,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else Toast.makeText(this, "BITTU ko default assistant nahi banaya gaya.", Toast.LENGTH_LONG).show()
             return
         }
+        if (requestCode == CAMERA_CAPTURE_REQUEST) {
+            val savedUri = pendingCameraUri
+            pendingCameraUri = null
+            if (resultCode == RESULT_OK) {
+                val selected = savedUri ?: (data?.extras?.get("data") as? Bitmap)?.let {
+                    runCatching { saveCameraThumbnail(it) }.getOrNull()
+                }
+                if (selected != null) showImageAttachmentActions(selected)
+                else statusOrNull("Photo capture nahi hui. Dobara try karein.")
+            } else {
+                savedUri?.let { runCatching { contentResolver.delete(it, null, null) } }
+                statusOrNull("Camera band kar diya gaya.")
+            }
+            return
+        }
+        if (requestCode == GALLERY_ATTACHMENT_REQUEST) {
+            val selected = if (resultCode == RESULT_OK) data?.data else null
+            if (selected != null) {
+                keepPickedUriPermission(selected, data)
+                showImageAttachmentActions(selected)
+            } else {
+                statusOrNull("Photo selection cancel kar di gayi.")
+            }
+            return
+        }
+        if (requestCode == PDF_ANALYZE_REQUEST) {
+            val selected = if (resultCode == RESULT_OK) data?.data else null
+            if (selected != null) {
+                keepPickedUriPermission(selected, data)
+                showPdfAttachmentActions(selected)
+            } else {
+                statusOrNull("PDF selection cancel kar di gayi.")
+            }
+            return
+        }
         if (requestCode == IMAGE_PICK_REQUEST) {
             if (resultCode == RESULT_OK && data?.data != null) {
-                analyzeSelectedImage(data.data!!)
+                keepPickedUriPermission(data.data!!, data)
+                analyzeSelectedImage(data.data!!, pendingVisionQuestion)
             } else {
                 statusOrNull("Photo selection cancel kar di gayi.")
             }

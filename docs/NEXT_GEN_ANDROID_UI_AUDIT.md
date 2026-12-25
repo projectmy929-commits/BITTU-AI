@@ -28,15 +28,18 @@ Target: Native Android app package com.bittu.ai on the existing main implementat
 
 The reusable Android palette is defined in BittuDesignSystem.kt:
 
-- Background: #09090D
-- Surface: #17171D
-- Elevated surface: #1E1E25
-- Input surface: #202027
-- Accent: #B5122A
-- Accent tint: #E17585
-- Primary text: #EDEDF2
-- Secondary text: #9E9EA8
-- Border: #2B2B33
+- Background: #070A18
+- Surface: #0F152B
+- Elevated surface: #1A2242
+- Input surface: #0C132A
+- Accent: #6A5BFF
+- Violet: #B05CFF
+- Cyan: #41DCEE
+- Primary text: #F6F8FF
+- Secondary text: #A6B3D5
+- Border: #303D67
+
+The unified composer now adds camera, gallery and PDF selection on Home and Chat. Image tasks use the authenticated vision route. Text-based PDF tasks use authenticated /documents/analyze, bounded in-memory text extraction and no PDF persistence in BITTU chat memory. Scanned/image-only PDFs are referred to BhashaX OCR or page-photo analysis.
 
 Reusable panel, elevated-panel, input and spacing helpers are used by the Dashboard and Home Studio. The app theme uses a dark Material parent and the same red accent for system controls.
 

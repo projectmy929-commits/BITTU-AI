@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bittu_background">#080B18</color>
+    <color name="bittu_background">#070A18</color>
+    <color name="bittu_surface">#0F152B</color>
+    <color name="bittu_surface_elevated">#1A2242</color>
+    <color name="bittu_field">#0C132A</color>
+    <color name="bittu_accent">#6A5BFF</color>
+    <color name="bittu_accent_soft">#41DCEE</color>
+    <color name="bittu_text_primary">#F6F8FF</color>
+    <color name="bittu_text_secondary">#A6B3D5</color>
+    <color name="bittu_border">#303D67</color>
+    <color name="bittu_success">#47CF97</color>
+    <color name="bittu_warning">#FFBE52</color>
+    <color name="bittu_error">#FF6581</color>
 </resources>
