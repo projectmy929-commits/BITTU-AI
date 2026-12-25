@@ -231,7 +231,7 @@ class BittuDashboard(
             "multi_ai" -> multiAiScreen()
             "admin" -> adminScreen()
             "prompt_lab" -> promptLabScreen()
-            "labs", "studio" -> featureStudioScreen()
+            "study" -> studySolverScreen()\n            "labs", "studio" -> featureStudioScreen()
             "home_studio" -> homeStudioScreen()
             "search" -> searchScreen()
             "visual" -> visualStudioScreen()
@@ -417,8 +417,88 @@ class BittuDashboard(
         )
     }
 
+    private fun studySolverScreen() {
+        pageHeader("Semester Study Solver", "Question likhein, photo/PDF chunein aur step-by-step solution paayein.")
+        pageBody.addView(statePanel(
+            "STUDY WORKSPACE",
+            "Maths, Physics, Chemistry, Mechanical, Computer aur theory questions. BITTU pehle method samjhayega, phir solution aur final answer dega.",
+            cyan,
+            "📘"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(10) })
+
+        val subject = EditText(activity).apply {
+            hint = "Subject / Semester (jaise Mechanical, M2)"
+            setTextColor(primaryText)
+            setHintTextColor(muted)
+            singleLine = true
+            background = BittuDesignSystem.input(activity, 14)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        pageBody.addView(subject, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply {
+            bottomMargin = dp(8)
+        })
+
+        val question = EditText(activity).apply {
+            hint = "Yahan apna question likhein…"
+            setTextColor(primaryText)
+            setHintTextColor(muted)
+            textSize = 15f
+            minLines = 5
+            maxLines = 8
+            gravity = Gravity.TOP or Gravity.START
+            background = BittuDesignSystem.input(activity, 16)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+        }
+        pageBody.addView(question, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(148)))
+        val attachments = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(compactButton("📷 Camera").apply { setOnClickListener { onCapturePhoto() } },
+                LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(4) })
+            addView(compactButton("▧ Gallery").apply { setOnClickListener { onPickGalleryPhoto() } },
+                LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(4); rightMargin = dp(4) })
+            addView(compactButton("PDF").apply { setOnClickListener { onPickPdf() } },
+                LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(4) })
+        }
+        pageBody.addView(attachments, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
+            topMargin = dp(8); bottomMargin = dp(10)
+        })
+
+        fun sendStudy(mode: String) {
+            val text = question.text.toString().trim()
+            if (text.isBlank()) {
+                Toast.makeText(activity, "Pehle question likhein ya photo/PDF chunein.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val subjectName = subject.text.toString().trim().takeIf { it.isNotBlank() }
+                ?.let { "Subject/Semester: $it. " }.orEmpty()
+            val instruction = when (mode) {
+                "solve" -> "Is academic question ko simple Hindi/Hinglish mein step-by-step solve karo. Given data, formula/method, calculation aur final answer alag-alag dikhao. Har step samjhao; agar data missing ho to guess mat karo."
+                "explain" -> "Is question ke concept ko bilkul basic se examples ke saath samjhao. Zaroori formula aur units bhi samjhao."
+                "check" -> "Mere diye hue solution ko verify karo. Har step check karo, galti ho to exact step batakar sahi method samjhao. Sawaal/attempt mein kuch missing ho to batao."
+                else -> "Is topic ke exam-ready short notes, definitions, important formulas, units aur 5 practice questions banao."
+            }
+            openPage("chat")
+            onSend("$subjectName$instruction\n\nQuestion / material:\n$text")
+        }
+        listOf(
+            Triple("✦  STEP-BY-STEP SOLVE", "solve", blue),
+            Triple("📖  CONCEPT SAMJHAO", "explain", cyan),
+            Triple("✓  MERA ANSWER CHECK KARO", "check", blue),
+            Triple("📝  EXAM NOTES + PRACTICE", "notes", cyan)
+        ).forEach { (title, mode, accent) ->
+            pageBody.addView(actionCard(title, View.OnClickListener {
+                sendStudy(mode)
+            }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(7) })
+        }
+        pageBody.addView(label(
+            "Tip: book ke question ki photo lein ya PDF select karein. Attachment menu mein “question solve” action bhi milega.",
+            10f, muted
+        ).apply { setPadding(0, dp(12), 0, 0) })
+    }
+
     private fun multiAiScreen() {
-        pageHeader("Multi-AI Hub", "Sirf free OpenRouter models. Selected model BITTU chats mein use hoga.")
+        pageHeader("BITTU Model Hub", "Yahan se available OpenRouter free model chunein. API keys device par save nahi hoti.")
         pageBody.addView(statePanel(
             "ACTIVE MODEL",
             "$selectedModelId · requests use the current BITTU server configuration.",
@@ -1692,7 +1772,8 @@ class BittuDashboard(
     private fun moreScreen() {
         pageHeader("Aur features", "Jo kaam chahiye, us feature ko chunein.")
         val sections = listOf(
-            Triple("AI Chat Model", "BITTU ke chat model ki jaankari", "multi_ai"),
+            Triple("Semester Study Solver", "Question solve, step-by-step explanation, notes aur revision", "study"),
+            Triple("AI Model Settings", "BITTU ke available server model ko chunein", "multi_ai"),
             Triple("Photo aur Poster", "Tasveer se sawaal aur poster tools", "visual"),
             Triple("Writing aur Coding", "Likhein, ideas aur code par kaam karein", "prompt_lab"),
             Triple("Phone ke tools", "Timer, torch aur phone commands", "tools"),
