@@ -52,7 +52,7 @@ def _is_status_request(text: str) -> bool:
     normalized = _normalize(text)
     markers = (
         "provider status", "providers status", "provider list", "providers list",
-        "list providers", "show providers", "routing status", "routing settings",
+        "list providers", "show providers", "all providers", "routing status", "routing settings", "which provider active",
         "kaun kaun se provider", "kaun se provider", "provider batao",
         "providers batao", "provider ka status",
     )
@@ -77,12 +77,12 @@ def _routing_command_kind(text: str) -> Optional[tuple[str, Optional[str], Optio
             "band kar do", "mat use", "हटा दो", "बंद करो",
         ))
         wants_on = any(marker in normalized for marker in (
-            "enable", "activate", "turn on", " on ", "chalu", "shuru",
+            "enable", "activate", "turn on", "chalu", "shuru",
             "चालू करो", "चालू कर दो",
-        ))
+        )) or bool(re.search(r"\\bon\\b", normalized))
         wants_default = any(marker in normalized for marker in (
             "default", "primary", "first", "prefer", "use", "select",
-            "choose", "pehle", "पहले", "इस्तेमाल करो", "use karo",
+            "choose", "switch", "change", "make", "pehle", "इस्तेमाल करो", "use karo",
         ))
         if wants_off:
             return ("disable", provider, None)
