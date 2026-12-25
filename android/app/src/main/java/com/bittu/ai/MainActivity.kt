@@ -165,8 +165,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val STATE_PENDING_CAMERA_URI = "state_pending_camera_uri"
     }
 
+    /**
+     * One best-effort wake request per Activity launch. There is deliberately
+     * no timer, polling loop, or background keep-alive.
+     */
+    private fun wakeSearchOnce() {
+        healthExecutor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL("https://bittu-search.onrender.com/").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 7000
+                    readTimeout = 7000
+                    useCaches = false
+                }
+                val code = connection.responseCode
+                android.util.Log.i("BITTU_SEARCH_WAKE", "search_wake_http_status=$code")
+            } catch (error: Exception) {
+                android.util.Log.w(
+                    "BITTU_SEARCH_WAKE",
+                    "search_wake_failed type=" + error.javaClass.simpleName
+                )
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        wakeSearchOnce()
         pendingContactAction = savedInstanceState?.getString(STATE_PENDING_CONTACT_ACTION)
             ?: PhoneCommandRouter.ContactAction.CALL.name
         pendingCameraUri = savedInstanceState?.getString(STATE_PENDING_CAMERA_URI)?.let(Uri::parse)
@@ -468,6 +496,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onLogout = { confirmSignOut() },
             onPrivacyPolicy = { openPrivacyPolicy() },
             onDeleteAccount = { confirmDeleteAccount() },
+            onLoadMemory = { callback -> loadMemoryForScreen(callback) },
+            onDeleteMemory = { callback -> deleteMemoryForScreen(callback) },
             onSignIn = { showAuthScreen("Sign in to unlock BITTU cloud AI and memory.") }
         )
         setContentView(dashboard!!.create())
@@ -516,6 +546,57 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         startWakeWordService()
     }
 
+
+    private fun loadMemoryForScreen(callback: (String?, String?) -> Unit) {
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            callback(bittuCore.memoryContext(), null)
+            return
+        }
+        networkExecutor.execute {
+            val synced = restoreCloudMemorySnapshot()
+            runOnUiThread {
+                callback(
+                    bittuCore.memoryContext(),
+                    if (synced) null else "Cloud sync pending; showing the saved on-device copy."
+                )
+            }
+        }
+    }
+
+    private fun deleteMemoryForScreen(callback: (Boolean, String) -> Unit) {
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            bittuCore.clearLocalMemory()
+            callback(true, "On-device memory cleared. Sign in to use cloud memory.")
+            return
+        }
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                val token = authRepository.validAccessToken()
+                val url = API_URL.substringBefore("/chat") +
+                    "/memory?session_id=" + Uri.encode(bittuCore.sessionId)
+                connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "DELETE"
+                    connectTimeout = 10000
+                    readTimeout = 15000
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Accept", "application/json")
+                }
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    throw java.io.IOException("Server returned HTTP $code.")
+                }
+                bittuCore.clearLocalMemory()
+                runOnUiThread { callback(true, "Cloud and on-device profile memory cleared.") }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    callback(false, error.message ?: "Server did not confirm deletion.")
+                }
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
 
     private fun restoreCloudMemorySnapshot(): Boolean {
         var connection: HttpURLConnection? = null
@@ -1691,8 +1772,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (retryAttempt == 0) "hi-IN" else "en-IN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, if (retryAttempt == 0) "hi-IN" else "en-IN")
             putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
@@ -1732,7 +1813,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val retryable = error == SpeechRecognizer.ERROR_NO_MATCH ||
                         error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
                     if (retryable && retryAttempt == 0) {
-                        status.text = "Awaaz clear nahi mili. Ek baar phir sun raha hoon…"
+                        status.text = if (error == SpeechRecognizer.ERROR_NO_MATCH) {
+                            "Hindi recognition clear nahi mili. English/Hindi mode mein ek baar phir sun raha hoon…"
+                        } else {
+                            "Awaaz clear nahi mili. Ek baar phir sun raha hoon…"
+                        }
                         status.postDelayed({
                             if (!isFinishing && !isDestroyed && generation == speechGeneration) {
                                 startListening(retryAttempt = 1)
@@ -2333,97 +2418,95 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             status.text = "Yeh sawaal pehle se process ho raha hai. BITTU ka jawab aane dein."
             return
         }
-        runOnUiThread {
-            dashboard?.setThinking(true)
-            status.text = "BITTU जवाब तैयार कर रहा है…"
-        }
-        // Keep one request ID across bounded retries so the server can deduplicate.
+        dashboard?.setThinking(true)
+        status.text = "BITTU जवाब तैयार कर रहा है…"
         val requestId = UUID.randomUUID().toString()
         networkExecutor.execute {
-            var lastError: Exception? = null
+            var connection: HttpURLConnection? = null
+            var streamStarted = false
+            val answer = StringBuilder()
             try {
                 val token = authRepository.validAccessToken()
-                for (attempt in 0..2) {
-                    var connection: HttpURLConnection? = null
-                    try {
-                        connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
-                            requestMethod = "POST"
-                            connectTimeout = 10000
-                            readTimeout = 45000
-                            doOutput = true
-                            useCaches = false
-                            setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                            setRequestProperty("Accept", "application/json")
-                            setRequestProperty("Authorization", "Bearer $token")
-                            setRequestProperty("Connection", "close")
-                        }
-                        val payload = JSONObject().apply {
-                            put("message", message)
-                            put("session_id", bittuCore.sessionId)
-                            put("request_id", requestId)
-                            put("memory_context", bittuCore.memoryContext())
-                            val hubPrefs = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
-                            val selectedModel = hubPrefs.getString("selected_model", "auto")?.trim()
-                            if (!selectedModel.isNullOrBlank() &&
-                                !selectedModel.equals("auto", ignoreCase = true)
-                            ) {
-                                put("selected_model", selectedModel)
-                            }
-                        }.toString()
-                        connection.outputStream.use {
-                            it.write(payload.toByteArray(Charsets.UTF_8))
-                        }
-                        val code = connection.responseCode
-                        val stream = if (code in 200..299) connection.inputStream
-                            else connection.errorStream
-                        val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                connection = (URL("$API_BASE_URL/chat/stream").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 12000
+                    readTimeout = 90000
+                    doOutput = true
+                    useCaches = false
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "text/event-stream")
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Connection", "close")
+                }
+                val payload = JSONObject().apply {
+                    put("message", message)
+                    put("session_id", bittuCore.sessionId)
+                    put("request_id", requestId)
+                    put("memory_context", bittuCore.memoryContext())
+                    put("voice_mode", shouldSpeak)
+                    val hubPrefs = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
+                    val selectedModel = hubPrefs.getString("selected_model", "auto")?.trim()
+                    if (!selectedModel.isNullOrBlank() &&
+                        !selectedModel.equals("auto", ignoreCase = true)
+                    ) put("selected_model", selectedModel)
+                }.toString()
+                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                if (code == 401) throw SecurityException("BITTU sign-in expired. Sign in again.")
+                if (code == 429) throw java.io.IOException("provider_rate_limited")
+                if (code == 409) throw java.io.IOException("request_already_processing")
+                if (code !in 200..299) {
+                    val errorBody = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    throw java.io.IOException("BITTU stream returned HTTP $code. " + errorBody.take(160))
+                }
 
-                        if (code == 401) {
-                            throw SecurityException("BITTU sign-in expired. Sign in again.")
-                        }
-                        if (code == 429) {
-                            throw java.io.IOException("provider_rate_limited")
-                        }
-                        if (code == 409) {
-                            throw java.io.IOException("request_already_processing")
-                        }
-                        if (code in 500..599) {
-                            lastError = java.io.IOException("HTTP_5XX_$code")
-                            if (attempt == 0) {
-                                Thread.sleep(500L)
-                                continue
+                var currentEvent = ""
+                connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        if (line.startsWith("event:")) {
+                            currentEvent = line.substringAfter("event:").trim()
+                        } else if (line.startsWith("data:")) {
+                            val data = line.substringAfter("data:").trim()
+                            val item = runCatching { JSONObject(data) }.getOrNull() ?: continue
+                            when (currentEvent) {
+                                "token" -> {
+                                    val chunk = item.optString("text", "")
+                                    if (chunk.isNotEmpty()) {
+                                        answer.append(chunk)
+                                        if (!streamStarted) {
+                                            streamStarted = true
+                                            runOnUiThread { appendChat("BITTU: ") }
+                                        }
+                                        runOnUiThread {
+                                            if (!isFinishing && !isDestroyed) conversation.append(chunk)
+                                        }
+                                    }
+                                }
+                                "error" -> throw java.io.IOException(
+                                    item.optString("message", "BITTU stream failed.")
+                                )
+                                "done" -> {
+                                    if (!item.optBoolean("success", false)) {
+                                        throw java.io.IOException("BITTU could not complete this answer.")
+                                    }
+                                    val provider = item.optString("provider", "unknown")
+                                    val finalAnswer = answer.toString().trim()
+                                    if (finalAnswer.isBlank()) throw java.io.IOException("BITTU returned an empty stream.")
+                                    runOnUiThread {
+                                        if (!isFinishing && !isDestroyed) {
+                                            conversation.append("\\n")
+                                            status.text = "BITTU online ($provider) ready hai."
+                                            if (shouldSpeak) speak(finalAnswer)
+                                        }
+                                    }
+                                    return@execute
+                                }
                             }
-                            throw lastError!!
                         }
-                        if (code !in 200..299) {
-                            throw java.io.IOException("BITTU server returned HTTP $code")
-                        }
-
-                        val response = JSONObject(body)
-                        val answer = response.optString("answer", "")
-                            .ifBlank { "Mujhe jawab nahi mila. Dobara poochhiye." }
-                        val success = response.optBoolean("success", false)
-                        val provider = response.optString("provider", "").ifBlank { "unknown" }
-                        val errorCode = response.optString("error_code", "")
-                        val displayAnswer = if (success) answer else providerFailureMessage(errorCode, answer)
-                        runOnUiThread {
-                            appendChat("BITTU: $displayAnswer")
-                            status.text = if (success) {
-                                "BITTU online ($provider) ready hai."
-                            } else {
-                                "Online AI unavailable ($errorCode). Retry after a moment."
-                            }
-                            if (shouldSpeak) speak(displayAnswer)
-                        }
-                        return@execute
-                    } catch (error: java.io.IOException) {
-                        lastError = error
-                        throw error
-                    } finally {
-                        connection?.disconnect()
                     }
                 }
-                throw lastError ?: java.io.IOException("BITTU AI request failed.")
+                throw java.io.IOException("BITTU stream ended before a completion event.")
             } catch (error: SecurityException) {
                 authRepository.clearSession()
                 bittuCore.setAccountId(null)
@@ -2433,18 +2516,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             } catch (error: Exception) {
                 runOnUiThread {
-                    val detail = networkErrorMessage(error)
-                    if (!hasInternetNetwork()) {
-                        val notice = "Internet connection chala gaya. Wi-Fi ya mobile data dobara ON karein."
+                    if (!isFinishing && !isDestroyed) {
+                        if (streamStarted) conversation.append("\\n")
+                        val detail = networkErrorMessage(error)
+                        val notice = if (!hasInternetNetwork()) {
+                            "Internet connection chala gaya. Wi-Fi ya mobile data dobara ON karein."
+                        } else {
+                            "AI stream se response nahi mila. $detail"
+                        }
                         appendChat("BITTU: $notice")
-                        status.text = "Offline — phone commands only."
+                        status.text = if (!hasInternetNetwork()) "Offline — phone commands only." else "AI server/API error: $detail"
                         if (shouldSpeak) speak(notice)
-                    } else {
-                        appendChat("BITTU: AI server se response nahi mila. $detail")
-                        status.text = "Internet connected; AI server/API error: $detail"
                     }
                 }
             } finally {
+                connection?.disconnect()
                 pendingAiMessages.remove(normalizedMessage)
                 runOnUiThread {
                     dashboard?.setThinking(pendingAiMessages.isNotEmpty() || voiceRequestThinking)
