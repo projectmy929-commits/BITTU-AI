@@ -11,8 +11,8 @@ from backend.api_server import _provider_failure_code, health
 class TestProviderHealth(unittest.TestCase):
     def _run_health(self, provider_status):
         routing_status = {
-            "default_provider": "hapi",
-            "provider_order": ["hapi", "custom", "openrouter"],
+            "default_provider": "custom",
+            "provider_order": ["custom", "openrouter"],
         }
         with (
             patch("backend.api_server.security.probe_rate_limiter", return_value="valkey"),
@@ -24,18 +24,17 @@ class TestProviderHealth(unittest.TestCase):
         ):
             return asyncio.run(health())
 
-    def test_health_reports_hapi_primary_and_openrouter_fallback_without_secrets(self):
+    def test_health_reports_custom_primary_and_openrouter_fallback_without_secrets(self):
         result = self._run_health({
-            "hapi": {"available": False, "api_key_configured": False},
             "custom": {"available": False, "endpoint_configured": False},
             "openrouter": {"available": True},
         })
         self.assertEqual(result["status"], "healthy")
-        self.assertEqual(result["provider"], "hapi")
+        self.assertEqual(result["provider"], "custom")
         self.assertFalse(result["provider_ok"])
         self.assertTrue(result["fallback_ok"])
         self.assertEqual(result["fallback_providers"], ["openrouter"])
-        self.assertEqual(result["provider_order"], ["hapi", "custom", "openrouter"])
+        self.assertEqual(result["provider_order"], ["custom", "openrouter"])
         self.assertEqual(result["provider_check"], "configuration_and_readiness")
         self.assertEqual(result["rate_limiter"], "valkey")
         self.assertNotIn("api_key", result)
@@ -43,12 +42,11 @@ class TestProviderHealth(unittest.TestCase):
 
     def test_health_reports_degraded_when_no_enabled_provider_is_ready(self):
         result = self._run_health({
-            "hapi": {"available": False},
             "custom": {"available": False},
             "openrouter": {"available": False},
         })
         self.assertEqual(result["status"], "degraded")
-        self.assertEqual(result["provider"], "hapi")
+        self.assertEqual(result["provider"], "custom")
         self.assertFalse(result["provider_ok"])
         self.assertFalse(result["fallback_ok"])
         self.assertEqual(result["fallback_providers"], [])
