@@ -431,7 +431,7 @@ def chat(
         # Persist only successful turns in the conversation history. Failed
         # provider placeholders remain in the idempotency record, not the prompt.
         persist_started = time.perf_counter()
-        if persist and success:
+        if success:
             cloud_memory.append_turn(
                 user_id,
                 session_id,
