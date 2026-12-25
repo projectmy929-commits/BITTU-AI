@@ -6,6 +6,7 @@ and Tavily as an optional managed fallback.
 """
 import logging
 import os
+import time
 from typing import Dict, Any, Optional
 from urllib.parse import urlsplit
 
@@ -26,10 +27,11 @@ class WebSearch:
             searxng_base_url or os.getenv("SEARXNG_BASE_URL", "")
         ).strip().rstrip("/")
         self.tavily_url = "https://api.tavily.com/search"
+        # SearXNG on a free host may need around a minute to cold-start.
         try:
-            self.timeout = max(3.0, min(20.0, float(os.getenv("BITTU_SEARCH_TIMEOUT", "10"))))
+            self.timeout = max(3.0, min(75.0, float(os.getenv("BITTU_SEARCH_TIMEOUT", "70"))))
         except (TypeError, ValueError):
-            self.timeout = 10.0
+            self.timeout = 70.0
 
     @staticmethod
     def _safe_result_url(value: Any) -> bool:
@@ -90,6 +92,8 @@ class WebSearch:
         max_results: int,
         categories: Optional[str] = None,
     ) -> Dict[str, Any]:
+        started = time.perf_counter()
+        response = None
         try:
             response = requests.get(
                 self.searxng_base_url + "/search",
@@ -101,7 +105,12 @@ class WebSearch:
                     "safesearch": 1,
                 },
                 headers={"Accept": "application/json"},
-                timeout=self.timeout,
+                timeout=(5.0, self.timeout),
+            )
+            logger.info(
+                "searxng_http_response status_code=%d elapsed_ms=%d",
+                int(response.status_code),
+                int((time.perf_counter() - started) * 1000),
             )
             response.raise_for_status()
             data = response.json()
@@ -167,16 +176,26 @@ class WebSearch:
                 "engines": sorted(engines),
             }
         except requests.Timeout:
+            logger.warning("searxng_http_timeout timeout_s=%.1f", self.timeout)
             return {
                 "success": False,
                 "provider": "searxng",
+                "status_code": None,
                 "error": "SearXNG search request timed out.",
             }
         except (requests.RequestException, ValueError, TypeError) as exc:
-            logger.warning("SearXNG search failed: %s", type(exc).__name__)
+            status_code = getattr(getattr(exc, "response", None), "status_code", None)
+            if status_code is None and response is not None:
+                status_code = getattr(response, "status_code", None)
+            logger.warning(
+                "searxng_http_error status_code=%s error_type=%s",
+                status_code if status_code is not None else "unavailable",
+                type(exc).__name__,
+            )
             return {
                 "success": False,
                 "provider": "searxng",
+                "status_code": status_code,
                 "error": "SearXNG search request failed.",
             }
 
@@ -199,7 +218,7 @@ class WebSearch:
             response = requests.post(
                 self.tavily_url,
                 json=payload,
-                timeout=self.timeout,
+                timeout=min(self.timeout, 20.0),
             )
             response.raise_for_status()
             data = response.json()

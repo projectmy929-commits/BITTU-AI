@@ -433,7 +433,9 @@ class AIBrain:
                 # Stable lookups may receive a general answer, but never a
                 # claim that the answer has been verified by live search.
                 search_warning = (
-                    "Live web verification was unavailable for this lookup."
+                    "Live web verification was unavailable for this lookup. "
+                    "Without live search, this answer is based on general model knowledge "
+                    "and has not been checked against current sources."
                 )
                 search_data = None
 

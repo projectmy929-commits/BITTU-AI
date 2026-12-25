@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
 import requests
+
+
+logger = logging.getLogger("BITTU.CLOUD_MEMORY")
 
 
 class CloudMemoryStore:
@@ -114,10 +118,10 @@ class CloudMemoryStore:
         access_token: str,
         content: str,
     ) -> None:
-        clean = (content or "").strip()[:20000]
+        clean = (content or "").strip()[:4000]
         if not clean:
             return
-        self._request(
+        response = self._request(
             "POST",
             "bittu_session_memories?on_conflict=session_id",
             user_id,
@@ -129,6 +133,11 @@ class CloudMemoryStore:
                 "content": clean,
             },
             "resolution=merge-duplicates,return=minimal",
+        )
+        logger.info(
+            "cloud_memory_upsert status_code=%d content_chars=%d",
+            int(response.status_code),
+            len(clean),
         )
 
     def get_request(
