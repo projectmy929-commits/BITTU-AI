@@ -64,10 +64,11 @@
         <service
             android:name=".BittuRecognitionService"
             android:label="BITTU Speech Recognition"
-            android:permission="android.permission.BIND_SPEECH_RECOGNITION"
+            android:permission="android.permission.BIND_RECOGNITION_SERVICE"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.speech.RecognitionService" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <meta-data
                 android:name="android.speech"
