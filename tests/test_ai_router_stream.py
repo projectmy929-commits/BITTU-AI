@@ -53,6 +53,20 @@ class TestAIRouterStreaming(unittest.TestCase):
         )
         self.assertEqual(router.get_last_provider(), "openrouter")
 
+    def test_gemini_can_be_enabled_as_streaming_fallback(self):
+        router = AIRouter(provider_order=["custom", "gemini", "openrouter"])
+        router.providers = {
+            "custom": FakeProvider(failure="before"),
+            "gemini": FakeProvider(["Gemini ", "stream"]),
+            "openrouter": FakeProvider(["unused"]),
+        }
+
+        self.assertEqual(
+            list(router.generate_stream("hello")),
+            ["Gemini ", "stream"],
+        )
+        self.assertEqual(router.get_last_provider(), "gemini")
+
     def test_does_not_mix_providers_after_partial_output(self):
         router = self.make_router(
             FakeProvider(["partial "], failure="after"),
