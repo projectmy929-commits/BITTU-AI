@@ -1060,9 +1060,10 @@ def get_memory(
     user_id, access_token = authenticate_supabase_user(authorization)
     try:
         content = cloud_memory.get_memory(user_id, session_id, access_token)
+        logger.info("memory_get success=true content_chars=%d", len(content))
         return {"content": content, "session_id": session_id}
     except requests.RequestException as exc:
-        logger.exception("Cloud memory restore failed")
+        logger.exception("memory_get success=false")
         raise HTTPException(status_code=503, detail="BITTU could not restore cloud memory.") from exc
 
 
@@ -1078,11 +1079,13 @@ def update_memory(
         content = request.content.strip()
         if content:
             cloud_memory.save_memory(user_id, request.session_id, access_token, content)
+            logger.info("memory_put operation=save success=true content_chars=%d", len(content))
         else:
             cloud_memory.delete_memory(user_id, request.session_id, access_token)
+            logger.info("memory_put operation=clear success=true")
         return {"success": True, "session_id": request.session_id}
     except requests.RequestException as exc:
-        logger.exception("Cloud memory update failed")
+        logger.exception("memory_put success=false")
         raise HTTPException(status_code=503, detail="BITTU could not update cloud memory.") from exc
 
 
@@ -1096,9 +1099,10 @@ def clear_memory(
     user_id, access_token = authenticate_supabase_user(authorization)
     try:
         cloud_memory.delete_memory(user_id, session_id, access_token)
+        logger.info("memory_delete success=true")
         return {"success": True, "session_id": session_id}
     except requests.RequestException as exc:
-        logger.exception("Cloud memory deletion failed")
+        logger.exception("memory_delete success=false")
         raise HTTPException(status_code=503, detail="BITTU could not delete cloud memory.") from exc
 
 
