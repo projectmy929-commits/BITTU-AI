@@ -111,6 +111,17 @@ class TestSearXNGProvenance(unittest.TestCase):
         self.assertIn("via google cse", search.format_sources(result))
         self.assertIn("Engine: google cse", search.format_results(result))
 
+    def test_paid_tavily_fallback_is_disabled_without_explicit_opt_in(self):
+        with patch.dict(os.environ, {"TAVILY_API_KEY": "test-only-key", "BITTU_ALLOW_PAID_SEARCH_FALLBACK": "false"}, clear=False):
+            search = WebSearch(searxng_base_url="https://search.example.com")
+            with patch.object(search, "_search_searxng", return_value={
+                "success": False, "provider": "searxng", "status_code": 503
+            }), patch.object(search, "_search_tavily") as paid:
+                result = search.search("ordinary knowledge question")
+
+        self.assertEqual(result["status_code"], 503)
+        paid.assert_not_called()
+
     def test_search_status_does_not_claim_a_live_probe(self):
         search = WebSearch(searxng_base_url="https://search.example.com")
         status = search.get_status()
@@ -123,6 +134,7 @@ class TestSearXNGProvenance(unittest.TestCase):
 
     def test_searxng_http_503_is_logged_and_returned(self):
         response = MagicMock()
+        response.status_code = 200
         response.status_code = 503
         response.raise_for_status.side_effect = requests.HTTPError(
             "503 Service Unavailable", response=response
@@ -160,6 +172,7 @@ class TestSearXNGProvenance(unittest.TestCase):
 
     def test_search_sends_selected_categories_to_searxng(self):
         response = MagicMock()
+        response.status_code = 200
         response.json.return_value = {
             "results": [{
                 "title": "Example news",

@@ -23,6 +23,9 @@ class WebSearch:
         searxng_base_url: Optional[str] = None,
     ):
         self.api_key = api_key or os.getenv("TAVILY_API_KEY")
+        self.allow_tavily_fallback = os.getenv(
+            "BITTU_ALLOW_PAID_SEARCH_FALLBACK", "false"
+        ).strip().lower() in ("1", "true", "yes")
         self.searxng_base_url = (
             searxng_base_url or os.getenv("SEARXNG_BASE_URL", "")
         ).strip().rstrip("/")
@@ -260,9 +263,19 @@ class WebSearch:
         categories = self._categories_for_query(query)
         if self.searxng_base_url:
             result = self._search_searxng(query, max_results, categories=categories)
-            if result.get("success") or not self.api_key:
+            if result.get("success") or not self.api_key or not self.allow_tavily_fallback:
                 return result
-        return self._search_tavily(query, max_results)
+            return self._search_tavily(query, max_results)
+        if self.api_key and self.allow_tavily_fallback:
+            return self._search_tavily(query, max_results)
+        return {
+            "success": False,
+            "provider": "none",
+            "error": (
+                "SearXNG is not configured. Paid Tavily fallback is disabled "
+                "unless BITTU_ALLOW_PAID_SEARCH_FALLBACK=true."
+            ),
+        }
 
     def search_images(self, query: str, max_results: int = 10) -> Dict[str, Any]:
         """Search SearXNG's image category and return only HTTPS image previews."""
@@ -361,7 +374,8 @@ class WebSearch:
             ),
             "searxng_configured": bool(self.searxng_base_url),
             "tavily_configured": bool(self.api_key),
-            "configured": bool(self.searxng_base_url or self.api_key),
+            "tavily_fallback_enabled": bool(self.api_key and self.allow_tavily_fallback),
+            "configured": bool(self.searxng_base_url or (self.api_key and self.allow_tavily_fallback)),
             "available": bool(self.searxng_base_url or self.api_key),
             "timeout": self.timeout,
             "availability_is_configuration_only": True,
