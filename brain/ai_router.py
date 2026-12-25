@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 from brain.providers import create_provider, get_provider_names
 
 
-DEFAULT_PROVIDER_ORDER = ("custom", "openrouter")
+DEFAULT_PROVIDER_ORDER = ("custom", "gemini", "openrouter")
 
 
 class AIRouter:
