@@ -1767,7 +1767,7 @@ class BittuDashboard(
             val cy = height / 2f
             val radius = minOf(width, height) * .39f
             paint.shader = RadialGradient(cx, cy, radius * 1.35f,
-                intArrayOf(Color.argb(105, 181, 18, 42), Color.argb(24, 181, 18, 42), Color.TRANSPARENT),
+                intArrayOf(Color.argb(110, 124, 196, 137), Color.argb(26, 124, 196, 137), Color.TRANSPARENT),
                 floatArrayOf(0f, .65f, 1f), Shader.TileMode.CLAMP)
             canvas.drawCircle(cx, cy, radius * 1.35f, paint)
             paint.shader = null
