@@ -62,3 +62,38 @@ a.studio-card:hover{transform:translateY(-2px);border-color:var(--accent-soft)}
 .studio-note p{color:var(--muted);font-size:12px;line-height:1.75;margin:7px 0 0}
 @media(max-width:760px){.studio-two-column,.builder-preview-grid{grid-template-columns:1fr}.preview-panel{min-height:330px}.preview-panel iframe{height:300px}}
 @media(max-width:620px){.studio-hero{padding:34px 0 20px}.studio-grid{grid-template-columns:1fr}.studio-section-heading{align-items:start;flex-direction:column}.studio-user{gap:7px}.studio-user .status{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.studio-panel{padding:14px}.agent-item{align-items:flex-start;flex-direction:column}.template-row{grid-template-columns:1fr}.template-row label{grid-column:auto}.builder-options{grid-template-columns:1fr}.builder-actions button{flex:1 1 auto}}
+
+/* Square Studio launcher and single-workspace navigation */
+.studio-home{width:100%}
+.studio-hero{padding:40px 0 26px}
+.studio-launch-heading{align-items:center;margin:8px 0 17px}
+.studio-launch-heading h2{font-size:25px;margin:0}
+.studio-launch-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}
+.studio-launch-card{aspect-ratio:1 / .96;min-height:0;padding:19px;text-align:left;overflow:hidden}
+.studio-launch-card h3{font-size:15px;line-height:1.35}
+.studio-launch-card p{font-size:11px;line-height:1.6}
+button.studio-launch-card{font:inherit;cursor:pointer}
+button.studio-launch-card:hover{transform:translateY(-3px);border-color:var(--accent-soft)}
+.studio-launch-card .studio-icon{font-size:26px;margin-bottom:17px}
+.studio-launch-card .studio-action{font-size:11px}
+.studio-view{width:100%;max-width:1080px;margin:30px auto}
+.studio-view[hidden],.studio-home[hidden]{display:none!important}
+.studio-view-back{white-space:nowrap}
+.studio-view .studio-section-heading{align-items:center}
+.studio-note{margin:28px 0 18px}
+@media(max-width:900px){.studio-launch-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:620px){
+ .studio-shell{width:calc(100% - 24px)}
+ .studio-hero{padding:30px 0 21px}
+ .studio-hero h1{font-size:32px}
+ .studio-launch-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .studio-launch-card{aspect-ratio:1 / 1.08;padding:14px}
+ .studio-launch-card h3{font-size:13px}
+ .studio-launch-card p{font-size:10px;line-height:1.5}
+ .studio-launch-card .studio-icon{font-size:23px;margin-bottom:12px}
+ .studio-launch-card .studio-state{right:10px;top:13px;font-size:8px}
+ .studio-launch-card .studio-action{font-size:10px}
+ .studio-view{margin:20px auto}
+ .studio-view .studio-section-heading{align-items:flex-start;flex-direction:row}
+ .studio-view-back{padding:9px 10px;font-size:10px}
+}
