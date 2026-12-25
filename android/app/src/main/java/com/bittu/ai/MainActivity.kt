@@ -2306,8 +2306,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     try {
                         connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
                             requestMethod = "POST"
-                            connectTimeout = 20000
-                            readTimeout = 180000
+                            connectTimeout = 10000
+                            readTimeout = 45000
                             doOutput = true
                             useCaches = false
                             setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -2321,7 +2321,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             put("request_id", requestId)
                             put("memory_context", bittuCore.memoryContext())
                             val hubPrefs = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
-                            put("selected_model", hubPrefs.getString("selected_model", "openrouter/free"))
+                            val selectedModel = hubPrefs.getString("selected_model", "auto")?.trim()
+                            if (!selectedModel.isNullOrBlank() &&
+                                !selectedModel.equals("auto", ignoreCase = true)
+                            ) {
+                                put("selected_model", selectedModel)
+                            }
                         }.toString()
                         connection.outputStream.use {
                             it.write(payload.toByteArray(Charsets.UTF_8))
@@ -2334,10 +2339,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (code == 401) {
                             throw SecurityException("BITTU sign-in expired. Sign in again.")
                         }
-                        if (code == 409 || code == 429 || code in 500..599) {
-                            lastError = java.io.IOException("Temporary server response HTTP $code")
-                            if (attempt < 2) {
-                                Thread.sleep(if (code == 409) 1800L else 900L * (attempt + 1))
+                        if (code == 429) {
+                            throw java.io.IOException("provider_rate_limited")
+                        }
+                        if (code == 409) {
+                            throw java.io.IOException("request_already_processing")
+                        }
+                        if (code in 500..599) {
+                            lastError = java.io.IOException("HTTP_5XX_$code")
+                            if (attempt == 0) {
+                                Thread.sleep(500L)
                                 continue
                             }
                             throw lastError!!
@@ -2365,10 +2376,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         return@execute
                     } catch (error: java.io.IOException) {
                         lastError = error
-                        if (attempt < 2) {
-                            Thread.sleep(700L * (attempt + 1))
-                            continue
-                        }
                         throw error
                     } finally {
                         connection?.disconnect()
@@ -2408,15 +2415,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         "provider_rate_limited" ->
             "Abhi AI model par bahut requests hain. 15–30 second baad dobara poochhein."
         "provider_quota_exceeded" ->
-            "AI provider ka free quota ya credit limit poora ho gaya hai. Server quota check karein."
+            "AI provider ka quota ya credit limit poora ho gaya hai. Server configuration check karein."
         "provider_auth_failed" ->
             "BITTU server ki AI provider authentication fail hui hai. Server key configuration check honi chahiye."
         "provider_timeout" ->
             "AI model ne samay par jawab nahi diya. Thodi der baad dobara try karein."
         "provider_not_configured" ->
-            "BITTU server par online AI provider configure nahi hai."
+            "BITTU ka primary model server par configure nahi hai. Filhaal phone ke offline commands use kar sakte hain."
         "model_empty_response" ->
-            "Primary free model ne blank reply diya. BITTU ne alternate free model bhi try kiya, lekin text nahi mila. Ek baar dobara poochhein."
+            "AI model ne khaali jawab diya. Alternate configured model bhi available nahi hua. Dobara poochhein ya server model status check karein."
         else ->
             "Abhi jawab nahi mil paaya. AI service mein temporary problem ho sakti hai. Kripya dobara try karein."
     }
@@ -2443,7 +2450,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val detail = error.message.orEmpty()
         return when {
             detail.startsWith("Server error ") -> detail
-            error is java.net.SocketTimeoutException -> "Request timed out. Server may be waking up or internet is slow."
+            detail == "provider_rate_limited" -> "Abhi model par bahut requests hain. Server ke retry interval ke baad poochhein."
+            detail == "request_already_processing" -> "Yeh sawaal pehle se process ho raha hai. BITTU ka jawab aane dein."
+            detail.startsWith("HTTP_5XX_") -> "BITTU server par temporary problem hai. Ek baar dobara try karein."
+            error is java.net.SocketTimeoutException -> "AI model ne samay par jawab nahi diya. Thodi der baad dobara try karein."
             error is java.net.UnknownHostException -> "Server address could not be found. Check internet or DNS."
             error is javax.net.ssl.SSLException -> "Secure connection failed. Check device date/time and network."
             error is java.io.IOException -> "Network connection failed. Check Wi-Fi/mobile data."
