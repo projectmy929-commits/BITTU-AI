@@ -323,6 +323,7 @@ async def health():
     primary = provider_status.get(primary_name) or {}
     fallback = provider_status.get("openrouter") or {}
     security_status = security.get_security_status()
+    rate_limiter = security.probe_rate_limiter()
     return {
         "status": "healthy",
         "service": "BITTU AI API",
@@ -330,7 +331,7 @@ async def health():
         "provider_ok": bool(primary.get("available", False)),
         "fallback_ok": bool(fallback.get("available", False)),
         "provider_check": "configuration",
-        "rate_limiter": security_status.get("rate_limiter_store", "unknown"),
+        "rate_limiter": rate_limiter or security_status.get("rate_limiter_store", "unknown"),
     }
 
 
