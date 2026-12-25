@@ -187,6 +187,78 @@ class AIRouter:
             "errors": errors,
         }
 
+    def generate_stream(
+        self,
+        prompt: str,
+        preferred_provider: Optional[str] = None,
+        system_prompt: Optional[str] = None,
+        selected_model: Optional[str] = None,
+    ):
+        """Yield provider deltas; fail over only before any user-visible text is sent."""
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("Prompt cannot be empty.")
+        if selected_model and "openrouter" not in self.provider_order:
+            raise RuntimeError("OpenRouter is not enabled for explicit model selection.")
+
+        route_names = (
+            ["openrouter"]
+            if selected_model
+            else self._route_order(preferred_provider)
+        )
+        errors: Dict[str, str] = {}
+        for name in route_names:
+            instance = self.providers.get(name)
+            if instance is None:
+                errors[name] = "Provider is not loaded."
+                continue
+            try:
+                status = instance.get_status()
+                if not status.get("available", False):
+                    errors[name] = status.get("error") or "Provider is not configured."
+                    continue
+                stream_method = getattr(instance, "generate_stream", None)
+                if not callable(stream_method):
+                    errors[name] = "Provider does not support token streaming."
+                    continue
+
+                emitted = False
+                stream = (
+                    stream_method(
+                        prompt,
+                        system_prompt=system_prompt,
+                        model_override=selected_model,
+                    )
+                    if name == "openrouter"
+                    else stream_method(prompt, system_prompt=system_prompt)
+                )
+                try:
+                    for token in stream:
+                        if isinstance(token, str) and token:
+                            emitted = True
+                            self.last_provider = name
+                            yield token
+                except Exception as exc:
+                    errors[name] = str(exc)[:160]
+                    if emitted:
+                        raise RuntimeError(
+                            f"{name} stream failed after partial output."
+                        ) from exc
+                    continue
+
+                if emitted:
+                    self.last_provider = name
+                    return
+                errors[name] = "Provider returned an empty stream."
+            except Exception as exc:
+                errors[name] = str(exc)[:160]
+                if isinstance(exc, RuntimeError) and "after partial output" in str(exc):
+                    raise
+
+        raise RuntimeError(
+            "No enabled AI provider could start a text stream: "
+            + "; ".join(f"{name}: {reason}" for name, reason in errors.items())
+        )
+
     def generate_parallel(
         self,
         prompt: str,
