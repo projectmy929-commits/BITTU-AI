@@ -39,7 +39,7 @@ import android.webkit.WebResourceError
 import android.webkit.ValueCallback
 
 class BittuDashboard(
-    private val activity: Activity,
+    internal val activity: Activity,
     private val currentUserId: String?,
     private val onLoadFreeModels: ((List<Pair<String, String>>) -> Unit) -> Unit,
     private val onCheckAdminStatus: ((Boolean?, String) -> Unit) -> Unit,
@@ -51,12 +51,12 @@ class BittuDashboard(
     private val onBhashaX: () -> Unit,
     private val onChooseBhashaXPdf: (ValueCallback<Array<Uri>>) -> Boolean,
     private val onChooseImage: (String) -> Unit,
-    private val onCapturePhoto: () -> Unit,
-    private val onPickGalleryPhoto: () -> Unit,
-    private val onPickPdf: () -> Unit,
+    internal val onCapturePhoto: () -> Unit,
+    internal val onPickGalleryPhoto: () -> Unit,
+    internal val onPickPdf: () -> Unit,
     private val onSearchPosters: (String) -> Unit,
     private val onListen: () -> Unit,
-    private val onLiveTalk: () -> Unit,
+    internal val onLiveTalk: () -> Unit,
     private val onWakeWord: () -> Unit,
     private val onAssistantSetup: () -> Unit,
     private val onProfile: () -> Unit,
@@ -73,12 +73,12 @@ class BittuDashboard(
     private val onSignIn: () -> Unit
 ) {
     // BITTU Premium Dark design tokens.
-    private val blue = BittuDesignSystem.Accent
-    private val cyan = BittuDesignSystem.AccentSoft
+    internal val blue = BittuDesignSystem.Accent
+    internal val cyan = BittuDesignSystem.AccentSoft
     private val skullRed = BittuDesignSystem.Accent
     private val surface = BittuDesignSystem.Surface
-    private val fieldSurface = BittuDesignSystem.Field
-    private val primaryText = BittuDesignSystem.TextPrimary
+    internal val fieldSurface = BittuDesignSystem.Field
+    internal val primaryText = BittuDesignSystem.TextPrimary
     private val hubPrefs by lazy { activity.getSharedPreferences("bittu_ai_hub_v1", Context.MODE_PRIVATE) }
     private var selectedModelId = run {
         val stored = hubPrefs.getString("selected_model", "auto") ?: "auto"
@@ -93,11 +93,11 @@ class BittuDashboard(
         "openrouter/free" to "OpenRouter Free Router · demo fallback"
     )
     private val bg = BittuDesignSystem.Background
-    private val muted = BittuDesignSystem.TextSecondary
+    internal val muted = BittuDesignSystem.TextSecondary
     private val bhashaXUrl = "https://projectmy929-commits.github.io/BhashaX/"
     private lateinit var page: LinearLayout
     private lateinit var input: EditText
-    private lateinit var pageBody: LinearLayout
+    internal lateinit var pageBody: LinearLayout
     private var activeTab = 0
     private var activePage = "home"
     private var posterResultsJson = "[]"
@@ -217,7 +217,7 @@ class BittuDashboard(
             }
         )
     }
-    private fun openPage(destination: String) {
+    internal fun openPage(destination: String) {
         if (destination != "bhashax") disposeBhashaXWebView()
         activePage = destination
         pageBody.gravity = Gravity.NO_GRAVITY
@@ -286,7 +286,7 @@ class BittuDashboard(
     }
 
     /** Non-clickable status/empty/error surface; use only for information. */
-    private fun statePanel(title: String, message: String, accent: Int = cyan, marker: String = "●"): View =
+    internal fun statePanel(title: String, message: String, accent: Int = cyan, marker: String = "●"): View =
         column().apply {
             background = BittuDesignSystem.elevatedPanel(activity, 18)
             setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -301,7 +301,7 @@ class BittuDashboard(
         if (!::pageBody.isInitialized) return
         openPage("voice")
     }
-    private fun moduleCard(
+    internal fun moduleCard(
         title: String,
         subtitle: String,
         accent: Int = blue,
@@ -328,7 +328,7 @@ class BittuDashboard(
         contentDescription = "$title. $subtitle"
         setOnClickListener { action() }
     }
-    private fun attachmentActions(): View = LinearLayout(activity).apply {
+    internal fun attachmentActions(): View = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         addView(compactButton("📷 Camera").apply {
@@ -347,80 +347,7 @@ class BittuDashboard(
         }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(4) })
     }
 
-    private fun homeScreen() {
-        pageBody.addView(label("Namaste 👋", 13f, cyan, true))
-        pageBody.addView(label("Main BITTU hoon. Kya madad chahiye?", 22f, primaryText, true))
-        pageBody.addView(label("Seedha apna sawaal likhein ya bolkar poochhein.", 12f, muted))
-
-        val composer = column().apply {
-            background = BittuDesignSystem.elevatedPanel(activity, 20)
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-        }
-        val prompt = EditText(activity).apply {
-            hint = "Yahan sawaal likhein…"
-            setHintTextColor(muted)
-            setTextColor(primaryText)
-            textSize = 16f
-            minLines = 2
-            maxLines = 4
-            background = rounded(fieldSurface, 15)
-            setPadding(dp(13), dp(12), dp(13), dp(12))
-            contentDescription = "Apna sawaal likhein"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
-                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        }
-        composer.addView(prompt, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(82)))
-        composer.addView(attachmentActions(), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply {
-            topMargin = dp(8)
-        })
-        composer.addView(pill("Bittu se poochhein  ↑", blue).apply {
-            textSize = 14f
-            setPadding(dp(18), dp(14), dp(18), dp(14))
-            setOnClickListener {
-                val message = prompt.text.toString().trim()
-                if (message.isBlank()) {
-                    Toast.makeText(activity, "Pehle apna sawaal likhein.", Toast.LENGTH_SHORT).show()
-                } else {
-                    prompt.setText("")
-                    openPage("chat")
-                    onSend(message)
-                }
-            }
-        }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(9) })
-        pageBody.addView(composer, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
-            topMargin = dp(18)
-        })
-
-        pageBody.addView(label("BOLKAR BAAT KAREIN", 11f, cyan, true).apply {
-            setPadding(0, dp(20), 0, dp(7))
-        })
-        pageBody.addView(actionCard("🎙  BITTU se bolkar poochhein", View.OnClickListener {
-            onLiveTalk()
-        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)))
-        pageBody.addView(statePanel(
-            "BITTU kaise chalayein?",
-            "1. Likhein aur SEND dabayein — jawab text mein aayega.  2. Bolna ho to mic dabayein.  3. Photo ya PDF bhejne ke liye Camera, Gallery ya PDF chunein. Jawab sunne ke liye “जवाब सुनें” dabayein.",
-            cyan,
-            "✓"
-        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { topMargin = dp(10) })
-
-        pageBody.addView(label("POPULAR FEATURES", 11f, cyan, true).apply {
-            setPadding(0, dp(20), 0, dp(7))
-        })
-        val features = listOf(
-            Triple("PDF ka anuvaad", "Hindi aur English mein PDF samjhein", "bhashax"),
-            Triple("Padhai aur quiz", "Notes, questions aur revision", "labs"),
-            Triple("Internet par khojein", "Web research aur latest jaankari", "search")
-        )
-        features.forEach { (title, subtitle, route) ->
-            pageBody.addView(moduleCard(title, subtitle, blue) { openPage(route) },
-                lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(68)).apply { bottomMargin = dp(7) })
-        }
-        pageBody.addView(actionCard("Saare features aur settings dekhein  →", View.OnClickListener {
-            openPage("more")
-        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(8) })
-    }
+    private fun homeScreen() = renderHomeTab()
 
     private fun homeStudioScreen() {
         pageHeader("Home Studio", "WhatsApp Bot Builder aur AI Employee Studio.")
@@ -2025,10 +1952,10 @@ class BittuDashboard(
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     }.getOrNull()
 
-    private fun actionCard(text: String, action: () -> Unit): View =
+    internal fun actionCard(text: String, action: () -> Unit): View =
         actionCard(text, View.OnClickListener { action() })
 
-    private fun actionCard(text: String, action: View.OnClickListener): View =
+    internal fun actionCard(text: String, action: View.OnClickListener): View =
         TextView(activity).apply {
             this.text = text
             textSize = 13f
@@ -2044,7 +1971,7 @@ class BittuDashboard(
             setOnClickListener(action)
         }
 
-    private fun pill(text: String, color: Int): TextView = TextView(activity).apply {
+    internal fun pill(text: String, color: Int): TextView = TextView(activity).apply {
         this.text = text
         textSize = 10f
         setTextColor(primaryText)
@@ -2054,7 +1981,7 @@ class BittuDashboard(
         minimumHeight = dp(36)
     }
 
-    private fun label(text: String, size: Float, color: Int, bold: Boolean = false) =
+    internal fun label(text: String, size: Float, color: Int, bold: Boolean = false) =
         TextView(activity).apply {
             this.text = text
             textSize = size
@@ -2064,9 +1991,9 @@ class BittuDashboard(
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
 
-    private fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    internal fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
-    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+    internal fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(radius).toFloat()
     }
@@ -2075,8 +2002,8 @@ class BittuDashboard(
         GradientDrawable.Orientation.TL_BR, colors
     ).apply { cornerRadius = dp(radius).toFloat() }
 
-    private fun lp(width: Int, height: Int) = LinearLayout.LayoutParams(width, height)
-    private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
+    internal fun lp(width: Int, height: Int) = LinearLayout.LayoutParams(width, height)
+    internal fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
 
     private class OrbView(activity: Activity) : View(activity) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
