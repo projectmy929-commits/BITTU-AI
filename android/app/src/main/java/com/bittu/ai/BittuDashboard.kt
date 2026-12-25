@@ -46,7 +46,7 @@ class BittuDashboard(
     private val onLoadAdminOverview: ((String) -> Unit) -> Unit,
     private val statusView: TextView,
     internal val conversationView: TextView,
-    internal val onSend: (String) -> Unit,
+    internal val onSend: (String) -> Unit,\n    internal val onShowChatHistory: () -> Unit,\n    internal val onStartNewChat: () -> Unit,
     private val agentStorageScope: String,
     private val onBhashaX: () -> Unit,
     private val onChooseBhashaXPdf: (ValueCallback<Array<Uri>>) -> Boolean,
@@ -352,7 +352,7 @@ class BittuDashboard(
         }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(4) })
     }
 
-    private fun homeScreen() = renderHomeTab()
+    private fun homeScreen() = chatScreen()
 
     private fun homeStudioScreen() {
         pageHeader("Home Studio", "WhatsApp Bot Builder aur AI Employee Studio.")
