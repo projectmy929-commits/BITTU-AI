@@ -281,7 +281,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                     publishChatListening(false)
                     val retryable = error == SpeechRecognizer.ERROR_NO_MATCH ||
                         error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-                    if (onDeviceAvailable && !stopping &&
+                    if (onDeviceAvailable && usingOnDeviceRecognizer && !stopping &&
                         (error == SpeechRecognizer.ERROR_NO_MATCH || !retryable)) {
                         // Some bundled/on-device recognizers report Hindi no-match as ERROR_NO_MATCH (7).
                         // Try Android's system recognizer once instead of repeatedly restarting the same model.
