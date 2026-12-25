@@ -115,6 +115,35 @@ class TestBITTUBrain(unittest.TestCase):
         self.assertTrue(len(history) >= 1)
         self.assertEqual(history[-1]["content"], "BITTU test message")
 
+    def test_voice_mode_adds_spoken_response_instructions(self):
+        from brain.ai_brain import AIBrain
+
+        router = MagicMock()
+        router.generate_with_fallback.return_value = {
+            "success": True,
+            "provider": "mock",
+            "answer": "Gravity attracts objects with mass.",
+            "errors": {},
+        }
+        memory = MagicMock()
+        memory.get_history.return_value = []
+        memory.get_facts.return_value = []
+        memory.get_summary.return_value = None
+        brain = AIBrain(
+            memory=memory,
+            offline_brain=MagicMock(),
+            ai_router=router,
+            web_search=MagicMock(),
+            ai_mode="online",
+        )
+
+        answer = brain.ask("Explain gravity", voice_mode=True, persist_memory=False)
+
+        self.assertEqual(answer, "Gravity attracts objects with mass.")
+        system_prompt = router.generate_with_fallback.call_args.kwargs["system_prompt"]
+        self.assertIn("VOICE RESPONSE MODE", system_prompt)
+        self.assertIn("1–3 short spoken sentences", system_prompt)
+
     def test_ai_router_creation(self):
         from brain.ai_router import AIRouter
 
