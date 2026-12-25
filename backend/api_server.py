@@ -639,6 +639,7 @@ def chat_stream(
                         "search_unavailable",
                         False,
                     )
+                search_data = None
             else:
                 web_context = request_brain.web_search.format_results(search_data)[:9000]
 
