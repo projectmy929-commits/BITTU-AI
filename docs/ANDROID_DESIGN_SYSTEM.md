@@ -1,58 +1,59 @@
-# BITTU AI — Android Premium Dark Design System
+# BITTU AI — Nebula Design System
 
-## Product direction
-BITTU is a premium personal AI command center: simple voice-first entry, ChatGPT-like conversation access, and focused workspaces. The UI is mobile-first, compact and practical rather than a wall of repetitive colored cards.
+## Brand direction
 
-## Color tokens
+BITTU is a friendly, capable Hindi-first personal AI assistant. The interface uses a quiet dark navy foundation, electric indigo actions, violet highlights and cyan guidance accents. The ghost mascot is the only primary brand character; feature screens use simple labels and icons instead of repeated mascots.
+
+## Shared color tokens
 
 | Token | Hex | Use |
 |---|---|---|
-| Background | #09090D | Main app canvas |
-| Surface | #17171D | Cards, bottom navigation and panels |
-| Field | #202027 | Text inputs and secondary controls |
-| Accent | #B5122A | Primary actions and selected states, used sparingly |
-| Accent tint | #E17585 | Subtle labels and highlights |
-| Primary text | #EDEDF2 | Titles and body content |
-| Secondary text | #9E9EA8 | Helper copy and metadata |
-| Border | #2B2B33 | Low-contrast card separation |
+| Background | #070A18 | Main app canvas |
+| Surface | #0F152B | Cards, navigation and panels |
+| Elevated surface | #1A2242 | Emphasis panels |
+| Input | #0C132A | Composer and fields |
+| Primary accent | #6A5BFF | Main actions and selected states |
+| Violet | #B05CFF | Secondary highlights |
+| Cyan | #41DCEE | Status, focus and assistant details |
+| Primary text | #F6F8FF | Headings and body text |
+| Secondary text | #A6B3D5 | Helper text and metadata |
+| Border | #303D67 | Subtle separation |
+| Success | #47CF97 | Confirmed healthy/complete states |
+| Warning | #FFBE52 | Caution and pending states |
 
-The mascot belongs in the brand header only. Do not repeat the skull symbol on individual feature cards.
+Tokens live in `BittuDesignSystem.kt`. Native Dashboard, Chat, Voice, More, Home Studio and supporting workspace surfaces must use these shared tokens rather than introduce local palette values.
 
 ## Navigation
 
-Persistent bottom tabs:
-1. **Home** — welcome, server status, Ask Bittu composer, Live Talk and quick actions.
-2. **Chat** — conversation transcript, active model shortcut, photo selection, voice input and message send.
-3. **Studio** — AI Feature Studio for study, research, YouTube companion and pasted data workflows.
-4. **TIYAN** — custom agent profiles, templates, save/run/remix/share.
-5. **More** — Multi-AI, BhashaX, Web Search, Photo/Poster tools, Prompt Lab, Home Studio, Command Center, Voice, saved-memory shortcut, Plugin Hub, Privacy and account controls.
+The five persistent tabs are:
+1. **Home** — one clear question composer, camera/gallery/PDF actions, voice entry and a few popular features.
+2. **Chat** — conversation history, question input, attachment actions and send.
+3. **Voice** — Live Talk, Hey Bittu, stop, mute and assistant setup.
+4. **Tools** — phone commands and routines.
+5. **More** — all remaining workspaces, profile, settings, privacy and account actions.
 
-Workspace pages keep the bottom navigation visible.
+Workspace-specific controls stay inside their own pages. The Admin Console remains a separate route exposed only after server-side role verification.
 
-## Home layout order
+## Unified question composer
 
-1. BITTU logo, notification and profile shortcuts.
-2. Welcome copy and server status.
-3. Main Ask Bittu composer with Live Talk and Ask actions.
-4. Quick Actions: Translate, Generate, Research and Study.
-5. Dedicated workspace shortcuts: AI Feature Studio, Multi-AI Hub, TIYAN and BhashaX.
-6. Command Center and Voice shortcuts.
-7. Continue-current-chat shortcut and honest availability messaging.
+The Home and Chat composers expose three attachment actions beside the question field:
+- **Camera:** capture a new photo and ask BITTU to describe it, read visible text, translate visible text or answer a custom question.
+- **Gallery:** choose an existing image and use the same actions.
+- **PDF:** choose a PDF and summarize, translate to Hindi, extract key points or ask a custom question.
+
+Photos are sent to the authenticated `/vision/analyze` endpoint. Text-based PDFs are sent to authenticated `/documents/analyze`, which extracts a bounded amount of selectable text in memory, calls the configured AI route, and does not store the uploaded PDF in BITTU chat memory. PDF uploads are limited to 5 MB and analysis processes up to 20 pages / 30,000 extracted characters. Scanned/image-only PDFs need BhashaX OCR or page photos; the PDF text route does not claim OCR.
 
 ## Interaction rules
 
-- Maintain a minimum 48dp tap area wherever practical.
-- Keep type readable and controls comfortable on compact Android phones.
-- Use restrained accent color, consistent spacing and short transitions.
-- Every visible action must route to an implemented callback or show a clear status.
-- Live Talk must not claim to be listening until the user starts it; keep Stop, Mute and Wake Word controls on the Voice page.
-- BhashaX remains a dedicated PDF translation/OCR workspace.
-- TIYAN remains a dedicated agent builder.
-- Admin content must still be protected by server-side role verification.
-- The local Plugin Hub launches supported apps; it does not access those apps' private messages or account data.
-- Image generation, video/GIF/music generation, external OAuth account actions, full-duplex media and true non-persistent chat must remain marked **Coming Soon** until integrated and tested.
-- Avoid unrelated stock photos, mountain/waterfall artwork and mock screenshots presented as real product screens.
+- Keep important touch targets at least 48dp high.
+- Use short Hindi labels where they clarify actions.
+- Show a real loading state while selected content is being processed.
+- Explain when an attachment will be sent to an external AI provider; do not upload until the user chooses an action.
+- Do not persist the source image/PDF to BITTU cloud memory.
+- Preserve clear empty, success and error states.
+- Every visible action must open a working route or clearly disclose that the integration is not yet available.
+- Preserve all Admin backend authorization and account separation.
 
 ## Validation scope
 
-This document describes the design system and navigation structure. It does not certify the final APK, accessibility compliance, device-specific rendering, or provider availability. Those require Android CI and physical-device testing.
+This document describes the intended shared visual system and composer contract. Android CI and on-device Samsung testing are still required to validate camera intents, gallery URI access, PDF picker behaviour, Hindi rendering, accessibility and real provider responses.
