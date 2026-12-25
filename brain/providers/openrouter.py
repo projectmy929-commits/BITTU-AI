@@ -210,6 +210,83 @@ class OpenRouterProvider:
 
         raise RuntimeError("OpenRouter routes returned no usable text: " + "; ".join(failures))
 
+    def generate_stream(
+        self,
+        prompt: str,
+        system_prompt: Optional[str] = None,
+        model_override: Optional[str] = None,
+    ):
+        """Yield text deltas from a free model; fall back only before the first delta."""
+        if not self.available or self.client is None:
+            raise RuntimeError(self.last_error or "OpenRouter is unavailable.")
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("Prompt cannot be empty.")
+
+        messages = []
+        if system_prompt and system_prompt.strip():
+            messages.append({"role": "system", "content": system_prompt.strip()})
+        messages.append({"role": "user", "content": prompt.strip()})
+
+        primary_model = (model_override or self.model).strip()
+        self._validate_free_model(primary_model, "selected")
+        routes = [(primary_model, False, 384)]
+        if not model_override and self.fallback_model != primary_model:
+            routes.append((self.fallback_model, True, 512))
+
+        failures = []
+        for requested_model, fallback_used, max_tokens in routes:
+            produced = False
+            served_model = requested_model
+            try:
+                stream = self.client.chat.completions.create(
+                    model=requested_model,
+                    messages=messages,
+                    max_tokens=max_tokens,
+                    extra_body={
+                        "reasoning": {
+                            "effort": "none",
+                            "exclude": True,
+                        }
+                    },
+                    stream=True,
+                )
+                for chunk in stream:
+                    chunk_model = getattr(chunk, "model", None)
+                    if isinstance(chunk_model, str) and chunk_model.strip():
+                        served_model = chunk_model.strip()
+                    choices = getattr(chunk, "choices", None) or []
+                    if not choices:
+                        continue
+                    delta = getattr(choices[0], "delta", None)
+                    content = getattr(delta, "content", None) if delta is not None else None
+                    if isinstance(content, str) and content:
+                        produced = True
+                        yield content
+
+                if produced:
+                    self.last_model = served_model
+                    self.last_error = None
+                    self.last_response_metadata = {
+                        "requested_model": requested_model,
+                        "served_model": served_model,
+                        "fallback_used": bool(fallback_used),
+                        "streaming": True,
+                    }
+                    return
+                failures.append(f"{requested_model}: empty stream")
+                self.last_error = failures[-1]
+            except Exception as exc:
+                status_code = getattr(exc, "status_code", None)
+                safe_reason = f"HTTP_{status_code}" if isinstance(status_code, int) else type(exc).__name__
+                failures.append(f"{requested_model}: {safe_reason}")
+                self.last_error = failures[-1]
+                if produced:
+                    raise RuntimeError("OpenRouter stream failed after partial output.") from exc
+                if status_code in (401, 402, 403):
+                    break
+
+        raise RuntimeError("OpenRouter stream routes returned no text: " + "; ".join(failures))
+
     def generate_image(
         self,
         prompt: str,

@@ -8,6 +8,7 @@ from fastapi import HTTPException
 
 from backend.api_server import (
     authenticate_supabase_user,
+    ChatRequest,
     _is_free_openrouter_model,
     _configured_admin_user_ids,
     _is_admin_user,
@@ -15,6 +16,13 @@ from backend.api_server import (
 
 
 class TestMultiAiAndAdminAllowlist(unittest.TestCase):
+    def test_voice_mode_is_opt_in_by_default(self):
+        request = ChatRequest(
+            message="Namaste",
+            session_id="bittu-v2-owner-12345678-1234-1234-1234-123456789abc",
+        )
+        self.assertFalse(request.voice_mode)
+
     def test_only_free_openrouter_model_ids_are_accepted(self):
         self.assertTrue(_is_free_openrouter_model("openrouter/free"))
         self.assertTrue(_is_free_openrouter_model("tencent/hy4-flash:free"))

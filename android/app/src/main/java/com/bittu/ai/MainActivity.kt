@@ -87,6 +87,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var voiceChatReceiverRegistered = false
     private var voiceRequestThinking = false
+    private var voiceListening = false
 
     private val voiceChatReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -101,10 +102,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val isThinking = voiceRequestThinking || pendingAiMessages.isNotEmpty()
                     dashboard?.setThinking(isThinking)
                     if (::status.isInitialized) {
-                        status.text = if (isThinking) {
-                            "BITTU जवाब तैयार कर रहा है…"
-                        } else {
-                            "BITTU ready hai."
+                        status.text = when {
+                            voiceListening -> "BITTU सुन रहा है…"
+                            isThinking -> "BITTU जवाब तैयार कर रहा है…"
+                            else -> "BITTU ready hai."
+                        }
+                    }
+                }
+                VoiceAssistantService.ACTION_CHAT_LISTENING -> {
+                    voiceListening = intent.getBooleanExtra(
+                        VoiceAssistantService.EXTRA_CHAT_LISTENING, false
+                    )
+                    if (::status.isInitialized) {
+                        status.text = when {
+                            voiceListening -> "BITTU सुन रहा है…"
+                            voiceRequestThinking || pendingAiMessages.isNotEmpty() -> "BITTU जवाब तैयार कर रहा है…"
+                            else -> "BITTU ready hai."
                         }
                     }
                 }
@@ -117,6 +130,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val filter = IntentFilter().apply {
             addAction(VoiceAssistantService.ACTION_CHAT_TRANSCRIPT)
             addAction(VoiceAssistantService.ACTION_CHAT_THINKING)
+            addAction(VoiceAssistantService.ACTION_CHAT_LISTENING)
         }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(voiceChatReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
