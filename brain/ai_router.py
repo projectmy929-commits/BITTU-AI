@@ -27,7 +27,7 @@ class AIRouter:
         provider_settings: Optional[Dict[str, Dict[str, Any]]] = None,
         provider_order: Optional[List[str]] = None,
     ):
-        self.default_provider = (
+        requested_default = (
             default_provider or os.getenv("AI_DEFAULT_PROVIDER") or "custom"
         ).lower().strip()
         self.provider_settings = provider_settings or {}
@@ -44,6 +44,12 @@ class AIRouter:
         ))
         if not self.provider_order:
             self.provider_order = DEFAULT_PROVIDER_ORDER
+        # Ignore stale HAPI defaults as well as HAPI entries in the provider order.
+        self.default_provider = (
+            requested_default
+            if requested_default in self.provider_order
+            else self.provider_order[0]
+        )
         self.providers: Dict[str, Any] = {}
         self.last_provider: Optional[str] = None
         self._load_providers()
