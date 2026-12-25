@@ -68,16 +68,16 @@ def _routing_command_kind(text: str) -> Optional[tuple[str, Optional[str], Optio
     )):
         auto_off = any(marker in normalized for marker in ("disable", "band"))
         auto_on = any(marker in normalized for marker in ("enable", "chalu", "start"))
-        if auto_off or re.search(r"\\boff\\b", normalized):
+        if auto_off or re.search(r"\boff\b", normalized):
             return ("auto", None, False)
-        if auto_on or re.search(r"\\bon\\b", normalized):
+        if auto_on or re.search(r"\bon\b", normalized):
             return ("auto", None, True)
 
     if provider:
         wants_off = any(marker in normalized for marker in (
             "disable", "deactivate", "turn off", "remove", "band karo",
             "band kar do", "mat use", "hata do", "band karo",
-        )) or bool(re.search(r"\\boff\\b", normalized))
+        )) or bool(re.search(r"\boff\b", normalized))
         wants_on = any(marker in normalized for marker in (
             "enable", "activate", "turn on", "chalu", "shuru",
             "चालू करो", "चालू कर दो",
