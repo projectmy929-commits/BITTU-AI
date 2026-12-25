@@ -47,6 +47,8 @@ class BittuDashboard(
     private val statusView: TextView,
     internal val conversationView: TextView,
     internal val onSend: (String) -> Unit,
+    internal val onShowChatHistory: () -> Unit,
+    internal val onStartNewChat: () -> Unit,
     private val agentStorageScope: String,
     private val onBhashaX: () -> Unit,
     private val onChooseBhashaXPdf: (ValueCallback<Array<Uri>>) -> Boolean,
@@ -191,7 +193,7 @@ class BittuDashboard(
             background = rounded(surface, 22)
             setPadding(dp(4), dp(5), dp(4), dp(5))
         }
-        val items = listOf("⌂\nHome", "▤\nChat", "◉\nVoice", "⌘\nTools", "⋯\nMore")
+        val items = listOf("▤\nChat", "◉\nVoice", "⌘\nTools", "⋯\nMore")
         items.forEachIndexed { index, title ->
             val item = TextView(activity).apply {
                 text = title
@@ -212,10 +214,9 @@ class BittuDashboard(
     private fun showTab(tab: Int) {
         openPage(
             when (tab) {
-                0 -> "home"
-                1 -> "chat"
-                2 -> "voice"
-                3 -> "tools"
+                0 -> "chat"
+                1 -> "voice"
+                2 -> "tools"
                 else -> "more"
             }
         )
@@ -225,11 +226,10 @@ class BittuDashboard(
         activePage = destination
         pageBody.gravity = Gravity.NO_GRAVITY
         activeTab = when (destination) {
-            "home" -> 0
-            "chat" -> 1
-            "voice" -> 2
-            "tools" -> 3
-            else -> 4
+            "home", "chat" -> 0
+            "voice" -> 1
+            "tools" -> 2
+            else -> 3
         }
         pageBody.removeAllViews()
         when (destination) {
@@ -261,10 +261,9 @@ class BittuDashboard(
     internal fun pageHeader(title: String, subtitle: String) {
         val backTab = if (activeTab == 1) 0 else activeTab
         val backLabel = when (backTab) {
-            0 -> "HOME"
-            1 -> "CHAT"
-            2 -> "STUDIO"
-            3 -> "TIYAN"
+            0 -> "CHAT"
+            1 -> "VOICE"
+            2 -> "TOOLS"
             else -> "MORE"
         }
         pageBody.addView(actionCard("‹  BACK TO $backLabel", View.OnClickListener {
@@ -352,13 +351,13 @@ class BittuDashboard(
         }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(4) })
     }
 
-    private fun homeScreen() = renderHomeTab()
+    private fun homeScreen() = chatScreen()
 
     private fun homeStudioScreen() {
         pageHeader("Home Studio", "WhatsApp Bot Builder aur AI Employee Studio.")
         pageBody.addView(
             HomeStudioPage(activity) { prompt ->
-                showTab(1)
+                showTab(0)
                 onSend(prompt)
             }.create(),
             lp(LinearLayout.LayoutParams.MATCH_PARENT, -2)
@@ -1059,7 +1058,7 @@ class BittuDashboard(
                     Toast.makeText(activity, "Pehle task likhein.", Toast.LENGTH_SHORT).show()
                 } else {
                     onSend(BittuAgentPrompt.compose(profile, task))
-                    showTab(1)
+                    showTab(0)
                 }
             }
             .show()
@@ -1224,7 +1223,7 @@ class BittuDashboard(
         )
         routes.forEach { (title, destination) ->
             pageBody.addView(actionCard(title, View.OnClickListener {
-                if (destination == "chat") showTab(1)
+                if (destination == "chat") showTab(0)
                 else openPage(destination)
             }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
                 topMargin = dp(7)
@@ -1286,7 +1285,7 @@ class BittuDashboard(
             } else {
                 queryInput.setText("")
                 onSend("Search the web for $query")
-                showTab(1)
+                showTab(0)
             }
         }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
         pageBody.addView(label("QUICK SEARCHES", 11f, cyan, true).apply {
@@ -1299,7 +1298,7 @@ class BittuDashboard(
         ).forEach { (title, prompt) ->
             pageBody.addView(actionCard(title, View.OnClickListener {
                 onSend(prompt)
-                showTab(1)
+                showTab(0)
             }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(7) })
         }
         pageBody.addView(label(

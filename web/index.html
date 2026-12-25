@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <main class="shell">
+  <main class="shell app-shell">
     <header class="topbar">
       <a class="brand" href="./" aria-label="BITTU AI home"><span class="mark" aria-hidden="true">
             <svg viewBox="0 0 108 108" role="img">
@@ -48,24 +48,60 @@
         <button class="primary" type="submit">Update password</button>
       </form>
     </section>
-    <section id="chatPanel" class="chat-card" hidden>
-      <div class="chat-heading">
-        <div><p class="eyebrow">BITTU IS READY</p><h1>Your assistant</h1></div>
-        <div class="chat-actions">
-          <a class="secondary compact studio-shortcut" href="./studio.html">BITTU Studio</a>
-          <button id="deleteAccount" class="secondary compact danger" type="button">Delete account</button>
-          <button id="signOut" class="secondary compact" type="button">Sign out</button>
+    <section id="chatPanel" class="app-layout" hidden>
+      <aside id="historySidebar" class="history-sidebar" aria-label="Chat history">
+        <div class="sidebar-brand-row">
+          <a class="brand" href="./" aria-label="BITTU AI home"><span class="mark sidebar-mark" aria-hidden="true">✦</span><span>BITTU <small>AI</small></span></a>
+          <button id="closeHistory" class="icon-button mobile-only" type="button" aria-label="Close chat history">×</button>
         </div>
-      </div>
-      <div id="messages" class="messages" aria-live="polite">
-        <div class="bubble assistant">Namaste! Main BITTU hoon. Aaj main aapki kya madad kar sakta hoon?</div>
-      </div>
-      <form id="chatForm" class="composer">
-        <textarea id="prompt" rows="2" maxlength="10000" placeholder="Message BITTU…" required></textarea>
-        <button id="send" class="primary send" type="submit">Send</button>
-      </form>
-      <p id="chatMessage" class="message" role="status" aria-live="polite"></p>
-      <p class="fineprint">Your chat is linked to your signed-in account. Avoid sharing passwords or sensitive information.</p>
+        <button id="newChat" class="new-chat-button" type="button"><span aria-hidden="true">＋</span> New chat</button>
+        <div class="history-heading">YOUR CHATS</div>
+        <nav id="chatHistory" class="history-list" aria-label="Previous conversations"></nav>
+        <div class="sidebar-bottom">
+          <a class="sidebar-studio-link" href="./studio.html"><span class="sidebar-studio-icon">▦</span><span><strong>BITTU Studio</strong><small>Agents · Website · Tools</small></span><span class="sidebar-chevron">›</span></a>
+          <a class="sidebar-policy-link" href="./privacy.html">Privacy & security</a>
+          <button id="deleteAccount" class="sidebar-utility danger" type="button">Delete account</button>
+          <button id="signOut" class="sidebar-utility" type="button">Sign out</button>
+        </div>
+      </aside>
+      <button id="sidebarBackdrop" class="sidebar-backdrop" type="button" aria-label="Close chat history" hidden></button>
+
+      <section class="chat-main">
+        <header class="chat-topbar">
+          <div class="chat-topbar-left">
+            <button id="historyToggle" class="icon-button" type="button" aria-label="Open chat history" aria-expanded="false">☰</button>
+            <span class="chat-topbar-brand">BITTU <span>AI</span></span>
+          </div>
+          <div id="chatCurrentTitle" class="chat-current-title">New chat</div>
+          <a class="studio-top-link" href="./studio.html"><span aria-hidden="true">▦</span> Studio</a>
+        </header>
+
+        <div class="chat-stage">
+          <div id="welcomeState" class="welcome-state">
+            <div class="welcome-orb" aria-hidden="true"><span>✦</span></div>
+            <p class="eyebrow">YOUR PERSONAL AI</p>
+            <h1>Namaste, main <span>BITTU</span> hoon.</h1>
+            <p class="welcome-copy">Aaj kya karna hai? Apna sawaal likhiye ya koi idea shuru kijiye.</p>
+            <div class="prompt-suggestions" aria-label="Suggested prompts">
+              <button type="button" data-prompt="Mujhe kisi topic ko simple Hindi mein samjhao.">📘 Padhai samjhao</button>
+              <button type="button" data-prompt="Is topic par research karke facts aur sources batao.">⌕ Research karo</button>
+              <button type="button" data-prompt="Mere idea ka step-by-step plan banao.">✧ Plan banao</button>
+              <button type="button" data-prompt="Mere code ko review karo aur bugs batao.">⌘ Code review</button>
+            </div>
+          </div>
+
+          <div id="messages" class="messages" aria-live="polite" aria-label="Conversation"></div>
+
+          <div class="composer-wrap">
+            <form id="chatForm" class="composer">
+              <textarea id="prompt" rows="1" maxlength="10000" placeholder="Message BITTU…" aria-label="Message BITTU" required></textarea>
+              <button id="send" class="send-button" type="submit" aria-label="Send message" title="Send message">↑</button>
+            </form>
+            <p id="chatMessage" class="message chat-message" role="status" aria-live="polite"></p>
+            <p class="fineprint">BITTU can make mistakes. Check important information. Chat history is saved on this device.</p>
+          </div>
+        </div>
+      </section>
     </section>
     <footer>BITTU AI · Hindi & English · <a href="./privacy.html">Privacy Policy</a></footer>
   </main>

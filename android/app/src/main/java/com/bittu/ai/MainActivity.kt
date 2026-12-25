@@ -451,7 +451,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         status = TextView(this)
         conversation = TextView(this).apply {
-            text = "BITTU: Namaste! Mujhse kuch bhi poochhiye.\n"
+            text = bittuCore.activeChatTranscript().ifBlank { "BITTU: Namaste! Mujhse kuch bhi poochhiye.\n" }
             textSize = 16f
             autoLinkMask = Linkify.WEB_URLS
             linksClickable = true
@@ -467,6 +467,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             statusView = status,
             conversationView = conversation,
             onSend = { message -> handleVoiceCommand(message, shouldSpeak = false) },
+            onShowChatHistory = { showChatHistory() },
+            onStartNewChat = { startNewChat() },
             agentStorageScope = bittuCore.localAgentScope,
             onBhashaX = { openBhashaX() },
             onChooseBhashaXPdf = { callback -> launchBhashaXPdfPicker(callback) },
@@ -499,6 +501,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onDeleteMemory = { note, callback -> deleteMemoryItem(note, callback) },
             onSignIn = { showAuthScreen("Sign in to unlock BITTU cloud AI and memory.") }
         )
+        bittuCore.saveChatTranscript(conversation.text.toString())
         setContentView(dashboard!!.create())
         registerVoiceChatReceiver()
         drainPendingVoiceTranscript()
@@ -1023,6 +1026,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .show()
     }
 
+    private fun startNewChat() {
+        if (!::conversation.isInitialized) return
+        val greeting = "BITTU: Namaste! Main BITTU hoon. Aaj aapki kya madad kar sakta hoon?\n"
+        bittuCore.startNewChatSession(greeting)
+        conversation.text = greeting
+        bittuCore.saveChatTranscript(greeting)
+        dashboard?.openPage("chat")
+        statusOrNull("Naya chat session shuru ho gaya.")
+    }
+
+    private fun showChatHistory() {
+        val sessions = bittuCore.chatSessions()
+        val formatter = java.text.SimpleDateFormat("dd MMM · hh:mm a", Locale.getDefault())
+        val labels = sessions.map { session ->
+            session.title + "\n" + formatter.format(java.util.Date(session.updatedAt))
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("BITTU Chat History")
+            .setItems(labels) { _, index ->
+                val transcript = bittuCore.switchChatSession(sessions[index].id) ?: return@setItems
+                conversation.text = transcript.ifBlank {
+                    "BITTU: Namaste! Main BITTU hoon. Aaj aapki kya madad kar sakta hoon?\n"
+                }
+                bittuCore.saveChatTranscript(conversation.text.toString())
+                dashboard?.openPage("chat")
+                statusOrNull("Purana chat khol diya gaya.")
+            }
+            .setNeutralButton("＋ New chat") { _, _ -> startNewChat() }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
     private fun appendChat(line: String) {
         // Normalize escaped newlines returned by old chat history/API strings.
         val readable = line
@@ -1030,6 +1065,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .replace("**", "")
             .replace("`", "")
         conversation.append("\n$readable\n")
+        bittuCore.saveChatTranscript(conversation.text.toString())
     }
 
     private fun searchMoviePosters(title: String) {
@@ -2570,6 +2606,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             if (!isFinishing && !isDestroyed) {
                                 if (!streamUiStarted) appendChat("BITTU: $finalAnswer")
                                 else conversation.append("\n\n")
+                                bittuCore.saveChatTranscript(conversation.text.toString())
                                 status.text = when {
                                     withoutLiveSearch -> "BITTU answered · without live search."
                                     streamSuccess -> "BITTU online ($provider) ready hai."

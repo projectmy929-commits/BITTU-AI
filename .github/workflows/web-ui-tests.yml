@@ -1,0 +1,25 @@
+name: BITTU Web UI Tests
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  web-ui:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check web chat JavaScript syntax
+        run: node --check web/app.js
+      - name: Run web UI module tests
+        run: node --test tests/chat-history.test.mjs tests/studio-core.test.mjs

@@ -17,13 +17,15 @@ internal fun BittuDashboard.renderChatTab() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        modelRow.addView(pill("●  PRIVATE CHAT", surface).apply {
-            setTextColor(cyan)
-            contentDescription = "Aapki private chat"
-        }, LinearLayout.LayoutParams(0, dp(34), 1f))
+        modelRow.addView(compactButton("☷  HISTORY").apply {
+            setOnClickListener { onShowChatHistory() }
+        }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(4) })
+        modelRow.addView(compactButton("＋  NEW").apply {
+            setOnClickListener { onStartNewChat() }
+        }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(4); rightMargin = dp(4) })
         modelRow.addView(compactButton("AI MODEL  ⚙").apply {
             setOnClickListener { openPage("multi_ai") }
-        }, lp(dp(105), dp(38)))
+        }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(4) })
         pageBody.addView(modelRow, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply {
             topMargin = dp(9)
         })
