@@ -117,34 +117,6 @@ class GeminiProvider:
 
         raise RuntimeError("Gemini request failed after retries.")
 
-    def generate_youtube_video(self, video_url: str, prompt: str) -> str:
-        """Analyze a public YouTube video URL using Gemini's video input."""
-        if not self.available or self.client is None:
-            raise RuntimeError(self.last_error or "Gemini is unavailable.")
-        if not isinstance(video_url, str) or not video_url.startswith("https://"):
-            raise ValueError("A valid public HTTPS video URL is required.")
-        if not isinstance(prompt, str) or not prompt.strip():
-            raise ValueError("Video question cannot be empty.")
-        try:
-            from google.genai import types
-
-            video_part = types.Part.from_uri(
-                file_uri=video_url,
-                mime_type="video/*",
-            )
-            response = self.client.models.generate_content(
-                model=self.model,
-                contents=[video_part, prompt],
-            )
-            answer = getattr(response, "text", None)
-            if not answer or not answer.strip():
-                raise RuntimeError("Gemini returned an empty video analysis.")
-            self.last_error = None
-            return answer.strip()
-        except Exception as exc:
-            self.last_error = str(exc)
-            raise RuntimeError(f"Gemini video analysis failed: {exc}") from exc
-
     def get_status(self) -> dict:
         return {
             "provider": "Gemini",
