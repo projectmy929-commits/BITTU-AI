@@ -50,6 +50,9 @@ class AIRouter:
             if requested_default in self.provider_order
             else self.provider_order[0]
         )
+        self.auto_route = os.getenv("BITTU_AUTO_ROUTING", "true").strip().lower() not in {
+            "0", "false", "off", "no"
+        }
         self.providers: Dict[str, Any] = {}
         self.last_provider: Optional[str] = None
         self._load_providers()
@@ -65,8 +68,53 @@ class AIRouter:
             except Exception:
                 continue
 
+    def configure_routing(
+        self,
+        provider_order: Optional[List[str]] = None,
+        default_provider: Optional[str] = None,
+        auto_route: Optional[bool] = None,
+    ) -> Dict[str, Any]:
+        """Apply a validated routing policy without accepting secrets or HAPI."""
+        supported = set(get_provider_names()) - EXCLUDED_PROVIDER_NAMES
+        requested = provider_order if provider_order is not None else list(self.provider_order)
+        normalized = list(dict.fromkeys(
+            name.strip().lower()
+            for name in requested
+            if isinstance(name, str) and name.strip().lower() in supported
+        ))
+        if not normalized:
+            raise ValueError("At least one supported provider must remain enabled.")
+        if any(not isinstance(name, str) for name in requested):
+            raise ValueError("Provider order must contain provider names only.")
+        unknown = [
+            name.strip().lower() for name in requested
+            if isinstance(name, str) and name.strip().lower() not in supported
+        ]
+        if unknown:
+            raise ValueError("Unsupported or excluded provider: " + ", ".join(unknown))
+        chosen_default = (default_provider or self.default_provider).strip().lower()
+        if chosen_default not in normalized:
+            raise ValueError("Default provider must be included in the enabled provider order.")
+        self.provider_order = tuple(normalized)
+        self.default_provider = chosen_default
+        if auto_route is not None:
+            self.auto_route = bool(auto_route)
+        return self.get_routing_status()
+
     def _route_order(self, preferred_provider: Optional[str] = None) -> List[str]:
         preferred = (preferred_provider or self.default_provider).lower().strip()
+        if self.auto_route:
+            available = [
+                name for name in self.provider_order
+                if name in self.get_available_providers()
+            ]
+            if available:
+                first = (
+                    preferred if preferred in available
+                    else self.default_provider if self.default_provider in available
+                    else available[0]
+                )
+                return [first] + [name for name in available if name != first]
         first = preferred if preferred in self.provider_order else self.provider_order[0]
         return [first] + [name for name in self.provider_order if name != first]
 
@@ -106,6 +154,8 @@ class AIRouter:
             "default_provider": self.default_provider,
             "provider_order": list(self.provider_order),
             "available_providers": self.get_available_providers(),
+            "auto_route": self.auto_route,
+            "routing_mode": "automatic" if self.auto_route else "configured_order",
             "gemini_enabled": "gemini" in self.provider_order,
         }
 
