@@ -2123,7 +2123,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "https?://(?:www\\.)?(?:youtube\\.com/(?:watch\\?[^\\s]+|shorts/[^\\s]+|live/[^\\s]+)|youtu\\.be/[^\\s]+)",
             RegexOption.IGNORE_CASE
         ).find(shared) ?: return null
-        return match.value.trimEnd('.', ',', ')', ']', '}', '>', '"', '\'')
+        return match.value.trimEnd('.', ',', ')', ']', '}', '>')
     }
 
     private fun consumePendingSharedYoutube() {
