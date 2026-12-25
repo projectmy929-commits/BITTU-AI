@@ -80,7 +80,6 @@ class BittuDashboard(
     private val primaryText = BittuDesignSystem.TextPrimary
     private val hubPrefs by lazy { activity.getSharedPreferences("bittu_ai_hub_v1", Context.MODE_PRIVATE) }
     private var selectedModelId = hubPrefs.getString("selected_model", "openrouter/free") ?: "openrouter/free"
-    private var selectedProvider = hubPrefs.getString("selected_provider", "auto") ?: "auto"
     private var freeModelCatalog: List<Pair<String, String>> = listOf(
         "openrouter/free" to "OpenRouter Free Router"
     )
@@ -500,84 +499,56 @@ class BittuDashboard(
     }
 
     private fun multiAiScreen() {
-        pageHeader("Multi-AI Hub", "Auto ya apne configured AI provider ko chunein. API keys sirf BITTU server par rehti hain.")
+        pageHeader("Multi-AI Hub", "Sirf free OpenRouter models. Selected model BITTU chats mein use hoga.")
         pageBody.addView(statePanel(
-            "ACTIVE AI PROVIDER",
-            selectedProvider.uppercase().replace("_", " ") +
-                if (selectedProvider == "auto") " · safe automatic fallback" else " · selected provider only",
+            "ACTIVE MODEL",
+            "$selectedModelId · requests use the current BITTU server configuration.",
             cyan,
             "✦"
         ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(10) })
-        pageBody.addView(label("CHOOSE AI PROVIDER", 11f, cyan, true).apply {
-            setPadding(0, dp(4), 0, dp(7))
+        val selectedLabel = label(selectedModelId, 15f, primaryText, true)
+        pageBody.addView(selectedLabel)
+        pageBody.addView(label(
+            "Free models par provider ki request limits ho sakti hain. Ye unlimited service nahi hai. Paid models yahan allow nahi hain.",
+            10f, muted
+        ).apply { setPadding(0, dp(5), 0, dp(12)) })
+        pageBody.addView(statePanel(
+            "FREE MODEL CATALOGUE",
+            "Provider model availability and request quotas can change. Refresh the list to check the current server catalogue.",
+            muted,
+            "◌"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(10) })
+        pageBody.addView(actionCard("↻  LOAD / REFRESH FREE MODEL LIST", View.OnClickListener {
+            selectedLabel.text = "Loading free model catalogue…"
+            onLoadFreeModels { models ->
+                pageBody.post {
+                    freeModelCatalog = models.ifEmpty { listOf("openrouter/free" to "OpenRouter Free Router") }
+                    if (activePage == "multi_ai") openPage("multi_ai")
+                }
+            }
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { bottomMargin = dp(10) })
+        pageBody.addView(label("AVAILABLE FREE MODELS", 11f, cyan, true).apply {
+            setPadding(0, dp(8), 0, dp(5))
         })
-        val providers = listOf(
-            "auto" to "BITTU Auto · Custom / OpenRouter fallback",
-            "openai" to "ChatGPT · OpenAI",
-            "claude" to "Claude · Anthropic",
-            "gemini" to "Gemini · Google",
-            "deepseek" to "DeepSeek",
-            "openrouter" to "OpenRouter · Free model catalogue"
-        )
-        providers.forEach { (id, name) ->
-            val active = selectedProvider == id
+        freeModelCatalog.forEach { (id, name) ->
+            val active = id == selectedModelId
             pageBody.addView(actionCard(
-                (if (active) "✓  " else "○  ") + name,
+                (if (active) "✓  " else "○  ") + name + "\n" + id,
                 View.OnClickListener {
-                    selectedProvider = id
-                    hubPrefs.edit().putString("selected_provider", id).apply()
-                    if (id != "openrouter") {
-                        Toast.makeText(activity, "$name selected", Toast.LENGTH_SHORT).show()
-                    }
+                    selectedModelId = id
+                    hubPrefs.edit().putString("selected_model", id).apply()
+                    Toast.makeText(activity, "Model selected: $id", Toast.LENGTH_SHORT).show()
                     openPage("multi_ai")
                 }
-            ), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply { bottomMargin = dp(6) })
+            ), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(62)).apply { bottomMargin = dp(7) })
         }
+        pageBody.addView(actionCard("AUTO · OPENROUTER FREE ROUTER", View.OnClickListener {
+            selectedModelId = "openrouter/free"
+            hubPrefs.edit().putString("selected_model", selectedModelId).apply()
+            openPage("multi_ai")
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(6) })
         pageBody.addView(label(
-            "Provider tabhi chalega jab uska API key aur provider ID server par Admin ne configure kiya ho. ChatGPT, Claude, Gemini aur DeepSeek ke requests unhi ke apne model se chalenge; Auto mode BITTU ke configured default/fallback ko use karta hai.",
-            10f, muted
-        ).apply { setPadding(0, dp(8), 0, dp(12)) })
-        pageBody.addView(statePanel(
-            "CURRENT MODEL",
-            if (selectedProvider == "openrouter") selectedModelId else selectedProvider.uppercase(),
-            cyan,
-            "◉"
-        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(10) })
-        if (selectedProvider == "openrouter") {
-            pageBody.addView(statePanel(
-                "OPENROUTER FREE MODEL CATALOGUE",
-                "Free model availability and request quotas can change. Refresh before selecting.",
-                muted,
-                "◌"
-            ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(10) })
-            pageBody.addView(actionCard("↻  LOAD / REFRESH FREE MODEL LIST", View.OnClickListener {
-                onLoadFreeModels { models ->
-                    pageBody.post {
-                        freeModelCatalog = models.ifEmpty { listOf("openrouter/free" to "OpenRouter Free Router") }
-                        if (activePage == "multi_ai") openPage("multi_ai")
-                    }
-                }
-            }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { bottomMargin = dp(10) })
-            freeModelCatalog.forEach { (id, name) ->
-                val active = id == selectedModelId
-                pageBody.addView(actionCard(
-                    (if (active) "✓  " else "○  ") + name + "\n" + id,
-                    View.OnClickListener {
-                        selectedModelId = id
-                        hubPrefs.edit().putString("selected_model", id).apply()
-                        Toast.makeText(activity, "Model selected: $id", Toast.LENGTH_SHORT).show()
-                        openPage("multi_ai")
-                    }
-                ), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(62)).apply { bottomMargin = dp(7) })
-            }
-            pageBody.addView(actionCard("AUTO · OPENROUTER FREE ROUTER", View.OnClickListener {
-                selectedModelId = "openrouter/free"
-                hubPrefs.edit().putString("selected_model", selectedModelId).apply()
-                openPage("multi_ai")
-            }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(6) })
-        }
-        pageBody.addView(label(
-            "Provider availability, quota aur response speed server configuration par depend karte hain. Private API keys Android app mein kabhi save nahi hoti.",
+            "API keys Android app mein store nahi hoti. BITTU server par OpenRouter key configured honi chahiye. Model choose karke Chat ya Voice se sawal poochhein.",
             10f, muted
         ).apply { setPadding(0, dp(14), 0, 0) })
     }
