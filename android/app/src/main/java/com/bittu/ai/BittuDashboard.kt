@@ -70,6 +70,8 @@ class BittuDashboard(
     internal val onLogout: () -> Unit,
     internal val onPrivacyPolicy: () -> Unit,
     internal val onDeleteAccount: () -> Unit,
+    private val onLoadMemory: (((String?, String?) -> Unit) -> Unit),
+    private val onDeleteMemory: (((Boolean, String) -> Unit) -> Unit),
     private val onSignIn: () -> Unit
 ) {
     // BITTU Premium Dark design tokens.
@@ -248,6 +250,7 @@ class BittuDashboard(
             "assistant" -> assistantSetupScreen()
             "privacy" -> privacyScreen()
             "settings" -> settingsScreen()
+            "memory" -> memoryScreen()
             else -> homeScreen()
         }
         if (page.childCount > 0) page.removeViewAt(page.childCount - 1)
@@ -1429,6 +1432,48 @@ class BittuDashboard(
         ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { topMargin = dp(12) })
     }
     private fun moreScreen() = renderMoreTab()
+
+    private fun memoryScreen() {
+        pageHeader("What BITTU remembers", "Aapki local aur cloud profile memory. Chat history alag rehti hai.")
+        val memoryText = label("Memory load ho rahi hai…", 12f, primaryText).apply {
+            background = rounded(surface, 16)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            minHeight = dp(120)
+        }
+        pageBody.addView(memoryText, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2))
+        fun refreshMemory() {
+            memoryText.text = "Memory load ho rahi hai…"
+            onLoadMemory { content, error ->
+                activity.runOnUiThread {
+                    memoryText.text = when {
+                        error != null -> "Memory load nahi ho paayi. $error"
+                        content.isNullOrBlank() -> "Abhi koi saved profile memory nahi hai."
+                        else -> content
+                    }
+                }
+            }
+        }
+        pageBody.addView(actionCard("↻  REFRESH MEMORY", View.OnClickListener {
+            refreshMemory()
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(10) })
+        pageBody.addView(actionCard("DELETE SAVED MEMORY", View.OnClickListener {
+            AlertDialog.Builder(activity)
+                .setTitle("Delete BITTU's saved memory?")
+                .setMessage("This clears the saved profile notes on this device and in your signed-in cloud account. Chat history is not deleted.")
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("DELETE MEMORY") { _, _ ->
+                    memoryText.text = "Memory deletion in progress…"
+                    onDeleteMemory { success, message ->
+                        activity.runOnUiThread {
+                            memoryText.text = if (success) "Saved memory deleted.\n$message"
+                            else "Memory delete nahi ho paayi. $message"
+                        }
+                    }
+                }
+                .show()
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })
+        refreshMemory()
+    }
 
     private fun settingsScreen() {
         pageHeader("Settings", "Profile, device status, assistant behaviour and account controls.")
