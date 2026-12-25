@@ -4,6 +4,8 @@ import os
 import unittest
 from unittest.mock import MagicMock, patch
 
+import requests
+
 from brain.ai_brain import AIBrain
 from commands.web_search import WebSearch
 
@@ -55,6 +57,7 @@ class TestSearchFailurePolicy(unittest.TestCase):
 
         self.assertIn("A general answer.", answer)
         self.assertIn("Live web verification was unavailable", answer)
+        self.assertIn("Without live search", answer)
         self.assertTrue(brain.last_result["success"])
         self.assertFalse(brain.last_result["web_search"]["success"])
         self.assertGreaterEqual(brain.last_result["timings"]["search_ms"], 0)
@@ -76,6 +79,7 @@ class TestSearchFailurePolicy(unittest.TestCase):
 class TestSearXNGProvenance(unittest.TestCase):
     def test_engine_names_are_preserved_and_duplicate_urls_removed(self):
         response = MagicMock()
+        response.status_code = 200
         response.json.return_value = {
             "results": [
                 {
@@ -108,6 +112,17 @@ class TestSearXNGProvenance(unittest.TestCase):
         self.assertIn("via google cse", search.format_sources(result))
         self.assertIn("Engine: google cse", search.format_results(result))
 
+    def test_paid_tavily_fallback_is_disabled_without_explicit_opt_in(self):
+        with patch.dict(os.environ, {"TAVILY_API_KEY": "test-only-key", "BITTU_ALLOW_PAID_SEARCH_FALLBACK": "false"}, clear=False):
+            search = WebSearch(searxng_base_url="https://search.example.com")
+            with patch.object(search, "_search_searxng", return_value={
+                "success": False, "provider": "searxng", "status_code": 503
+            }), patch.object(search, "_search_tavily") as paid:
+                result = search.search("ordinary knowledge question")
+
+        self.assertEqual(result["status_code"], 503)
+        paid.assert_not_called()
+
     def test_search_status_does_not_claim_a_live_probe(self):
         search = WebSearch(searxng_base_url="https://search.example.com")
         status = search.get_status()
@@ -115,8 +130,27 @@ class TestSearXNGProvenance(unittest.TestCase):
         self.assertTrue(status["configured"])
         self.assertTrue(status["availability_is_configuration_only"])
         self.assertGreaterEqual(status["timeout"], 3.0)
-        self.assertLessEqual(status["timeout"], 20.0)
+        self.assertLessEqual(status["timeout"], 75.0)
 
+    def test_search_timeout_keeps_cold_start_window_even_with_old_env_value(self):
+        with patch.dict(os.environ, {"BITTU_SEARCH_TIMEOUT": "12"}, clear=False):
+            search = WebSearch(searxng_base_url="https://search.example.com")
+        self.assertGreaterEqual(search.get_status()["timeout"], 65.0)
+
+    def test_searxng_http_503_is_logged_and_returned(self):
+        response = MagicMock()
+        response.status_code = 503
+        response.raise_for_status.side_effect = requests.HTTPError(
+            "503 Service Unavailable", response=response
+        )
+        with patch("commands.web_search.requests.get", return_value=response):
+            search = WebSearch(searxng_base_url="https://search.example.com")
+            with self.assertLogs("BITTU.WEB_SEARCH", level="WARNING") as captured:
+                result = search.search("ordinary knowledge question")
+
+        self.assertFalse(result["success"])
+        self.assertEqual(result["status_code"], 503)
+        self.assertIn("status_code=503", "\n".join(captured.output))
 
     def test_categories_route_news_weather_currency_and_technical_queries(self):
         self.assertEqual(
@@ -142,6 +176,7 @@ class TestSearXNGProvenance(unittest.TestCase):
 
     def test_search_sends_selected_categories_to_searxng(self):
         response = MagicMock()
+        response.status_code = 200
         response.json.return_value = {
             "results": [{
                 "title": "Example news",

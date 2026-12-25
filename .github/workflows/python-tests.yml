@@ -5,10 +5,12 @@ on:
     branches:
       - main
       - bittu/**
+      - fix/**
   pull_request:
     branches:
       - main
       - bittu/**
+      - fix/**
 
 jobs:
   test:

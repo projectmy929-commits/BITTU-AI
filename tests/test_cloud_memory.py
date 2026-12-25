@@ -21,6 +21,7 @@ class TestCloudMemoryStore(unittest.TestCase):
     @patch("backend.cloud_memory.requests.request")
     def test_save_memory_upserts_authenticated_user_memory(self, request):
         response = MagicMock()
+        response.status_code = 204
         response.raise_for_status.return_value = None
         request.return_value = response
 
@@ -46,6 +47,19 @@ class TestCloudMemoryStore(unittest.TestCase):
             "resolution=merge-duplicates,return=minimal",
         )
         response.raise_for_status.assert_called_once()
+
+    @patch("backend.cloud_memory.requests.request")
+    def test_save_memory_truncates_to_database_limit(self, request):
+        response = MagicMock()
+        response.status_code = 204
+        response.raise_for_status.return_value = None
+        request.return_value = response
+
+        self.store.save_memory(
+            self.user_id, self.session_id, self.token, "x" * 5000
+        )
+
+        self.assertEqual(len(request.call_args.kwargs["json"]["content"]), 4000)
 
     @patch("backend.cloud_memory.requests.request")
     def test_get_memory_scopes_by_user_and_session(self, request):

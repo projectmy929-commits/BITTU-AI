@@ -51,7 +51,7 @@ class TestAPIMemoryIsolation(unittest.TestCase):
         memory.get_facts.assert_not_called()
         memory.get_summary.assert_not_called()
 
-    def test_api_models_accept_full_memory_snapshot(self):
+    def test_chat_accepts_context_but_profile_memory_respects_database_limit(self):
         from backend.api_server import ChatRequest, MemoryUpdateRequest
 
         long_content = "m" * 19500
@@ -62,11 +62,11 @@ class TestAPIMemoryIsolation(unittest.TestCase):
         )
         update = MemoryUpdateRequest(
             session_id="s" * 40,
-            content=long_content,
+            content="m" * 4000,
         )
 
         self.assertEqual(len(chat.memory_context), 19500)
-        self.assertEqual(len(update.content), 19500)
+        self.assertEqual(len(update.content), 4000)
 
     def test_prompt_bounds_large_memory_context_and_skips_old_error_placeholders(self):
         memory = MagicMock()

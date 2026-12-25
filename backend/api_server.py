@@ -229,7 +229,7 @@ def _provider_failure_code(errors: dict) -> str:
 
 class MemoryUpdateRequest(BaseModel):
     session_id: str = Field(..., min_length=40, max_length=100)
-    content: str = Field(default="", max_length=20000)
+    content: str = Field(default="", max_length=4000)
 
 
 def _bearer_token(authorization: Optional[str]) -> str:
@@ -672,6 +672,7 @@ def chat_stream(
 
         web_context = ""
         search_data = None
+        search_warning = ""
         if request_brain.needs_web_search(message):
             search_data = request_brain.web_search.search(message, max_results=5)
             if not search_data.get("success"):
@@ -682,6 +683,11 @@ def chat_stream(
                         "search_unavailable",
                         False,
                     )
+                search_warning = (
+                    "Note: Live web verification was unavailable for this lookup. "
+                    "Without live search, this answer is based on general model knowledge "
+                    "and has not been checked against current sources."
+                )
                 search_data = None
             else:
                 web_context = request_brain.web_search.format_results(search_data)[:9000]
@@ -754,6 +760,10 @@ def chat_stream(
                     source_addition = "\n\n" + source_block
                     answer = answer.rstrip() + source_addition
                     yield event("token", {"text": source_addition})
+            elif search_warning:
+                warning_addition = "\n\n" + search_warning
+                answer = answer.rstrip() + warning_addition
+                yield event("token", {"text": warning_addition})
 
             provider_name = request_brain.router.get_last_provider() or "unknown"
             cloud_memory.append_turn(
@@ -1074,15 +1084,19 @@ def update_memory(
     if not security.validate_session_id(request.session_id):
         raise HTTPException(status_code=400, detail="Invalid session ID.")
     user_id, access_token = authenticate_supabase_user(authorization)
+    content = request.content.strip()
+    action = "upsert" if content else "delete"
+    logger.info("cloud_memory_update_start action=%s content_chars=%d", action, len(content))
     try:
-        content = request.content.strip()
         if content:
             cloud_memory.save_memory(user_id, request.session_id, access_token, content)
         else:
             cloud_memory.delete_memory(user_id, request.session_id, access_token)
+        logger.info("cloud_memory_update_success action=%s", action)
         return {"success": True, "session_id": request.session_id}
     except requests.RequestException as exc:
-        logger.exception("Cloud memory update failed")
+        status_code = getattr(getattr(exc, "response", None), "status_code", None)
+        logger.exception("Cloud memory update failed status_code=%s", status_code)
         raise HTTPException(status_code=503, detail="BITTU could not update cloud memory.") from exc
 
 

@@ -13,7 +13,8 @@ internal fun BittuDashboard.renderMoreTab() {
             Triple("Phone ke tools", "Timer, torch aur phone commands", "tools"),
             Triple("Voice settings", "Hey Bittu, bolna aur microphone controls", "voice"),
             Triple("BhashaX PDF", "PDF translate aur text samjhein", "bhashax"),
-            Triple("Account aur Settings", "Profile, privacy aur permissions", "settings")
+            Triple("BITTU Memory", "Saved notes dekhein ya delete karein", "memory"),
+        Triple("Account aur Settings", "Profile, privacy aur permissions", "settings")
         )
         sections.forEach { (title, subtitle, route) ->
             pageBody.addView(moduleCard(title, subtitle, blue) { openPage(route) },

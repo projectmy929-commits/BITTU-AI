@@ -104,17 +104,37 @@ class BittuV2Core(context: Context) {
         }
         items.put(clean)
         while (items.length() > 80) items.remove(0)
+        var totalChars = (0 until items.length()).sumOf { items.optString(it).length } +
+            maxOf(0, items.length() - 1)
+        while (items.length() > 1 && totalChars > 3900) {
+            totalChars -= items.optString(0).length + 1
+            items.remove(0)
+        }
         prefs.edit().putString(memoryKey(), items.toString()).apply()
         return "Theek hai, aapki personal profile mein yaad rakh liya: $clean"
     }
 
-    fun memoryContext(): String {
+    fun memoryItems(): List<String> {
         val items = memories()
         return (0 until items.length())
             .mapNotNull { i -> items.optString(i).takeIf { it.isNotBlank() } }
-            .joinToString("\n")
-            .take(20000)
     }
+
+    @Synchronized
+    fun removeMemory(value: String): Boolean {
+        val oldItems = memories()
+        val remaining = JSONArray()
+        var removed = false
+        for (i in 0 until oldItems.length()) {
+            val item = oldItems.optString(i)
+            if (item.equals(value, ignoreCase = true)) removed = true
+            else remaining.put(item)
+        }
+        if (removed) prefs.edit().putString(memoryKey(), remaining.toString()).apply()
+        return removed
+    }
+
+    fun memoryContext(): String = memoryItems().joinToString("\n").take(4000)
 
 
     /**
@@ -124,8 +144,18 @@ class BittuV2Core(context: Context) {
     fun restoreMemoryContext(context: String) {
         val local = memories()
         val localNotes = (0 until local.length()).map { index -> local.optString(index) }
+        val boundedNotes = mutableListOf<String>()
+        var remainingChars = 4000
+        MemorySnapshotMerger.merge(localNotes, context).asReversed().forEach { note ->
+            val clean = note.trim()
+            val cost = clean.length + if (boundedNotes.isEmpty()) 0 else 1
+            if (clean.isNotBlank() && cost <= remainingChars) {
+                boundedNotes.add(0, clean)
+                remainingChars -= cost
+            }
+        }
         val restored = JSONArray()
-        MemorySnapshotMerger.merge(localNotes, context).forEach { restored.put(it) }
+        boundedNotes.forEach { restored.put(it) }
         prefs.edit().putString(memoryKey(), restored.toString()).apply()
     }
 
