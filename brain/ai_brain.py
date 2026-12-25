@@ -451,7 +451,7 @@ class AIBrain:
         system_prompt = BITTU_SYSTEM_PROMPT
         if voice_mode:
             system_prompt += (
-                "\\n\\nVOICE RESPONSE MODE: Reply as a natural live Hindi/Hinglish "
+                "\n\nVOICE RESPONSE MODE: Reply as a natural live Hindi/Hinglish "
                 "conversation. Match the user’s language. Start with the useful answer, "
                 "keep it to 1–3 short spoken sentences unless the user asks for detail, "
                 "and avoid tables, markdown, headings, or long preambles."
