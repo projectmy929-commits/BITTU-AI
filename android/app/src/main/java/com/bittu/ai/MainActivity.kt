@@ -74,7 +74,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var assistantInvocationPending = false
     private var sessionRestoreComplete = false
     private var pendingVisionQuestion = "Is photo mein kya dikh raha hai? Simple Hindi mein samjhao."
-    private var pendingCameraUri: Uri? = null
+    private var pendingCameraUri: Uri? = null\n    private var pendingSharedYoutubeUrl: String? = null
     private var pendingBhashaXFileCallback: ValueCallback<Array<Uri>>? = null
     private val networkExecutor = Executors.newSingleThreadExecutor()
     // Health probes must never queue ahead of a real chat request on the same executor.
@@ -153,7 +153,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         pendingContactAction = savedInstanceState?.getString(STATE_PENDING_CONTACT_ACTION)
             ?: PhoneCommandRouter.ContactAction.CALL.name
-        pendingCameraUri = savedInstanceState?.getString(STATE_PENDING_CAMERA_URI)?.let(Uri::parse)
+        pendingCameraUri = savedInstanceState?.getString(STATE_PENDING_CAMERA_URI)?.let(Uri::parse)\n        pendingSharedYoutubeUrl = youtubeUrlFromShareIntent(intent)
         assistantInvocationPending = isAssistantInvocation(intent)
 
         bittuCore = BittuV2Core(this)
@@ -456,7 +456,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         registerVoiceChatReceiver()
         drainPendingVoiceTranscript()
         registerNetworkMonitor()
-        handleContactPickerIntent(intent)
+        handleContactPickerIntent(intent)\n        consumePendingSharedYoutube()
 
         if (assistantInvocationPending || isAssistantInvocation(intent)) {
             consumeAssistantInvocation()
@@ -740,6 +740,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (intent != null) {
             setIntent(intent)
             if (handlePasswordRecoveryIntent(intent)) return
+            val sharedVideo = youtubeUrlFromShareIntent(intent)
+            if (sharedVideo != null) {
+                pendingSharedYoutubeUrl = sharedVideo
+                if (dashboardCreated) consumePendingSharedYoutube()
+                return
+            }
             if (isAssistantInvocation(intent)) {
                 assistantInvocationPending = true
                 if (sessionRestoreComplete && !dashboardCreated) {
@@ -2106,6 +2112,148 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 connection?.disconnect()
             }
             runOnUiThread { callback(result) }
+        }
+    }
+
+    private fun youtubeUrlFromShareIntent(source: Intent?): String? {
+        if (source?.action != Intent.ACTION_SEND) return null
+        val shared = source.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+        if (shared.isBlank()) return null
+        val match = Regex(
+            "https?://(?:www\\.)?(?:youtube\\.com/(?:watch\\?[^\\s]+|shorts/[^\\s]+|live/[^\\s]+)|youtu\\.be/[^\\s]+)",
+            RegexOption.IGNORE_CASE
+        ).find(shared) ?: return null
+        return match.value.trimEnd('.', ',', ')', ']', '}', '>', '"', '\'')
+    }
+
+    private fun consumePendingSharedYoutube() {
+        val url = pendingSharedYoutubeUrl ?: return
+        pendingSharedYoutubeUrl = null
+        if (isFinishing || isDestroyed || !dashboardCreated) {
+            pendingSharedYoutubeUrl = url
+            return
+        }
+        runOnUiThread { showYouTubeTranscriptDialog(url) }
+    }
+
+    private fun showYouTubeTranscriptDialog(videoUrl: String) {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 12, 20, 4)
+        }
+        val guidance = TextView(this).apply {
+            text = "YouTube mein video ke description/More area se “Show transcript” kholkar captions copy karein, phir yahan paste karein. BITTU pasted transcript ko summarize, translate, explain ya us par questions solve kar sakta hai. Sirf link se video dekhne ka dawa nahi karega."
+            textSize = 13f
+            setTextColor(BittuDesignSystem.TextSecondary)
+            setPadding(0, 0, 0, 12)
+        }
+        val transcript = EditText(this).apply {
+            hint = "Video transcript / captions yahan paste karein…"
+            minLines = 6
+            maxLines = 10
+            gravity = android.view.Gravity.TOP
+            setTextColor(BittuDesignSystem.TextPrimary)
+            setHintTextColor(BittuDesignSystem.TextSecondary)
+            background = BittuDesignSystem.input(this@MainActivity)
+            setPadding(14, 12, 14, 12)
+        }
+        val question = EditText(this).apply {
+            hint = "Summary, Hindi translation, key points ya apna sawaal"
+            setText("Is video ka simple Hindi mein detailed summary, important points aur conclusion batao.")
+            minLines = 2
+            maxLines = 3
+            setTextColor(BittuDesignSystem.TextPrimary)
+            setHintTextColor(BittuDesignSystem.TextSecondary)
+            background = BittuDesignSystem.input(this@MainActivity)
+            setPadding(14, 12, 14, 12)
+        }
+        panel.addView(guidance)
+        panel.addView(transcript, LinearLayout.LayoutParams(-1, dp(170)).apply { bottomMargin = 10 })
+        panel.addView(question, LinearLayout.LayoutParams(-1, dp(88)))
+        AlertDialog.Builder(this)
+            .setTitle("YouTube · BITTU Video Study")
+            .setMessage(videoUrl)
+            .setView(panel)
+            .setPositiveButton("Analyze transcript") { _, _ ->
+                analyzeYouTubeTranscript(videoUrl, transcript.text.toString(), question.text.toString())
+            }
+            .setNeutralButton("Open YouTube") { _, _ ->
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(videoUrl))) }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun analyzeYouTubeTranscript(videoUrl: String, transcript: String, question: String) {
+        if (transcript.trim().length < 30) {
+            Toast.makeText(this, "Pehle YouTube transcript/captions paste karein.", Toast.LENGTH_LONG).show()
+            pendingSharedYoutubeUrl = videoUrl
+            showYouTubeTranscriptDialog(videoUrl)
+            return
+        }
+        dashboard?.setThinking(true)
+        statusOrNull("BITTU video transcript padh raha hai…")
+        appendChat("YOU: [YouTube video] $question")
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                val token = authRepository.validAccessToken()
+                val prefs = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
+                val provider = prefs.getString("selected_provider", "auto") ?: "auto"
+                val selectedModel = prefs.getString("selected_model", "openrouter/free")
+                connection = (URL("$API_BASE_URL/video/youtube/analyze").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 120000
+                    doOutput = true
+                    useCaches = false
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Accept", "application/json")
+                }
+                val payload = JSONObject()
+                    .put("url", videoUrl)
+                    .put("transcript", transcript.trim())
+                    .put("question", question.trim().ifBlank { "Summarize this video transcript in simple Hindi." })
+                    .put("provider", provider)
+                    .put("selected_model", if (provider == "openrouter") selectedModel else JSONObject.NULL)
+                    .toString()
+                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code == 401) throw SecurityException("BITTU sign-in expire ho gaya. Dobara sign in karein.")
+                val response = runCatching { JSONObject(body) }.getOrNull()
+                if (code !in 200..299) {
+                    throw java.io.IOException(response?.optString("detail")?.takeIf { it.isNotBlank() }
+                        ?: "Video summary service unavailable (HTTP $code).")
+                }
+                val answer = response?.optString("answer").orEmpty().trim()
+                if (answer.isBlank()) throw java.io.IOException("Transcript se jawab nahi mila.")
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        appendChat("BITTU: $answer")
+                        statusOrNull("Video transcript summary ready.")
+                        speak(answer)
+                    }
+                }
+            } catch (error: SecurityException) {
+                authRepository.clearSession()
+                bittuCore.setAccountId(null)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) showAuthScreen("Session expire ho gaya. Dobara sign in karein.")
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        appendChat("BITTU: " + (error.message ?: "Video summary fail hua."))
+                        statusOrNull(error.message ?: "Video summary fail hua.")
+                    }
+                }
+            } finally {
+                connection?.disconnect()
+                runOnUiThread { dashboard?.setThinking(false) }
+            }
         }
     }
 
