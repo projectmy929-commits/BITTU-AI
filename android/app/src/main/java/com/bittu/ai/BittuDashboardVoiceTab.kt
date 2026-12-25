@@ -14,7 +14,7 @@ internal fun BittuDashboard.renderVoiceTab() {
             setPadding(dp(16), dp(20), dp(16), dp(20))
         }
         voicePanel.addView(label("READY TO LISTEN", 10f, cyan, true))
-        voicePanel.addView(OrbView(activity), lp(dp(184), dp(184)).apply {
+        voicePanel.addView(BittuDashboard.OrbView(activity), lp(dp(184), dp(184)).apply {
             topMargin = dp(12); bottomMargin = dp(12)
         })
         voicePanel.addView(label("Tap to start speaking", 19f, primaryText, true))
