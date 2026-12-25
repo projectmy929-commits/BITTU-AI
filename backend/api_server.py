@@ -556,7 +556,7 @@ def chat_stream(
 
     def completed_stream(answer: str, provider_name: str, success: bool, persist: bool = True):
         """Replay cached/local answers through the same client-side streaming protocol."""
-        if success:
+        if persist and success:
             cloud_memory.append_turn(
                 user_id, session_id, request_id, access_token, message, answer
             )
