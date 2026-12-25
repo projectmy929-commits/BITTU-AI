@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
 import requests
+
+logger = logging.getLogger("BITTU.CLOUD_MEMORY")
 
 
 class CloudMemoryStore:
@@ -51,12 +54,24 @@ class CloudMemoryStore:
         if prefer:
             headers["Prefer"] = prefer
 
-        response = requests.request(
-            method,
-            self.base_url + "/rest/v1/" + path,
-            headers=headers,
-            json=body,
-            timeout=self.timeout,
+        resource = path.split("?", 1)[0]
+        try:
+            response = requests.request(
+                method,
+                self.base_url + "/rest/v1/" + path,
+                headers=headers,
+                json=body,
+                timeout=self.timeout,
+            )
+        except requests.RequestException as exc:
+            logger.warning(
+                "cloud_memory_request_failed method=%s resource=%s error_type=%s",
+                method, resource, type(exc).__name__,
+            )
+            raise
+        logger.info(
+            "cloud_memory_request method=%s resource=%s http_status=%d",
+            method, resource, response.status_code,
         )
         if allow_conflict and response.status_code == 409:
             return response
