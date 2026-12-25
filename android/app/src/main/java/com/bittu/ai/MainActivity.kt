@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
 import android.content.BroadcastReceiver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -20,8 +21,10 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.Settings
 import android.provider.ContactsContract
+import android.provider.MediaStore
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
@@ -37,6 +40,8 @@ import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -69,6 +74,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var assistantInvocationPending = false
     private var sessionRestoreComplete = false
     private var pendingVisionQuestion = "Is photo mein kya dikh raha hai? Simple Hindi mein samjhao."
+    private var pendingCameraUri: Uri? = null
     private var pendingBhashaXFileCallback: ValueCallback<Array<Uri>>? = null
     private val networkExecutor = Executors.newSingleThreadExecutor()
     // Health probes must never queue ahead of a real chat request on the same executor.
@@ -127,6 +133,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val ASSISTANT_ROLE_REQUEST = 106
         private const val IMAGE_PICK_REQUEST = 107
         private const val BHASHAX_PDF_PICK_REQUEST = 108
+        private const val CAMERA_CAPTURE_REQUEST = 109
+        private const val GALLERY_ATTACHMENT_REQUEST = 110
+        private const val PDF_ANALYZE_REQUEST = 111
         private const val API_BASE_URL = "https://bittu-ai.onrender.com"
         private const val API_URL = "$API_BASE_URL/chat"
         private const val PRIVACY_POLICY_URL = "https://bittu-ai-web.onrender.com/privacy.html"
@@ -416,6 +425,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onBhashaX = { openBhashaX() },
             onChooseBhashaXPdf = { callback -> launchBhashaXPdfPicker(callback) },
             onChooseImage = { question -> requestImageAnalysis(question) },
+            onCapturePhoto = { launchCameraCapture() },
+            onPickGalleryPhoto = { launchGalleryAttachmentPicker() },
+            onPickPdf = { launchPdfAnalyzePicker() },
             onSearchPosters = { title -> searchMoviePosters(title) },
             onListen = { requestMicrophoneAndListen() },
             onLiveTalk = { startLiveTalkSession() },
