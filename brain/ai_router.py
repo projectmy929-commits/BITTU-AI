@@ -1,10 +1,10 @@
 """
 BITTU AI - Configurable AI Router.
 
-BITTU V1 routing is intentionally independent from the separate HAPI-1 project:
-1. Owner-hosted custom model endpoint.
-2. OpenRouter's configured free model.
-HAPI is blocked from BITTU V1 routing. Additional non-HAPI providers must be explicitly enabled with AI_PROVIDER_ORDER.
+BITTU V1 routing is intentionally independent from the separate HAPI-1 project.
+Registered providers can be enabled only by the verified administrator when server-side
+credentials are configured. Automatic routing prefers ready enabled providers and
+falls back in the persisted provider order. HAPI is always excluded.
 """
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import os
