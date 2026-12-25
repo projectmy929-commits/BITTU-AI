@@ -3,10 +3,18 @@ package com.bittu.ai
 import android.app.AlertDialog
 import android.content.Context
 import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+
+data class BittuChatSession(
+    val id: String,
+    val title: String,
+    val transcript: String,
+    val updatedAt: Long
+)
 
 /**
  * Free on-device assistant core.
@@ -46,18 +54,107 @@ class BittuV2Core(context: Context) {
         if (guestSnapshot.isNotBlank()) restoreMemoryContext(guestSnapshot)
     }
 
+    private fun legacySessionKey() = "session_id_${accountScope}_$profileId"
+    private fun activeChatKey() = "active_chat_session_${accountScope}_$profileId"
+    private fun chatHistoryKey() = "chat_history_${accountScope}_$profileId"
+
     val sessionId: String
         get() {
-            val key = "session_id_${accountScope}_$profileId"
-            val existing = prefs.getString(key, null)
-            if (!existing.isNullOrBlank()) return existing
-            // User JWT and RLS enforce ownership; a stable ID restores cloud memory after reinstall.
-            val stableSeed = "$accountScope:$profileId"
-            val created = "bittu-v2-$profileId-" +
-                UUID.nameUUIDFromBytes(stableSeed.toByteArray(Charsets.UTF_8)).toString()
-            prefs.edit().putString(key, created).apply()
+            prefs.getString(activeChatKey(), null)?.takeIf { it.isNotBlank() }?.let { return it }
+            val legacy = prefs.getString(legacySessionKey(), null)?.takeIf { it.isNotBlank() }
+            // Preserve the first installed session ID so backend memory remains reachable after upgrade.
+            val created = legacy ?: (
+                "bittu-v2-$profileId-" +
+                    UUID.nameUUIDFromBytes("$accountScope:$profileId".toByteArray(Charsets.UTF_8)).toString()
+                )
+            prefs.edit().putString(legacySessionKey(), created).putString(activeChatKey(), created).apply()
             return created
         }
+
+    private fun readChatSessions(): MutableList<BittuChatSession> {
+        val array = try {
+            JSONArray(prefs.getString(chatHistoryKey(), "[]") ?: "[]")
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        val sessions = mutableListOf<BittuChatSession>()
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val id = item.optString("id").takeIf { it.length in 8..120 } ?: continue
+            sessions.add(
+                BittuChatSession(
+                    id = id,
+                    title = item.optString("title", "Previous chat").take(80),
+                    transcript = item.optString("transcript").take(50000),
+                    updatedAt = item.optLong("updatedAt", 0L)
+                )
+            )
+        }
+        return sessions.distinctBy { it.id }.sortedByDescending { it.updatedAt }.take(40).toMutableList()
+    }
+
+    private fun writeChatSessions(sessions: List<BittuChatSession>) {
+        val array = JSONArray()
+        sessions.sortedByDescending { it.updatedAt }.take(40).forEach { item ->
+            array.put(
+                JSONObject()
+                    .put("id", item.id)
+                    .put("title", item.title.take(80))
+                    .put("transcript", item.transcript.take(50000))
+                    .put("updatedAt", item.updatedAt)
+            )
+        }
+        prefs.edit().putString(chatHistoryKey(), array.toString()).apply()
+    }
+
+    fun chatSessions(): List<BittuChatSession> {
+        val sessions = readChatSessions()
+        if (sessions.isNotEmpty()) return sessions
+        // Migrate the existing stable chat session without changing its backend ID.
+        val legacyId = sessionId
+        val migrated = BittuChatSession(legacyId, "Previous conversation", "", System.currentTimeMillis())
+        writeChatSessions(listOf(migrated))
+        return listOf(migrated)
+    }
+
+    fun activeChatTranscript(): String =
+        chatSessions().firstOrNull { it.id == sessionId }?.transcript.orEmpty()
+
+    fun saveChatTranscript(transcript: String) {
+        val id = sessionId
+        val sessions = readChatSessions()
+        val old = sessions.firstOrNull { it.id == id }
+        val firstUserLine = transcript.lineSequence()
+            .firstOrNull { it.startsWith("YOU:") }
+            ?.substringAfter("YOU:")
+            ?.trim()
+            .orEmpty()
+        val title = if (firstUserLine.isBlank()) {
+            old?.title?.takeIf { it.isNotBlank() } ?: "New chat"
+        } else {
+            firstUserLine.replace(Regex("\\s+"), " ").take(54).let {
+                if (firstUserLine.length > 54) it.trimEnd() + "…" else it
+            }
+        }
+        val updated = BittuChatSession(id, title, transcript.takeLast(50000), System.currentTimeMillis())
+        writeChatSessions(listOf(updated) + sessions.filterNot { it.id == id })
+    }
+
+    fun startNewChatSession(initialTranscript: String): String {
+        val id = "bittu-v2-$profileId-" + UUID.randomUUID().toString()
+        prefs.edit().putString(activeChatKey(), id).apply()
+        writeChatSessions(
+            listOf(BittuChatSession(id, "New chat", initialTranscript.take(50000), System.currentTimeMillis())) +
+                readChatSessions().filterNot { it.id == id }
+        )
+        return id
+    }
+
+    fun switchChatSession(id: String): String? {
+        val session = chatSessions().firstOrNull { it.id == id } ?: return null
+        prefs.edit().putString(activeChatKey(), session.id).apply()
+        return session.transcript
+    }
 
     /** Read-only Personal Mode and privacy details; profile switching is disabled. */
     fun showProfilePicker(context: Context, onChanged: (String) -> Unit) {
@@ -178,6 +275,8 @@ class BittuV2Core(context: Context) {
         prefs.edit()
             .remove("memory_${deletedScope}_$profileId")
             .remove("session_id_${deletedScope}_$profileId")
+            .remove("active_chat_session_${deletedScope}_$profileId")
+            .remove("chat_history_${deletedScope}_$profileId")
             .putString("active_account_id", "guest")
             .putString("active_profile", "owner")
             .apply()
