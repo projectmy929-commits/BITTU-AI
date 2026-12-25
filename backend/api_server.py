@@ -313,7 +313,25 @@ async def home():
 
 @app.get("/health")
 async def health():
-    return {"status": "healthy", "service": "BITTU AI API"}
+    """Fast readiness probe; reports configuration without exposing endpoints or secrets."""
+    try:
+        provider_status = ai_brain.router.get_provider_status()
+    except Exception:
+        provider_status = {}
+
+    primary_name = "custom"
+    primary = provider_status.get(primary_name) or {}
+    fallback = provider_status.get("openrouter") or {}
+    security_status = security.get_security_status()
+    return {
+        "status": "healthy",
+        "service": "BITTU AI API",
+        "provider": primary_name,
+        "provider_ok": bool(primary.get("available", False)),
+        "fallback_ok": bool(fallback.get("available", False)),
+        "provider_check": "configuration",
+        "rate_limiter": security_status.get("rate_limiter_store", "unknown"),
+    }
 
 
 @app.get("/providers")
@@ -351,12 +369,12 @@ def chat(
     auth_started = time.perf_counter()
     user_id, access_token = authenticate_supabase_user(authorization)
     auth_ms = int((time.perf_counter() - auth_started) * 1000)
-    client_id = f"{user_id}:{get_client_id(http_request)}"
-    if security.is_rate_limited(client_id):
+    is_limited, retry_after = security.check_rate_limit(user_id)
+    if is_limited:
         raise HTTPException(
             status_code=429,
             detail="Too many requests. Please try again shortly.",
-            headers={"Retry-After": "60"},
+            headers={"Retry-After": str(retry_after)},
         )
 
     try:
@@ -536,12 +554,12 @@ def chat_stream(
         raise HTTPException(status_code=400, detail="Invalid request ID.")
 
     user_id, access_token = authenticate_supabase_user(authorization)
-    client_id = f"{user_id}:{get_client_id(http_request)}"
-    if security.is_rate_limited(client_id):
+    is_limited, retry_after = security.check_rate_limit(user_id)
+    if is_limited:
         raise HTTPException(
             status_code=429,
             detail="Too many requests. Please try again shortly.",
-            headers={"Retry-After": "60"},
+            headers={"Retry-After": str(retry_after)},
         )
 
     claim = cloud_memory.claim_request(user_id, session_id, request_id, access_token)
@@ -749,9 +767,11 @@ def chat_stream(
             except Exception:
                 logger.exception("Could not mark failed voice stream")
             logger.warning("Voice stream failed type=%s", type(exc).__name__)
+            error_code = _provider_failure_code({provider_name: str(exc)})
             yield event("error", {
                 "success": False,
-                "message": "BITTU AI response stream ruk gaya. Dobara poochhiye.",
+                "error_code": error_code,
+                "message": "BITTU ka online model abhi jawab nahi de paaya. Phone ke offline commands abhi bhi available hain.",
                 "provider": provider_name,
             })
 
@@ -777,12 +797,12 @@ def search_images(
     if not security.validate_input(query, max_length=200):
         raise HTTPException(status_code=400, detail="Invalid image search query.")
     user_id, _ = authenticate_supabase_user(authorization)
-    client_id = f"{user_id}:{get_client_id(http_request)}"
-    if security.is_rate_limited(client_id):
+    is_limited, retry_after = security.check_rate_limit(user_id)
+    if is_limited:
         raise HTTPException(
             status_code=429,
             detail="Too many requests. Please try again shortly.",
-            headers={"Retry-After": "60"},
+            headers={"Retry-After": str(retry_after)},
         )
     result = ai_brain.web_search.search_images(query, max_results=request.limit)
     if not result.get("success"):
@@ -806,12 +826,12 @@ def analyze_vision_image(
     if not security.validate_input(question, max_length=1500):
         raise HTTPException(status_code=400, detail="Invalid image question.")
     user_id, _ = authenticate_supabase_user(authorization)
-    client_id = f"{user_id}:{get_client_id(http_request)}"
-    if security.is_rate_limited(client_id):
+    is_limited, retry_after = security.check_rate_limit(user_id)
+    if is_limited:
         raise HTTPException(
             status_code=429,
             detail="Too many requests. Please try again shortly.",
-            headers={"Retry-After": "60"},
+            headers={"Retry-After": str(retry_after)},
         )
 
     # Authenticate and rate-limit before decoding any user-supplied image bytes.
@@ -885,12 +905,12 @@ def analyze_pdf_document(
         )
 
     user_id, _ = authenticate_supabase_user(authorization)
-    client_id = f"{user_id}:{get_client_id(http_request)}"
-    if security.is_rate_limited(client_id):
+    is_limited, retry_after = security.check_rate_limit(user_id)
+    if is_limited:
         raise HTTPException(
             status_code=429,
             detail="Too many requests. Please try again shortly.",
-            headers={"Retry-After": "60"},
+            headers={"Retry-After": str(retry_after)},
         )
 
     # Authenticate and rate-limit before parsing user-supplied document bytes.
@@ -960,12 +980,12 @@ def analyze_youtube_video(
         raise HTTPException(status_code=400, detail="Only OpenRouter free model IDs are allowed.")
 
     user_id, _ = authenticate_supabase_user(authorization)
-    client_id = f"{user_id}:{get_client_id(http_request)}"
-    if security.is_rate_limited(client_id):
+    is_limited, retry_after = security.check_rate_limit(user_id)
+    if is_limited:
         raise HTTPException(
             status_code=429,
             detail="Too many requests. Please try again shortly.",
-            headers={"Retry-After": "60"},
+            headers={"Retry-After": str(retry_after)},
         )
 
     prompt = (
