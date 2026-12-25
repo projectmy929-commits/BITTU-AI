@@ -19,6 +19,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
+import android.util.Log
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -46,6 +47,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         const val EXTRA_CHAT_THINKING = "com.bittu.ai.EXTRA_CHAT_THINKING"
         private const val CHANNEL_ID = "bittu_voice_session"
         private const val NOTIFICATION_ID = 4102
+        private const val TAG = "BITTU_VOICE"
         private const val API_URL = "https://bittu-ai.onrender.com/chat"
     }
 
@@ -339,6 +341,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         }
         publishChatThinking(true)
         executor.execute {
+            val requestStartedAt = System.nanoTime()
             var lastFailure = "BITTU AI server se response nahi mila."
             try {
                 if (bittuCore.isGuestAccount()) {
@@ -347,12 +350,13 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 val token = authRepository.validAccessToken()
                 val requestId = UUID.randomUUID().toString()
 
-                for (attempt in 0..2) {
+                // Retry only one transient 5xx response; never retry 409/429.
+                for (attempt in 0..1) {
                     var connection: HttpURLConnection? = null
                     try {
                         connection = (URL(API_URL).openConnection() as HttpURLConnection).apply {
                             requestMethod = "POST"
-                            connectTimeout = 20000
+                            connectTimeout = 10000
                             readTimeout = 45000
                             doOutput = true
                             setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -371,10 +375,16 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                         val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
 
                         if (code == 401) throw SecurityException("BITTU sign-in session expire ho gaya. App kholkar dobara sign in karein.")
-                        if (code == 409 || code == 429 || code in 500..599) {
+                        if (code == 409) {
+                            throw java.io.IOException("BITTU is request ko pehle se process kar raha hai. Kripya ek pal rukkar dobara dekhein.")
+                        }
+                        if (code == 429) {
+                            throw java.io.IOException("BITTU par abhi requests zyada hain. Server ke Retry-After ke baad dobara boliye.")
+                        }
+                        if (code in 500..599) {
                             lastFailure = "BITTU server temporary busy hai (HTTP $code)."
-                            if (attempt < 2) {
-                                Thread.sleep(if (code == 409) 1800L else 900L * (attempt + 1))
+                            if (attempt == 0) {
+                                Thread.sleep(700L)
                                 continue
                             }
                             throw java.io.IOException(lastFailure)
@@ -383,6 +393,8 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                         val response = JSONObject(body)
                         val answer = response.optString("answer", "")
                             .ifBlank { "Mujhe jawab nahi mila. Dobara poochhiye." }
+                        val elapsedMs = (System.nanoTime() - requestStartedAt) / 1_000_000L
+                        Log.i(TAG, "chat_request_ms=$elapsedMs http=$code answer_chars=" + answer.length)
                         handler.post {
                             publishChatThinking(false)
                             speak(answer)
@@ -399,6 +411,8 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                     bittuCore.setAccountId(null)
                 }
             }
+            val elapsedMs = (System.nanoTime() - requestStartedAt) / 1_000_000L
+            Log.w(TAG, "chat_request_failed_ms=$elapsedMs reason=" + lastFailure.take(100))
             handler.post {
                 publishChatThinking(false)
                 speak(lastFailure)
