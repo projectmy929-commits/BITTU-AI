@@ -1,0 +1,35 @@
+name: BITTU Studio Tests
+
+on:
+  push:
+    branches: [main, "bittu/**"]
+    paths:
+      - "web/studio*"
+      - "tests/studio-core.test.mjs"
+      - ".github/workflows/studio-tests.yml"
+  pull_request:
+    branches: [main, "bittu/**"]
+    paths:
+      - "web/studio*"
+      - "tests/studio-core.test.mjs"
+      - ".github/workflows/studio-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check Studio JavaScript syntax
+        run: |
+          node --check web/studio.js
+          node --check web/studio-core.mjs
+      - name: Run Studio security and behavior tests
+        run: node --test tests/studio-core.test.mjs
