@@ -1,4 +1,4 @@
-"""Tests for BITTU owner-hosted model routing and personal search."""
+""""Tests for BITTU owner-hosted model routing and personal search."""
 import os
 import unittest
 from unittest.mock import MagicMock, patch
@@ -45,11 +45,13 @@ class TestCustomProvider(unittest.TestCase):
 
 
 class TestProviderRouting(unittest.TestCase):
-    def test_default_route_excludes_gemini(self):
+    def test_default_route_excludes_hapi_and_gemini(self):
         with patch.dict(os.environ, {}, clear=True):
             router = AIRouter()
-        self.assertEqual(list(router.provider_order), ["hapi", "custom", "openrouter"])
+        self.assertEqual(list(router.provider_order), ["custom", "openrouter"])
+        self.assertNotIn("hapi", router.provider_order)
         self.assertNotIn("gemini", router.provider_order)
+        self.assertNotIn("hapi", router.providers)
         self.assertFalse(router.get_routing_status()["gemini_enabled"])
 
     def test_router_falls_back_from_custom_to_openrouter_not_gemini(self):
@@ -83,7 +85,7 @@ class TestVisionImageValidation(unittest.TestCase):
         import base64
         from backend.api_server import _validate_vision_image_data_url
 
-        payload = b"\xff\xd8\xff" + b"test-image"
+        payload = b"\\xff\\xd8\\xff" + b"test-image"
         data_url = "data:image/jpeg;base64," + base64.b64encode(payload).decode("ascii")
         self.assertEqual(_validate_vision_image_data_url(data_url), len(payload))
 
