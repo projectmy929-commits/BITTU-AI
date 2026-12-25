@@ -6,7 +6,7 @@ BITTU AI is a Hindi/Hinglish personal Android assistant with its own authenticat
 
 - **Android app:** Kotlin, Android SDK 36, min SDK 23, Gradle 8.11.1, Java/Kotlin 17.
 - **BITTU API:** FastAPI on Render. Typed chat uses authenticated JSON `/chat`; Live Talk uses authenticated SSE `/chat/stream` for incremental text delivery. External clients can use `/v1/chat/completions`.
-- **Online brain:** An owner-hosted OpenAI-compatible model configured by `BITTU_MODEL_BASE_URL` and `BITTU_MODEL_NAME` is the primary product model. OpenRouter's free models are an optional fallback/demo inside Multi-AI Hub; normal chat defaults to `Auto` and does not force a free model.
+- **Online brain:** HAPI-1 is the intended primary model through the owner's HAPI Personal API. BITTU checks HAPI's `/health/ready` endpoint before routing; while HAPI-1 is not trained or ready, it falls through to the optional owner-hosted custom model and then the configured OpenRouter free model. HAPI currently supports non-streaming chat only, so Live Talk streaming skips HAPI and uses the next streaming-capable provider.
 - **Offline brain:** Local command handling and supported offline responses remain available.
 - **Authentication:** Supabase Auth email/password. Android stores access/refresh tokens encrypted with AES-GCM using Android Keystore.
 - **Cloud memory:** Supabase PostgreSQL. User-scoped Row Level Security protects `bittu_messages`, `bittu_session_memories`, and `bittu_chat_requests`.
@@ -17,12 +17,13 @@ BITTU AI is a Hindi/Hinglish personal Android assistant with its own authenticat
 
 The default provider order is:
 
-1. `custom` — a model endpoint controlled by the BITTU owner, compatible with the OpenAI Chat Completions API (for example, an HTTPS endpoint backed by Ollama or vLLM).
-2. `openrouter` — the configured free OpenRouter model (`tencent/hy4-flash:free`).
+1. `hapi` — the owner's HAPI-1 Personal API, using its `X-HAPI-Key` authentication and non-streaming Chat Completions endpoint. HAPI is selected only when `/health/ready` confirms the database and trained checkpoint are ready.
+2. `custom` — an optional owner-controlled OpenAI-compatible model endpoint (for example, an HTTPS endpoint backed by Ollama or vLLM).
+3. `openrouter` — the configured free OpenRouter model (`tencent/hy4-flash:free`).
 
 The router tries the next enabled provider when the current one is unavailable or returns an error. Gemini, Groq, DeepSeek, Claude, and other integrations are not selected unless explicitly added to `AI_PROVIDER_ORDER`.
 
-**Important:** BITTU's custom provider is the API connector, not an AI model or a GPU host. Render's API service is not a GPU inference server. The stable online brain requires a reachable always-on OpenAI-compatible model host and its exact model ID in `BITTU_MODEL_BASE_URL` and `BITTU_MODEL_NAME`. OpenRouter remains a bounded fallback and the optional Multi-AI demo; it is not a substitute for provisioning the primary model. No model host or paid inference service is silently invented or enabled.
+**Important:** the HAPI provider is a connector, not the HAPI-1 model weights or a GPU host. The existing HAPI Render API runs on the Free plan and currently has no trained Scratch Brain checkpoint; `/health/ready` therefore keeps it out of routing. A trained checkpoint, successful inference test, persistent model storage, and a valid HAPI client key are required before HAPI-1 can serve real answers. HAPI's current API is non-streaming, so Live Talk must use a streaming-capable fallback until HAPI SSE is implemented. OpenRouter remains a bounded free-model fallback; no paid GPU or inference service is silently provisioned.
 
 ## Live Talk and device testing
 
@@ -54,8 +55,12 @@ Configure these on the existing `BITTU-AI` web service. Keep all credentials in 
 
 | Variable | Required | Purpose |
 |---|---:|---|
-| `AI_DEFAULT_PROVIDER` | Recommended | Defaults to `custom`. |
-| `AI_PROVIDER_ORDER` | Recommended | Defaults to `custom,openrouter`; the allow-list and fallback order. |
+| `AI_DEFAULT_PROVIDER` | Recommended | Defaults to `hapi`. |
+| `AI_PROVIDER_ORDER` | Recommended | Defaults to `hapi,custom,openrouter`; the allow-list and fallback order. |
+| `HAPI_BASE_URL` | For HAPI-1 | HAPI API root, for example `https://hapi-ai-api.onrender.com`. |
+| `HAPI_API_KEY` | For HAPI-1 | HAPI client key (`hapi_live_...`); keep it only in Render. |
+| `HAPI_MODEL_NAME` | Optional | Defaults to `hapi-scratch-v0`. |
+| `HAPI_TIMEOUT` | Optional | HAPI chat timeout in seconds; defaults to 45, capped at 90. |
 | `AI_MODE` | Optional | Defaults to `online` for the API service. |
 | `BITTU_MODEL_BASE_URL` | For custom brain | HTTPS base URL ending in `/v1` for the owner-hosted OpenAI-compatible model service. |
 | `BITTU_MODEL_NAME` | For custom brain | Exact model identifier accepted by that service. |
@@ -75,8 +80,8 @@ Configure these on the existing `BITTU-AI` web service. Keep all credentials in 
 Recommended routing values:
 
 ```env
-AI_DEFAULT_PROVIDER=custom
-AI_PROVIDER_ORDER=custom,openrouter
+AI_DEFAULT_PROVIDER=hapi
+AI_PROVIDER_ORDER=hapi,custom,openrouter
 AI_MODE=online
 ```
 
