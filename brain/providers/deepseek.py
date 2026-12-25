@@ -16,10 +16,10 @@ class DeepSeekProvider:
     def __init__(
         self,
         api_key: Optional[str] = None,
-        model: str = "deepseek-flash"
+        model: Optional[str] = None
     ):
         self.api_key = api_key or os.getenv("DEEPSEEK_API_KEY")
-        self.model = model
+        self.model = model or os.getenv("DEEPSEEK_MODEL") or "deepseek-flash"
         self.client = None
         self.available = False
         self.last_error = None
