@@ -2391,6 +2391,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             put("session_id", bittuCore.sessionId)
                             put("request_id", requestId)
                             put("memory_context", bittuCore.memoryContext())
+                            put("voice_mode", shouldSpeak)
+                            if (shouldSpeak) {
+                                put("input_language", detectedSpeechLanguageTag)
+                            }
                             val hubPrefs = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
                             put("selected_model", hubPrefs.getString("selected_model", "openrouter/free"))
                         }.toString()
