@@ -1094,6 +1094,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showImageAttachmentActions(uri: Uri) {
         val actions = arrayOf(
             "Is photo ka saar batao",
+            "Photo mein likha question step-by-step solve karo",
             "Photo ka text padho",
             "Photo ke text ka Hindi mein anuvad karo",
             "Apna sawaal poochho"
@@ -1107,8 +1108,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setItems(actions) { _, index ->
                 val prompt = when (index) {
                     0 -> "Is photo ka saar aur ismein kya dikh raha hai, simple Hindi mein samjhao."
-                    1 -> "Photo mein dikh raha saara padhne layak text padho aur saaf likho."
-                    2 -> "Photo mein dikh rahe text ka Hindi mein anuvad karo."
+                    1 -> "Photo mein likhe academic question ko dhyan se padho aur simple Hindi/Hinglish mein step-by-step solve karo. Given data, formula, calculation aur final answer dikhao. Jo text saaf na ho use guess mat karo."
+                    2 -> "Photo mein dikh raha saara padhne layak text padho aur saaf likho."
+                    3 -> "Photo mein dikh rahe text ka Hindi mein anuvad karo."
                     else -> null
                 }
                 if (prompt != null) {
@@ -1124,6 +1126,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showPdfAttachmentActions(uri: Uri) {
         val actions = arrayOf(
             "Poore PDF ka saar batao",
+            "PDF ke questions step-by-step solve karo",
             "PDF ko saral Hindi mein translate karo",
             "Mukhya points aur important dates nikalo",
             "Apna sawaal poochho"
@@ -1138,8 +1141,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setItems(actions) { _, index ->
                 val prompt = when (index) {
                     0 -> "Is poore PDF ka saar simple Hindi mein batao. Har section ke main points aur conclusion likho."
-                    1 -> "Is poore PDF ka text saral aur natural Hindi mein translate karo. Headings aur meaning ko preserve karo."
-                    2 -> "Is PDF ke important points, definitions, names aur dates ki bullet list banao."
+                    1 -> "PDF ke academic questions ko simple Hindi/Hinglish mein step-by-step solve karo. Har question ke liye given data, formula, calculation aur final answer do. Jo information PDF mein na ho, use invent mat karo."
+                    2 -> "Is poore PDF ka text saral aur natural Hindi mein translate karo. Headings aur meaning ko preserve karo."
+                    3 -> "Is PDF ke important points, definitions, names aur dates ki bullet list banao."
                     else -> null
                 }
                 if (prompt != null) analyzeSelectedPdf(uri, prompt)
