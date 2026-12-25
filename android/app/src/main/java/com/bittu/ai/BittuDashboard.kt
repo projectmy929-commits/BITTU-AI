@@ -79,7 +79,8 @@ class BittuDashboard(
     private val fieldSurface = BittuDesignSystem.Field
     private val primaryText = BittuDesignSystem.TextPrimary
     private val hubPrefs by lazy { activity.getSharedPreferences("bittu_ai_hub_v1", Context.MODE_PRIVATE) }
-    private var selectedModelId = hubPrefs.getString("selected_model", "openrouter/free") ?: "openrouter/free"\n    private var selectedProvider = hubPrefs.getString("selected_provider", "auto") ?: "auto"
+    private var selectedModelId = hubPrefs.getString("selected_model", "openrouter/free") ?: "openrouter/free"
+    private var selectedProvider = hubPrefs.getString("selected_provider", "auto") ?: "auto"
     private var freeModelCatalog: List<Pair<String, String>> = listOf(
         "openrouter/free" to "OpenRouter Free Router"
     )
@@ -231,7 +232,8 @@ class BittuDashboard(
             "multi_ai" -> multiAiScreen()
             "admin" -> adminScreen()
             "prompt_lab" -> promptLabScreen()
-            "study" -> studySolverScreen()\n            "labs", "studio" -> featureStudioScreen()
+            "study" -> studySolverScreen()
+            "labs", "studio" -> featureStudioScreen()
             "home_studio" -> homeStudioScreen()
             "search" -> searchScreen()
             "visual" -> visualStudioScreen()
