@@ -12,6 +12,7 @@ internal fun BittuDashboard.renderMoreTab() {
             Triple("Writing aur Coding", "Likhein, ideas aur code par kaam karein", "prompt_lab"),
             Triple("Phone ke tools", "Timer, torch aur phone commands", "tools"),
             Triple("Voice settings", "Hey Bittu, bolna aur microphone controls", "voice"),
+            Triple("My saved memory", "BITTU kya yaad rakhta hai dekhein aur delete karein", "memory"),
             Triple("BhashaX PDF", "PDF translate aur text samjhein", "bhashax"),
             Triple("Account aur Settings", "Profile, privacy aur permissions", "settings")
         )
