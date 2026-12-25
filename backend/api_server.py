@@ -51,9 +51,9 @@ if _allowed_origins:
     )
 
 security = SecurityManager()
-# The owner-hosted custom model is primary; OpenRouter free is the default fallback.
+# HAPI-1 is the intended primary; the router safely falls through until it is ready.
 ai_brain = AIBrain(
-    default_provider=os.getenv("AI_DEFAULT_PROVIDER", "custom"),
+    default_provider=os.getenv("AI_DEFAULT_PROVIDER", "hapi"),
     ai_mode=os.getenv("AI_MODE", "online"),
 )
 cloud_memory = CloudMemoryStore()
@@ -313,24 +313,46 @@ async def home():
 
 @app.get("/health")
 async def health():
-    """Fast readiness probe; reports configuration without exposing endpoints or secrets."""
+    """Report the configured primary/fallback chain without exposing endpoints or secrets."""
     try:
         provider_status = ai_brain.router.get_provider_status()
     except Exception:
         provider_status = {}
 
-    primary_name = "custom"
+    try:
+        routing_status = ai_brain.router.get_routing_status()
+    except Exception:
+        routing_status = {}
+
+    configured_order = routing_status.get("provider_order") or list(provider_status)
+    configured_order = [
+        name for name in configured_order
+        if isinstance(name, str) and name in provider_status
+    ]
+    primary_name = routing_status.get("default_provider")
+    if primary_name not in configured_order:
+        primary_name = configured_order[0] if configured_order else "unknown"
+
     primary = provider_status.get(primary_name) or {}
-    fallback = provider_status.get("openrouter") or {}
+    fallback_names = [name for name in configured_order if name != primary_name]
+    available_fallbacks = [
+        name for name in fallback_names
+        if (provider_status.get(name) or {}).get("available", False)
+    ]
+    primary_ok = bool(primary.get("available", False))
+    any_provider_ready = primary_ok or bool(available_fallbacks)
+
     security_status = security.get_security_status()
     rate_limiter = security.probe_rate_limiter()
     return {
-        "status": "healthy",
+        "status": "healthy" if any_provider_ready else "degraded",
         "service": "BITTU AI API",
         "provider": primary_name,
-        "provider_ok": bool(primary.get("available", False)),
-        "fallback_ok": bool(fallback.get("available", False)),
-        "provider_check": "configuration",
+        "provider_ok": primary_ok,
+        "fallback_ok": bool(available_fallbacks),
+        "fallback_providers": available_fallbacks,
+        "provider_order": configured_order,
+        "provider_check": "configuration_and_readiness",
         "rate_limiter": rate_limiter or security_status.get("rate_limiter_store", "unknown"),
     }
 
