@@ -18,12 +18,16 @@ def normalize_youtube_url(value: str) -> str:
     if not isinstance(value, str) or len(value) > 2048:
         raise ValueError("A valid YouTube video URL is required.")
     parsed = urlparse(value.strip())
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("YouTube link has an invalid port.") from exc
     if (
         parsed.scheme != "https"
         or parsed.hostname not in _ALLOWED_HOSTS
         or parsed.username
         or parsed.password
-        or parsed.port not in (None, 443)
+        or port not in (None, 443)
     ):
         raise ValueError("Only public YouTube video links are supported.")
     video_id = ""
