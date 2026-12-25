@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import os
+import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
 import requests
+
+logger = logging.getLogger("BITTU.CLOUD_MEMORY")
 
 
 class CloudMemoryStore:
@@ -117,19 +120,30 @@ class CloudMemoryStore:
         clean = (content or "").strip()[:20000]
         if not clean:
             return
-        self._request(
-            "POST",
-            "bittu_session_memories?on_conflict=session_id",
-            user_id,
-            session_id,
-            access_token,
-            {
-                "user_id": user_id,
-                "session_id": session_id,
-                "content": clean,
-            },
-            "resolution=merge-duplicates,return=minimal",
+        # The deployed table has no UNIQUE(session_id) constraint, so
+        # PostgREST ON CONFLICT=session_id fails with SQLSTATE 42P10.
+        # Update this RLS-scoped row first, then insert if it does not exist.
+        path = (
+            "bittu_session_memories?user_id=eq."
+            + quote(user_id, safe="")
+            + "&session_id=eq."
+            + self._session_filter(session_id)
         )
+        response = self._request(
+            "PATCH", path, user_id, session_id, access_token,
+            {"content": clean}, "return=representation",
+        )
+        updated = response.json() if response.content else []
+        if updated:
+            logger.info("cloud_memory_save method=PATCH status=%d rows=%d", response.status_code, len(updated))
+            return
+        response = self._request(
+            "POST", "bittu_session_memories", user_id, session_id,
+            access_token,
+            {"user_id": user_id, "session_id": session_id, "content": clean},
+            "return=minimal",
+        )
+        logger.info("cloud_memory_save method=POST status=%d", response.status_code)
 
     def get_request(
         self,
