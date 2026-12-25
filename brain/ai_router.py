@@ -1,11 +1,10 @@
 """
 BITTU AI - Configurable AI Router.
 
-Default route order deliberately excludes Gemini:
-1. Owner's HAPI-1 cloud API (when its trained checkpoint is ready).
-2. Owner-hosted custom model endpoint.
-3. OpenRouter's configured free model.
-Additional providers must be explicitly enabled with AI_PROVIDER_ORDER.
+BITTU V1 routing is intentionally independent from the separate HAPI-1 project:
+1. Owner-hosted custom model endpoint.
+2. OpenRouter's configured free model.
+HAPI is blocked from BITTU V1 routing. Additional non-HAPI providers must be explicitly enabled with AI_PROVIDER_ORDER.
 """
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import os
@@ -14,7 +13,9 @@ from typing import Any, Dict, List, Optional
 from brain.providers import create_provider, get_provider_names
 
 
-DEFAULT_PROVIDER_ORDER = ("hapi", "custom", "openrouter")
+DEFAULT_PROVIDER_ORDER = ("custom", "openrouter")
+# HAPI-1 is a separate future project and must never be loaded or routed by BITTU V1.
+EXCLUDED_PROVIDER_NAMES = frozenset({"hapi"})
 
 
 class AIRouter:
@@ -26,8 +27,8 @@ class AIRouter:
         provider_settings: Optional[Dict[str, Dict[str, Any]]] = None,
         provider_order: Optional[List[str]] = None,
     ):
-        self.default_provider = (
-            default_provider or os.getenv("AI_DEFAULT_PROVIDER") or "hapi"
+        requested_default = (
+            default_provider or os.getenv("AI_DEFAULT_PROVIDER") or "custom"
         ).lower().strip()
         self.provider_settings = provider_settings or {}
         configured_order = provider_order
@@ -35,7 +36,7 @@ class AIRouter:
             configured_order = os.getenv(
                 "AI_PROVIDER_ORDER", ",".join(DEFAULT_PROVIDER_ORDER)
             ).split(",")
-        supported = set(get_provider_names())
+        supported = set(get_provider_names()) - EXCLUDED_PROVIDER_NAMES
         self.provider_order = tuple(dict.fromkeys(
             name.strip().lower()
             for name in configured_order
@@ -43,6 +44,12 @@ class AIRouter:
         ))
         if not self.provider_order:
             self.provider_order = DEFAULT_PROVIDER_ORDER
+        # Ignore stale HAPI defaults as well as HAPI entries in the provider order.
+        self.default_provider = (
+            requested_default
+            if requested_default in self.provider_order
+            else self.provider_order[0]
+        )
         self.providers: Dict[str, Any] = {}
         self.last_provider: Optional[str] = None
         self._load_providers()
@@ -50,6 +57,8 @@ class AIRouter:
     def _load_providers(self) -> None:
         """Load providers without requiring every provider key to be configured."""
         for name in get_provider_names():
+            if name in EXCLUDED_PROVIDER_NAMES:
+                continue
             try:
                 settings = self.provider_settings.get(name, {})
                 self.providers[name] = create_provider(name, **settings)

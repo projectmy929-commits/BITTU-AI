@@ -45,12 +45,24 @@ class TestCustomProvider(unittest.TestCase):
 
 
 class TestProviderRouting(unittest.TestCase):
-    def test_default_route_excludes_gemini(self):
+    def test_default_route_excludes_hapi_and_gemini(self):
         with patch.dict(os.environ, {}, clear=True):
             router = AIRouter()
-        self.assertEqual(list(router.provider_order), ["hapi", "custom", "openrouter"])
+        self.assertEqual(list(router.provider_order), ["custom", "openrouter"])
+        self.assertNotIn("hapi", router.provider_order)
         self.assertNotIn("gemini", router.provider_order)
+        self.assertNotIn("hapi", router.providers)
         self.assertFalse(router.get_routing_status()["gemini_enabled"])
+
+    def test_stale_hapi_environment_defaults_are_ignored(self):
+        with patch.dict(os.environ, {
+            "AI_DEFAULT_PROVIDER": "hapi",
+            "AI_PROVIDER_ORDER": "hapi,custom,openrouter",
+        }, clear=True):
+            router = AIRouter()
+        self.assertEqual(router.default_provider, "custom")
+        self.assertEqual(list(router.provider_order), ["custom", "openrouter"])
+        self.assertNotIn("hapi", router.get_routing_status()["provider_order"])
 
     def test_router_falls_back_from_custom_to_openrouter_not_gemini(self):
         router = AIRouter(provider_order=["custom", "openrouter"])
@@ -83,7 +95,7 @@ class TestVisionImageValidation(unittest.TestCase):
         import base64
         from backend.api_server import _validate_vision_image_data_url
 
-        payload = b"\xff\xd8\xff" + b"test-image"
+        payload = bytes([0xff, 0xd8, 0xff]) + b"test-image"
         data_url = "data:image/jpeg;base64," + base64.b64encode(payload).decode("ascii")
         self.assertEqual(_validate_vision_image_data_url(data_url), len(payload))
 
