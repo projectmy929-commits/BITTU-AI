@@ -5,11 +5,14 @@ import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.os.BatteryManager
 import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.Settings
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 class PhoneCommandRouter(
@@ -34,6 +37,8 @@ class PhoneCommandRouter(
             .trim()
 
         return when {
+            handleQuickStatusCommand(command) -> true
+            handleBrightnessCommand(command) -> true
             handleTimerCommand(command) -> true
             handleAlarmCommand(command) -> true
             isCallHistoryRequest(command) -> openCallHistory()
@@ -121,6 +126,119 @@ class PhoneCommandRouter(
     private fun normalizeDigits(value: String): String = buildString(value.length) {
         value.forEach { char ->
             append(if (char in '०'..'९') ('0'.code + (char - '०')).toChar() else char)
+        }
+    }
+
+    /** Fast, offline status answers: these must never wait for a remote AI model. */
+    private fun handleQuickStatusCommand(command: String): Boolean {
+        val asksTime = containsAny(
+            command, "time kya hai", "abhi time", "abhi kitne baje",
+            "samay kya hai", "kitne baje hain", "what time is it",
+            "current time", "tell me the time", "समय क्या है",
+            "अभी कितने बजे", "कितने बजे हैं"
+        )
+        if (asksTime) {
+            val value = SimpleDateFormat("h:mm a", Locale("hi", "IN")).format(Date())
+            speak("Abhi samay $value hai.")
+            return true
+        }
+
+        val asksDate = containsAny(
+            command, "date kya hai", "aaj kya date", "aaj ki date",
+            "aaj ki tareekh", "what is the date", "today's date",
+            "todays date", "आज की तारीख", "आज की डेट", "तारीख क्या है"
+        )
+        if (asksDate) {
+            val value = SimpleDateFormat("EEEE, d MMMM yyyy", Locale("hi", "IN")).format(Date())
+            speak("Aaj $value hai.")
+            return true
+        }
+
+        val asksBattery = containsAny(
+            command, "battery kitni", "battery percentage", "battery percent",
+            "battery level", "battery status", "how much battery",
+            "charge kitna", "बैटरी कितनी", "बैटरी प्रतिशत", "कितना चार्ज"
+        )
+        if (asksBattery) {
+            val battery = context.registerReceiver(
+                null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+            )
+            if (battery == null) {
+                speak("Battery status abhi read nahi ho pa raha.")
+                return true
+            }
+            val level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+            if (level < 0 || scale <= 0) {
+                speak("Battery percentage available nahi hai.")
+                return true
+            }
+            val percent = (level * 100f / scale).toInt().coerceIn(0, 100)
+            val status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                status == BatteryManager.BATTERY_STATUS_FULL
+            speak("Battery $percent percent hai. " + if (charging) "Phone charging par hai." else "Phone abhi charging par nahi hai.")
+            return true
+        }
+        return false
+    }
+
+    /** Brightness is changed only after the user grants Android's special write-settings permission. */
+    private fun handleBrightnessCommand(command: String): Boolean {
+        val isBrightnessIntent = containsAny(
+            command, "brightness", "ब्राइटनेस", "screen light",
+            "रोशनी बढ़ाओ", "रोशनी कम", "स्क्रीन की रोशनी"
+        )
+        if (!isBrightnessIntent) return false
+
+        val requestedPercent = Regex(
+            """(?:screen\\s+)?(?:brightness|ब्राइटनेस)\\s*(?:to|at|set|=)?\\s*(\\d{1,3})\\s*(?:%|percent|प्रतिशत)?"""
+        ).find(command)?.groupValues?.getOrNull(1)?.toIntOrNull()
+
+        val wantsUp = containsAny(command, "brightness up", "increase brightness", "bright badhao", "रोशनी बढ़ाओ", "ब्राइटनेस बढ़ाओ")
+        val wantsDown = containsAny(command, "brightness down", "decrease brightness", "bright kam", "रोशनी कम", "ब्राइटनेस कम")
+
+        if (requestedPercent == null && !wantsUp && !wantsDown) {
+            speak("Brightness kitni karni hai? 50 percent, badhao, ya kam karo boliye.")
+            return true
+        }
+
+        if (!Settings.System.canWrite(context)) {
+            try {
+                val permissionIntent = Intent(
+                    Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                    Uri.parse("package:${context.packageName}")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(permissionIntent)
+                speak("Brightness control ke liye Android settings mein BITTU ko Modify system settings ki permission dein, phir command dobara boliye.")
+            } catch (_: Exception) {
+                speak("Brightness permission manually BITTU app settings mein enable karein.")
+            }
+            return true
+        }
+
+        return try {
+            val current = Settings.System.getInt(
+                context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128
+            )
+            val target = when {
+                requestedPercent != null ->
+                    (requestedPercent.coerceIn(10, 100) * 255 / 100).coerceIn(26, 255)
+                wantsUp -> (current + 38).coerceAtMost(255)
+                else -> (current - 38).coerceAtLeast(26)
+            }
+            val updated = Settings.System.putInt(
+                context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, target
+            )
+            val percent = target * 100 / 255
+            speak(if (updated) "Screen brightness $percent percent kar di." else "Brightness change nahi ho payi.")
+            true
+        } catch (_: SecurityException) {
+            speak("Android ne brightness change rok diya. Modify system settings permission check karein.")
+            true
+        } catch (_: Exception) {
+            speak("Brightness change nahi ho payi.")
+            true
         }
     }
 
