@@ -99,7 +99,7 @@ class BittuDashboard(
     internal lateinit var input: EditText
     internal lateinit var pageBody: LinearLayout
     private var activeTab = 0
-    private var activePage = "home"
+    internal var activePage = "home"
     private var posterResultsJson = "[]"
     private val agentStore by lazy { BittuAgentStore(activity, agentStorageScope) }
     private var bhashaXWebView: WebView? = null
