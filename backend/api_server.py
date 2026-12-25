@@ -723,7 +723,7 @@ def chat_stream(
     router_options = {
         "preferred_provider": "openrouter" if selected_model else request.provider,
         "system_prompt": (
-            BITTU_SYSTEM_PROMPT + "\n\nVOICE RESPONSE MODE: Reply naturally in Hindi/Hinglish or the user’s language. Keep the first spoken answer to 1–3 short sentences, lead with the useful answer, and avoid headings, tables, markdown, and long preambles unless the user asks for detail."
+            BITTU_SYSTEM_PROMPT + "\n\nVOICE RESPONSE MODE: Match the user's language and writing system. For Hindi/Hinglish and other code-switched speech, preserve natural code-switching instead of forcing a translation. Reply in the language the user used most recently unless they request another language. Make the opening spoken response useful and concise (normally 1–3 short sentences), then continue with detail when the question needs it. Use natural spoken phrasing, complete sentences, and clear punctuation. Avoid headings, tables, Markdown symbols, emoji, URLs, and long preambles in voice replies unless the user explicitly asks for them. Never claim to have performed an action that the tools did not confirm."
             if request.voice_mode else BITTU_SYSTEM_PROMPT
         ),
         "selected_model": selected_model,
