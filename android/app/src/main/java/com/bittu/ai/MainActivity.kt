@@ -451,7 +451,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         status = TextView(this)
         conversation = TextView(this).apply {
-            text = "BITTU: Namaste! Mujhse kuch bhi poochhiye.\n"
+            text = bittuCore.activeChatTranscript().ifBlank { "BITTU: Namaste! Mujhse kuch bhi poochhiye.\n" }
             textSize = 16f
             autoLinkMask = Linkify.WEB_URLS
             linksClickable = true
@@ -467,6 +467,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             statusView = status,
             conversationView = conversation,
             onSend = { message -> handleVoiceCommand(message, shouldSpeak = false) },
+            onShowChatHistory = { showChatHistory() },
+            onStartNewChat = { startNewChat() },
             agentStorageScope = bittuCore.localAgentScope,
             onBhashaX = { openBhashaX() },
             onChooseBhashaXPdf = { callback -> launchBhashaXPdfPicker(callback) },
@@ -499,7 +501,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onDeleteMemory = { note, callback -> deleteMemoryItem(note, callback) },
             onSignIn = { showAuthScreen("Sign in to unlock BITTU cloud AI and memory.") }
         )
-        bittuCore.saveChatTranscript(conversation.text.toString())\n        setContentView(dashboard!!.create())
+        bittuCore.saveChatTranscript(conversation.text.toString())
+        setContentView(dashboard!!.create())
         registerVoiceChatReceiver()
         drainPendingVoiceTranscript()
         registerNetworkMonitor()
@@ -1062,6 +1065,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .replace("**", "")
             .replace("`", "")
         conversation.append("\n$readable\n")
+        bittuCore.saveChatTranscript(conversation.text.toString())
     }
 
     private fun searchMoviePosters(title: String) {
@@ -2602,6 +2606,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             if (!isFinishing && !isDestroyed) {
                                 if (!streamUiStarted) appendChat("BITTU: $finalAnswer")
                                 else conversation.append("\n\n")
+                                bittuCore.saveChatTranscript(conversation.text.toString())
                                 status.text = when {
                                     withoutLiveSearch -> "BITTU answered · without live search."
                                     streamSuccess -> "BITTU online ($provider) ready hai."
