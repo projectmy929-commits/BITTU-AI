@@ -35,7 +35,7 @@ _PROVIDER_ENV_HINTS = {
 
 
 def _normalize(value: str) -> str:
-    return re.sub(r"[^a-z0-9]+", " ", (value or "").casefold()).strip()
+    return re.sub(r"[^\\w]+", " ", (value or "").casefold()).strip()
 
 
 def _find_provider(text: str) -> Optional[str]:
@@ -66,8 +66,8 @@ def _routing_command_kind(text: str) -> Optional[tuple[str, Optional[str], Optio
     if any(marker in normalized for marker in (
         "auto routing", "automatic routing", "smart routing", "auto route",
     )):
-        auto_off = any(marker in normalized for marker in ("disable", "band"))
-        auto_on = any(marker in normalized for marker in ("enable", "chalu", "start"))
+        auto_off = any(marker in normalized for marker in ("disable", "band", "बंद"))
+        auto_on = any(marker in normalized for marker in ("enable", "chalu", "start", "चालू"))
         if auto_off or re.search(r"\boff\b", normalized):
             return ("auto", None, False)
         if auto_on or re.search(r"\bon\b", normalized):
@@ -76,7 +76,7 @@ def _routing_command_kind(text: str) -> Optional[tuple[str, Optional[str], Optio
     if provider:
         wants_off = any(marker in normalized for marker in (
             "disable", "deactivate", "turn off", "remove", "band karo",
-            "band kar do", "mat use", "hata do", "band karo",
+            "band kar do", "mat use", "hata do", "band karo", "हटा दो", "बंद करो",
         )) or bool(re.search(r"\boff\b", normalized))
         wants_on = any(marker in normalized for marker in (
             "enable", "activate", "turn on", "chalu", "shuru",
@@ -84,7 +84,7 @@ def _routing_command_kind(text: str) -> Optional[tuple[str, Optional[str], Optio
         )) or bool(re.search(r"\bon\b", normalized))
         wants_default = any(marker in normalized for marker in (
             "default", "primary", "first", "prefer", "use", "select",
-            "choose", "switch", "change", "make", "pehle", "इस्तेमाल करो", "use karo",
+            "choose", "switch", "change", "make", "pehle", "इस्तेमाल करो", "use karo", "डिफ़ॉल्ट", "पहले", "बनाओ",
         ))
         if wants_off:
             return ("disable", provider, None)
@@ -127,15 +127,31 @@ def _save_routing(router: Any, redis_client: Any, order: list[str],
         "default_provider": default_provider,
         "auto_route": bool(auto_route),
     }
+    previous = router.get_routing_status()
     try:
-        redis_client.set(ROUTING_SETTINGS_KEY, json.dumps(payload, separators=(",", ":")))
+        # Validate/apply in memory before writing a setting that must survive restart.
         router.configure_routing(
             provider_order=order,
             default_provider=default_provider,
             auto_route=auto_route,
         )
+        saved = redis_client.set(
+            ROUTING_SETTINGS_KEY,
+            json.dumps(payload, separators=(",", ":")),
+        )
+        if saved is False:
+            raise RuntimeError("Routing settings store rejected the write.")
         return True
     except Exception:
+        # A failed durable write must not leave an unpersisted live-only change.
+        try:
+            router.configure_routing(
+                provider_order=previous.get("provider_order"),
+                default_provider=previous.get("default_provider"),
+                auto_route=previous.get("auto_route", True),
+            )
+        except Exception:
+            pass
         return False
 
 
@@ -203,7 +219,7 @@ def handle_routing_command(
         order.append(provider)
         if not default_provider or default_provider not in order:
             default_provider = provider
-        success_text = f"{provider} routing mein enable ho gaya. Current default {default_provider} hai; auto routing healthy enabled provider aur fallback order use karega."
+        success_text = f"{provider} routing mein enable ho gaya. Current default {default_provider} hai; ready enabled provider aur fallback order use karega."
     elif kind == "disable":
         if provider not in order:
             return f"{provider} already disabled hai."
