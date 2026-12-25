@@ -51,9 +51,9 @@ if _allowed_origins:
     )
 
 security = SecurityManager()
-# HAPI-1 is the intended primary; the router safely falls through until it is ready.
+# BITTU V1 is independent from HAPI-1; only the custom/OpenRouter routes are enabled.
 ai_brain = AIBrain(
-    default_provider=os.getenv("AI_DEFAULT_PROVIDER", "hapi"),
+    default_provider=os.getenv("AI_DEFAULT_PROVIDER", "custom"),
     ai_mode=os.getenv("AI_MODE", "online"),
 )
 cloud_memory = CloudMemoryStore()

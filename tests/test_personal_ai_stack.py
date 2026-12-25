@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from brain.ai_router import AIRouter
+from brain.ai_brain import AIBrain, BITTU_SYSTEM_PROMPT
 from brain.providers.custom import CustomProvider
 from commands.web_search import WebSearch
 from backend.security import SecurityManager
@@ -45,6 +46,17 @@ class TestCustomProvider(unittest.TestCase):
 
 
 class TestProviderRouting(unittest.TestCase):
+    def test_ai_brain_defaults_to_standalone_bittu_v1(self):
+        with (
+            patch("brain.ai_brain.Memory"),
+            patch("brain.ai_brain.OfflineBrain"),
+            patch("brain.ai_brain.WebSearch"),
+            patch("brain.ai_brain.AIRouter") as router_factory,
+        ):
+            AIBrain()
+        router_factory.assert_called_once_with(default_provider="custom")
+        self.assertIn("HAPI-1 is a separate project", BITTU_SYSTEM_PROMPT)
+
     def test_default_route_excludes_hapi_and_gemini(self):
         with patch.dict(os.environ, {}, clear=True):
             router = AIRouter()

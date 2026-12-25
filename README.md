@@ -6,7 +6,7 @@ BITTU AI is a Hindi/Hinglish personal Android assistant with its own authenticat
 
 - **Android app:** Kotlin, Android SDK 36, min SDK 23, Gradle 8.11.1, Java/Kotlin 17.
 - **BITTU API:** FastAPI on Render. Typed chat uses authenticated JSON `/chat`; Live Talk uses authenticated SSE `/chat/stream` for incremental text delivery. External clients can use `/v1/chat/completions`.
-- **BITTU V1 online brain:** BITTU V1 is independent from HAPI-1. It routes only to the owner-hosted custom model endpoint and then the configured OpenRouter free model. The HAPI provider is excluded from provider loading and routing, even if an old `AI_PROVIDER_ORDER` still contains `hapi`. HAPI-1 remains a separate future project and can be integrated in a later BITTU version only after an explicit architecture decision.
+- **BITTU V1 online brain:** BITTU V1 is independent from HAPI-1. It routes only to the owner-hosted custom model endpoint and then the configured OpenRouter free model. No HAPI adapter is packaged or registered in BITTU V1; legacy HAPI provider settings are ignored. HAPI-1 remains a separate future project and can be evaluated for a later BITTU version only after an explicit architecture decision.
 - **Offline brain:** Local command handling and supported offline responses remain available.
 - **Authentication:** Supabase Auth email/password. Android stores access/refresh tokens encrypted with AES-GCM using Android Keystore.
 - **Cloud memory:** Supabase PostgreSQL. User-scoped Row Level Security protects `bittu_messages`, `bittu_session_memories`, and `bittu_chat_requests`.
@@ -20,7 +20,7 @@ The BITTU V1 default provider order is:
 1. `custom` — optional owner-controlled OpenAI-compatible model endpoint (for example, an HTTPS endpoint backed by Ollama or vLLM).
 2. `openrouter` — configured free OpenRouter model (`tencent/hy4-flash:free`).
 
-`hapi` is explicitly excluded from BITTU V1. It is not loaded, health-checked, or called by the router, even if an old environment variable lists it.
+`hapi` is not shipped as a BITTU V1 provider adapter or registry entry. Legacy `AI_PROVIDER_ORDER` and `AI_DEFAULT_PROVIDER` values that mention HAPI are ignored.
 
 The router tries the next enabled provider when the current one is unavailable or returns an error. Gemini, Groq, DeepSeek, Claude, and other integrations are not selected unless explicitly added to `AI_PROVIDER_ORDER`.
 
@@ -57,7 +57,7 @@ Configure these on the existing `BITTU-AI` web service. Keep all credentials in 
 | Variable | Required | Purpose |
 |---|---:|---|
 | `AI_DEFAULT_PROVIDER` | Recommended | Defaults to `custom` for BITTU V1. |
-| `AI_PROVIDER_ORDER` | Recommended | Defaults to `custom,openrouter`; HAPI is always excluded in BITTU V1. |
+| `AI_PROVIDER_ORDER` | Recommended | Defaults to `custom,openrouter`; only registered non-HAPI providers are accepted. |
 | `AI_MODE` | Optional | Defaults to `online` for the API service. |
 | `BITTU_MODEL_BASE_URL` | For custom brain | HTTPS base URL ending in `/v1` for the owner-hosted OpenAI-compatible model service. |
 | `BITTU_MODEL_NAME` | For custom brain | Exact model identifier accepted by that service. |

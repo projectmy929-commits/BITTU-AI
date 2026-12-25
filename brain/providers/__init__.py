@@ -2,7 +2,6 @@
 BITTU AI - AI Providers Registry
 """
 from .custom import CustomProvider
-from .hapi import HAPIProvider
 from .gemini import GeminiProvider
 from .openai import OpenAIProvider
 from .claude import ClaudeProvider
@@ -13,7 +12,6 @@ from .openrouter import OpenRouterProvider
 
 
 PROVIDER_CLASSES = {
-    "hapi": HAPIProvider,
     "custom": CustomProvider,
     "gemini": GeminiProvider,
     "openai": OpenAIProvider,
@@ -57,7 +55,6 @@ def get_all_provider_status():
 
 
 __all__ = [
-    "HAPIProvider",
     "CustomProvider",
     "GeminiProvider",
     "OpenAIProvider",
