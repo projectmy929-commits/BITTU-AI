@@ -283,7 +283,7 @@ class BittuDashboard(
         })
     }
 
-    private fun sectionHeader(title: String, subtitle: String? = null): View = column().apply {
+    internal fun sectionHeader(title: String, subtitle: String? = null): View = column().apply {
         addView(label(title.uppercase(), 10f, cyan, true).apply { letterSpacing = .10f })
         if (!subtitle.isNullOrBlank()) addView(label(subtitle, 10f, muted))
     }
