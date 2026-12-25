@@ -192,7 +192,7 @@ class PhoneCommandRouter(
         if (!isBrightnessIntent) return false
 
         val requestedPercent = Regex(
-            """(?:screen\\s+)?(?:brightness|ब्राइटनेस)\\s*(?:to|at|set|=)?\\s*(\\d{1,3})\\s*(?:%|percent|प्रतिशत)?"""
+            """(?:screen\s+)?(?:brightness|ब्राइटनेस)\s*(?:to|at|set|=)?\s*(\d{1,3})\s*(?:%|percent|प्रतिशत)?"""
         ).find(command)?.groupValues?.getOrNull(1)?.toIntOrNull()
 
         val wantsUp = containsAny(command, "brightness up", "increase brightness", "bright badhao", "रोशनी बढ़ाओ", "ब्राइटनेस बढ़ाओ")
