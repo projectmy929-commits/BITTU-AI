@@ -1103,10 +1103,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Apna sawaal poochho"
         )
         AlertDialog.Builder(this)
-            .setTitle("Photo BITTU ko bhejein")
+            .setTitle("Photo se kya karna hai?")
             .setMessage(
-                "Photo BITTU ke AI vision provider ko analysis ke liye bheji jayegi. " +
-                    "BITTU ise apni chat memory mein save nahi karta. Private documents, passwords ya IDs na bhejein."
+                "Photo ka jawab dene ke liye BITTU ise AI service ko bhejega. " +
+                    "Yeh BITTU chat memory mein save nahi hoti. Private photo, password ya ID na bhejein."
             )
             .setItems(actions) { _, index ->
                 val prompt = when (index) {
@@ -1135,11 +1135,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Apna sawaal poochho"
         )
         AlertDialog.Builder(this)
-            .setTitle("PDF BITTU ko bhejein")
+            .setTitle("PDF se kya karna hai?")
             .setMessage(
-                "PDF ka selectable text BITTU AI ko processing ke liye bheja jayega. " +
-                    "BITTU document ko apni memory mein save nahi karta. Password ya confidential document upload na karein. " +
-                    "Scanned/image-only PDF ke liye BhashaX OCR istemal karein."
+                "PDF ka text jawab banane ke liye BITTU AI ko bheja jayega. " +
+                    "Yeh BITTU chat memory mein save nahi hota. Password ya private document na bhejein. " +
+                    "Scanned PDF ke liye BhashaX OCR chunein."
             )
             .setItems(actions) { _, index ->
                 val prompt = when (index) {
