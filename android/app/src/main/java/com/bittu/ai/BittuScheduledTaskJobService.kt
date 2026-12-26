@@ -24,7 +24,18 @@ internal class BittuScheduledTaskJobService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val id = params.extras.getString(EXTRA_REMINDER_ID).orEmpty()
         if (id.isBlank()) return false
-        val reminder = BittuReminderScheduler.beginAiExecution(this, id) ?: return false
+        val pending = BittuReminderScheduler.find(this, id) ?: return false
+        val reminder = BittuReminderScheduler.beginAiExecution(this, id)
+        if (reminder == null) {
+            if (pending.executionAttempts >= MAX_ATTEMPTS) {
+                BittuReminderNotifications.show(
+                    this,
+                    pending.title,
+                    "BITTU task teen koshishon ke baad bhi complete nahi ho paaya."
+                )
+            }
+            return false
+        }
         val worker = Thread({
             var retry = false
             try {
@@ -40,7 +51,7 @@ internal class BittuScheduledTaskJobService : JobService() {
             } catch (error: Exception) {
                 Log.w(TAG, "Scheduled task failed id=$id type=${error.javaClass.simpleName}")
                 val latest = BittuReminderScheduler.find(this, id)
-                retry = latest != null && latest.executionAttempts < MAX_ATTEMPTS
+                retry = latest != null && BittuReminderScheduleMath.shouldRetryAiTask(latest.executionAttempts)
                 if (!retry) {
                     BittuReminderScheduler.completeAiExecution(this, id, false)
                     BittuReminderNotifications.show(
