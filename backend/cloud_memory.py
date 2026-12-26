@@ -298,6 +298,38 @@ class CloudMemoryStore:
             "return=minimal",
         )
 
+
+    def complete_turn(
+        self,
+        user_id: str,
+        session_id: str,
+        request_id: str,
+        access_token: str,
+        user_message: str,
+        assistant_message: str,
+        provider: str,
+        success: bool = True,
+    ) -> Dict[str, Any]:
+        """Atomically save a successful chat turn and finish its idempotency row."""
+        response = self._request(
+            "POST",
+            "rpc/complete_bittu_chat_turn",
+            user_id,
+            session_id,
+            access_token,
+            {
+                "p_session_id": session_id,
+                "p_request_id": request_id,
+                "p_user_message": user_message[:10000],
+                "p_answer": assistant_message[:10000],
+                "p_provider": provider[:50],
+                "p_success": bool(success),
+            },
+            "return=representation",
+        )
+        payload = response.json()
+        return payload if isinstance(payload, dict) else {"result": payload}
+
     def fail_request(
         self,
         user_id: str,
