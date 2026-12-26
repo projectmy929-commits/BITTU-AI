@@ -881,8 +881,29 @@ class BittuDashboard(
         disposeBhashaXWebView()
     }
 
+    internal fun addAgentTemplate(templateId: String) {
+        val template = BittuAgentTemplates.all.firstOrNull { it.id == templateId }
+        if (template == null) {
+            Toast.makeText(activity, "Agent template nahi mila.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val existing = agentStore.all().firstOrNull { it.templateId == template.id }
+        if (existing != null) {
+            Toast.makeText(activity, "${template.name} pehle se added hai.", Toast.LENGTH_SHORT).show()
+            openPage("creator")
+            return
+        }
+        val saved = agentStore.addTemplate(template)
+        if (saved != null) {
+            Toast.makeText(activity, "${saved.name} agent add ho gaya.", Toast.LENGTH_SHORT).show()
+            openPage("creator")
+        } else {
+            Toast.makeText(activity, "Agent library full hai. Pehle ek agent delete karein.", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun creatorStudioScreen() {
-        pageHeader("TIYAN AI · Agent Studio", "Create specialist prompt agents, save profiles and run tasks through BITTU.")
+        pageHeader("BITTU COMMAND CENTER · AI AGENTS", "Create specialist agents, save profiles and run tasks through BITTU.")
         pageBody.addView(statePanel(
             "LOCAL AGENT LIBRARY",
             "Agent profiles and templates are stored in app-private phone storage. Running an agent sends its instructions with your task to the selected BITTU model.",
