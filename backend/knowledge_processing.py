@@ -22,7 +22,7 @@ logger = logging.getLogger("BITTU.KNOWLEDGE")
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_EXTRACTED_CHARS = 150_000
 VECTOR_DIMENSIONS = 1536
-DEFAULT_EMBEDDING_MODEL = "nvidia/nemotron-3.5-embed-8b:free"
+DEFAULT_EMBEDDING_MODEL = "nvidia/nemotron-3.5-embed-1b:free"
 
 SUPPORTED_FORMATS = {
     ".pdf": "pdf",
@@ -278,12 +278,12 @@ class EmbeddingService:
         api_key: str | None = None,
         model: str | None = None,
         dimensions: int = VECTOR_DIMENSIONS,
-        timeout: float = 12.0,
+        timeout: float = 5.5,
     ):
         self.api_key = api_key or os.getenv("OPENROUTER_API_KEY", "")
         self.model = model or os.getenv("BITTU_EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL)
         self.dimensions = VECTOR_DIMENSIONS
-        self.timeout = max(5.0, min(float(timeout), 15.0))
+        self.timeout = max(2.0, min(float(timeout), 8.0))
 
     @property
     def configured(self) -> bool:
