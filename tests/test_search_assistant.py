@@ -127,12 +127,21 @@ class TestSearXNGProvenance(unittest.TestCase):
         search = WebSearch(searxng_base_url="https://search.example.com")
         status = search.get_status()
 
-        self.assertTrue(status["configured"])
+        self.assertFalse(status["configured"])
+        self.assertFalse(status["available"])
         self.assertTrue(status["availability_is_configuration_only"])
         self.assertGreaterEqual(status["timeout"], 3.0)
         self.assertLessEqual(status["timeout"], 8.0)
-        self.assertFalse(status["auth_configured"])
+        self.assertFalse(status["searxng_auth_configured"])
         self.assertEqual(status["cache_ttl_seconds"], 30)
+
+    def test_private_token_is_required_for_searxng_readiness(self):
+        with patch.dict(os.environ, {"BITTU_SEARXNG_API_TOKEN": "test-private-token"}, clear=False):
+            search = WebSearch(searxng_base_url="https://search.example.com")
+        status = search.get_status()
+        self.assertTrue(status["configured"])
+        self.assertTrue(status["available"])
+        self.assertTrue(status["searxng_auth_configured"])
 
     def test_search_timeout_is_bounded_for_free_host_cold_starts(self):
         with patch.dict(os.environ, {"BITTU_SEARCH_TIMEOUT": "6"}, clear=False):
