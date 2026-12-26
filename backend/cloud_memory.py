@@ -395,11 +395,22 @@ class CloudMemoryStore:
     def create_memory_item(
         self, user_id: str, session_id: str, access_token: str, item: Dict[str, Any]
     ) -> Dict[str, Any]:
-        payload = dict(item)
-        payload["user_id"] = user_id
+        """Save a memory and optional supersession atomically under caller RLS."""
         response = self._request(
-            "POST", "bittu_memory_items", user_id, session_id, access_token,
-            payload, "return=representation",
+            "POST",
+            "rpc/save_bittu_memory_item",
+            user_id,
+            session_id,
+            access_token,
+            {
+                "p_project_tag": item.get("project_tag") or "default",
+                "p_memory_type": item.get("memory_type") or "fact",
+                "p_content": str(item.get("content") or "")[:8000],
+                "p_importance": float(item.get("importance", 0.5)),
+                "p_source": item.get("source") or "user",
+                "p_tags": item.get("tags") or [],
+                "p_supersedes_id": item.get("supersedes_id"),
+            },
         )
         rows = response.json()
         return rows[0] if isinstance(rows, list) and rows else {}
