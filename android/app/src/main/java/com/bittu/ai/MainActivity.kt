@@ -2139,7 +2139,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         status.text = "BITTU जवाब तैयार कर रहा है…"
-        askBittuAI(message, speakReply)
+        askBittuAI(message, speakReply, selectedModelOverride)
     }
 
     /**
@@ -2536,7 +2536,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun askBittuAI(message: String, shouldSpeak: Boolean = false) {
+    private fun askBittuAI(
+        message: String,
+        shouldSpeak: Boolean = false,
+        selectedModelOverride: String? = null
+    ) {
         val normalizedMessage = message.trim().lowercase(Locale.ROOT)
             .replace(Regex("\\s+"), " ")
         if (!pendingAiMessages.add(normalizedMessage)) {
