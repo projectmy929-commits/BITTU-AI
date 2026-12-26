@@ -686,6 +686,11 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
             val content = bittuCore.memoryContext().take(4000)
+            if (content.isBlank()) {
+                android.util.Log.w("BITTU_MEMORY", "voice_cloud_put_skipped reason=empty_local_memory")
+                return
+            }
+            android.util.Log.i("BITTU_MEMORY", "voice_cloud_put_start content_chars=1")
             val payload = JSONObject()
                 .put("session_id", bittuCore.sessionId)
                 .put("content", content)
@@ -726,23 +731,11 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun isMemoryClearCommand(message: String): Boolean {
-        val text = message.lowercase(Locale.ROOT)
-        return listOf(
-            "sab bhool jao", "memory clear", "clear my memory",
-            "forget everything", "meri memory mita", "यादें मिटा", "सब भूल जाओ"
-        ).any { text.contains(it) }
-    }
+    private fun isMemoryClearCommand(message: String): Boolean =
+        bittuCore.isMemoryClearCommand(message)
 
-    private fun isMemorySaveCommand(message: String): Boolean {
-        val text = message.lowercase(Locale.ROOT).trim()
-        return listOf(
-            "bittu yaad rakhna", "bittu yaad rakh lo",
-            "please remember that", "remember this", "remember that",
-            "yaad rakhna", "yaad rakh lo", "ye baat yaad rakhna",
-            "इसे याद रखना", "यह याद रखना", "याद रखना", "याद रख लो"
-        ).any { text.startsWith(it) }
-    }
+    private fun isMemorySaveCommand(message: String): Boolean =
+        bittuCore.isMemorySaveCommand(message)
 
     private fun isTorchCommand(message: String): Boolean {
         val command = message.lowercase(Locale.ROOT)
