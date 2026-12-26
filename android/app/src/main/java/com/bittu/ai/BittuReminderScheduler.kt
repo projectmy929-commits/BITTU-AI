@@ -281,14 +281,19 @@ internal object BittuReminderNotifications {
     private const val CHANNEL_ID = "bittu_local_reminders"
 
     fun show(context: Context, reminder: BittuScheduledReminder) {
-        show(context, reminder.title, if (reminder.aiPrompt.isNullOrBlank()) {
-            "BITTU reminder"
-        } else {
-            "BITTU task scheduled"
-        })
+        show(
+            context,
+            reminder.id.hashCode(),
+            reminder.title,
+            if (reminder.aiPrompt.isNullOrBlank()) "BITTU reminder" else "BITTU task scheduled"
+        )
     }
 
     fun show(context: Context, title: String, body: String) {
+        show(context, (title + body).hashCode(), title, body)
+    }
+
+    private fun show(context: Context, notificationId: Int, title: String, body: String) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
@@ -322,6 +327,6 @@ internal object BittuReminderNotifications {
             .setCategory(Notification.CATEGORY_REMINDER)
             .setPriority(Notification.PRIORITY_DEFAULT)
             .build()
-        manager.notify(reminder.id.hashCode(), notification)
+        manager.notify(notificationId, notification)
     }
 }
