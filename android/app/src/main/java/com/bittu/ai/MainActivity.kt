@@ -611,7 +611,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             statusOrNull("Abhi save karne ke liye koi personal memory nahi hai.")
             return
         }
-        android.util.Log.i("BITTU_MEMORY", "cloud_memory_put_start content_chars=1")
+        android.util.Log.i("BITTU_MEMORY", "cloud_memory_put_start content_chars=" + content.length")
         networkExecutor.execute {
             var connection: HttpURLConnection? = null
             try {
