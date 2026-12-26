@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import logging
+from email.parser import BytesParser
+from email.policy import default as email_policy
 import re
 import uuid
 from typing import Literal, Optional
 
 import requests
-from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
+from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from backend.knowledge_processing import DocumentProcessingError, extract_document
@@ -306,23 +308,63 @@ def create_advanced_memory_router(store, authenticate_user, enforce_rate_limit, 
 
     @router.post("/knowledge/upload")
     async def upload_knowledge_document(
-        file: UploadFile = File(...),
-        title: Optional[str] = Form(default=None),
-        project_tag: str = Form(default="default"),
+        http_request: Request,
         authorization: Optional[str] = Header(default=None),
     ):
-        """Extract supported PDF/Office/text files in memory, then index only bounded text chunks."""
+        """Parse a bounded multipart stream in memory; never spool or persist the original file."""
         user_id, token, session_id = context(authorization)
-        if not project_tag.strip() or len(project_tag.strip()) > 80:
+        content_type = http_request.headers.get("content-type", "")
+        if not content_type.lower().startswith("multipart/form-data;") or len(content_type) > 512:
+            raise HTTPException(status_code=415, detail="Knowledge upload must use multipart/form-data.")
+
+        raw_body = bytearray()
+        maximum_body = 10 * 1024 * 1024 + 64 * 1024
+        try:
+            async for block in http_request.stream():
+                if len(raw_body) + len(block) > maximum_body:
+                    raise HTTPException(status_code=413, detail="Knowledge uploads are limited to 10 MB.")
+                raw_body.extend(block)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="The upload stream was interrupted.") from exc
+
+        envelope = (
+            b"Content-Type: " + content_type.encode("latin-1", errors="ignore")
+            + b"\r\nMIME-Version: 1.0\r\n\r\n"
+            + bytes(raw_body)
+        )
+        message = BytesParser(policy=email_policy).parsebytes(envelope)
+        if not message.is_multipart():
+            raise HTTPException(status_code=400, detail="The knowledge upload form is malformed.")
+
+        filename = ""
+        file_bytes = b""
+        title = ""
+        project_tag = "default"
+        for part in message.iter_parts():
+            if part.get_content_disposition() != "form-data":
+                continue
+            field_name = part.get_param("name", header="content-disposition")
+            if field_name == "file":
+                filename = part.get_filename() or ""
+                file_bytes = part.get_payload(decode=True) or b""
+            elif field_name == "title":
+                title = str(part.get_content() or "").strip()
+            elif field_name == "project_tag":
+                project_tag = str(part.get_content() or "default").strip()
+
+        if not project_tag or len(project_tag) > 80:
             raise HTTPException(status_code=422, detail="Project tag must contain 1 to 80 characters.")
+        if not filename or not file_bytes:
+            raise HTTPException(status_code=422, detail="Select one supported, non-empty file.")
+        if len(file_bytes) > 10 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Knowledge uploads are limited to 10 MB.")
 
         document = None
         try:
-            content = await file.read(10 * 1024 * 1024 + 1)
-            if len(content) > 10 * 1024 * 1024:
-                raise DocumentProcessingError("Knowledge uploads are limited to 10 MB.", 413)
-            extracted, source_type, file_metadata = extract_document(file.filename or "", content)
-            display_title = (title or file.filename or "Knowledge document").strip()[:300]
+            extracted, source_type, file_metadata = extract_document(filename, file_bytes)
+            display_title = (title or file_metadata.get("filename") or "Knowledge document").strip()[:300]
             chunks = _split_text(extracted, chunk_size=6000, overlap=400)
             if not chunks:
                 raise DocumentProcessingError("No readable text was found in this document.")
@@ -337,7 +379,7 @@ def create_advanced_memory_router(store, authenticate_user, enforce_rate_limit, 
                 "indexing_mode": "hybrid" if vectors else "keyword_fallback",
             }
             document = store.create_knowledge_document(
-                user_id, session_id, token, display_title, project_tag.strip(),
+                user_id, session_id, token, display_title, project_tag,
                 source_type, metadata=metadata,
             )
             document_id = _uuid_or_422(str(document.get("id", "")), "document ID")
@@ -371,11 +413,6 @@ def create_advanced_memory_router(store, authenticate_user, enforce_rate_limit, 
                 except Exception:
                     logger.warning("knowledge_upload_failure_status_update_failed")
             unavailable("BITTU could not process this knowledge document.", exc)
-        finally:
-            try:
-                await file.close()
-            except Exception:
-                pass
 
     @router.get("/knowledge/documents")
     def list_knowledge_documents(
