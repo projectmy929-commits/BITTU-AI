@@ -21,6 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from backend.cloud_memory import CloudMemoryStore
+from backend.advanced_memory import create_advanced_memory_router
 from backend.security import SecurityManager
 from backend.routing_control import handle_routing_command, load_saved_routing
 from brain.ai_brain import AIBrain, BITTU_SYSTEM_PROMPT
@@ -69,6 +70,7 @@ async def add_security_response_headers(request: Request, call_next):
         )
     if (
         request.url.path.startswith("/memory")
+        or request.url.path.startswith("/knowledge")
         or request.url.path.startswith("/chat")
         or request.url.path.startswith("/v1/admin")
     ):
@@ -341,6 +343,16 @@ def enforce_user_rate_limit(user_id: str) -> None:
             detail="Too many requests. Please try again shortly.",
             headers={"Retry-After": str(retry_after)},
         )
+
+
+# New Momo-inspired endpoints reuse BITTU's verified Supabase identity and Valkey limiter.
+app.include_router(
+    create_advanced_memory_router(
+        cloud_memory,
+        authenticate_supabase_user,
+        enforce_user_rate_limit,
+    )
+)
 
 
 def _merge_memory(existing: str, incoming: str) -> str:
