@@ -256,7 +256,13 @@ function loadAgents() {
       typeof item.instructions === "string" && item.instructions.trim() &&
       item.instructions.length <= 4000 &&
       typeof item.memory === "string" && item.memory.length <= 2000
-    ).map((item) => ({ ...item, modelId: typeof item.modelId === "string" && agentModelCatalog.has(item.modelId) ? item.modelId : "auto" })).slice(0, MAX_AGENTS);
+    ).map((item) => ({
+      ...item,
+      modelId: typeof item.modelId === "string" &&
+        (item.modelId === "auto" || item.modelId === "openrouter/free" ||
+         /^[A-Za-z0-9][A-Za-z0-9._/-]{1,190}:free$/.test(item.modelId))
+        ? item.modelId : "auto"
+    })).slice(0, MAX_AGENTS);
   } catch {
     return [];
   }
