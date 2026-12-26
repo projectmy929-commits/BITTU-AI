@@ -92,6 +92,9 @@
             <label for="agentDescription">What should it do?</label><input id="agentDescription" maxlength="240" placeholder="A short purpose" required>
             <label for="agentInstructions">Custom instructions</label><textarea id="agentInstructions" rows="5" maxlength="4000" placeholder="Explain its role, response style and boundaries…" required></textarea>
             <label for="agentMemory">Private agent notes / memory</label><textarea id="agentMemory" rows="3" maxlength="2000" placeholder="Optional context you choose to include when this agent runs…"></textarea>
+            <label for="agentModel">Model for this agent</label>
+            <select id="agentModel"><option value="auto">BITTU Auto · current server route</option><option value="openrouter/free">OpenRouter Free Router</option></select>
+            <p class="studio-hint">Choose a free hosted model for this agent. This selects a model at run time; it does not train a separate neural network.</p>
             <button class="primary" id="saveAgent" type="submit">Save agent</button>
           </form>
           <p class="studio-hint">Agent profiles and notes are stored in this browser on this device. They are not synced to cloud yet.</p>
