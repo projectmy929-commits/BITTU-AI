@@ -169,6 +169,7 @@ internal fun BittuDashboard.renderToolsTab() {
                 Toast.makeText(activity, "Pehle note likhein.", Toast.LENGTH_SHORT).show()
             } else {
                 noteInput.setText("")
+                (activity as? MainActivity)?.saveSemanticMemory(note)
                 onSend("yaad rakhna: $note")
             }
         }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(7) })
@@ -185,6 +186,37 @@ internal fun BittuDashboard.renderToolsTab() {
         pageBody.addView(actionCard("▤  SHOW MY SAVED MEMORY", View.OnClickListener {
             onSend("meri memory dikhao")
         }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(7) })
+
+        pageBody.addView(label("SEMANTIC MEMORY + KNOWLEDGE SEARCH", 11f, cyan, true).apply {
+            setPadding(0, dp(16), 0, dp(6))
+        })
+        val memorySearchInput = EditText(activity).apply {
+            hint = "Example: Pascal law, study preferences, saved notes..."
+            setHintTextColor(muted)
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            minLines = 2
+            maxLines = 3
+            background = rounded(BittuDesignSystem.Field, 18)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        pageBody.addView(memorySearchInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)).apply {
+            topMargin = dp(6)
+        })
+        pageBody.addView(actionCard("⌕  SEARCH SAVED MEMORY + KNOWLEDGE", View.OnClickListener {
+            val query = memorySearchInput.text.toString().trim()
+            if (query.length < 2) {
+                Toast.makeText(activity, "Search ke liye apna sawaal likhein.", Toast.LENGTH_SHORT).show()
+            } else {
+                val host = activity as? MainActivity
+                if (host != null) host.searchSemanticMemory(query)
+                else Toast.makeText(activity, "Semantic search abhi available nahi hai.", Toast.LENGTH_LONG).show()
+            }
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(7) })
+        pageBody.addView(label(
+            "Yeh saved memories aur uploaded documents par hybrid vector + keyword search chalata hai. Free embedding endpoint unavailable ho to keyword search fallback hota hai.",
+            10f, muted
+        ))
 
         pageBody.addView(label("DEVICE STATUS", 11f, cyan, true).apply {
             setPadding(0, dp(18), 0, dp(4))
