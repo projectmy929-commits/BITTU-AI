@@ -16,8 +16,8 @@
       <nav class="command-tabs" aria-label="Studio sections">
         <button type="button" class="command-tab active" data-studio-view="agents">✦ AI Agents</button>
         <button type="button" class="command-tab" data-studio-view="home">▦ All Features</button>
-        <button type="button" class="command-tab" data-studio-view="website-builder">▣ Content</button>
-        <button type="button" class="command-tab" data-studio-view="agents">♧ Agent Prompts</button>
+        <button type="button" class="command-tab" data-studio-view="content-studio">▣ Content</button>
+        <button type="button" class="command-tab" data-studio-view="prompt-library">♧ Prompts</button>
         <span class="command-tab command-tab-disabled" aria-disabled="true">◷ Scheduler · Soon</span>
       </nav>
       <div class="studio-user"><span id="studioIdentity" class="status">Checking account…</span><a class="secondary compact studio-back" href="./">Chat</a></div>
@@ -42,6 +42,8 @@
           <span class="studio-icon">⌘</span><span class="studio-state">AVAILABLE</span>
           <h3>AI Website Builder</h3><p>Describe a site in text, generate HTML, inspect a safe preview and export it.</p><span class="studio-action">Open workspace ↗</span>
         </button>
+        <button class="studio-card studio-launch-card studio-card-live" type="button" data-studio-view="content-studio"><span class="studio-icon">✎</span><span class="studio-state">AVAILABLE</span><h3>Content Studio</h3><p>Create captions, emails, scripts, outlines and other original content.</p><span class="studio-action">Open workspace ↗</span></button>
+        <button class="studio-card studio-launch-card studio-card-live" type="button" data-studio-view="prompt-library"><span class="studio-icon">♧</span><span class="studio-state">AVAILABLE</span><h3>Prompt Library</h3><p>Save reusable prompts on this device and use them in Content Studio.</p><span class="studio-action">Open library ↗</span></button>
         <a class="studio-card studio-launch-card studio-card-live" href="./bhashax/">
           <span class="studio-icon">文</span><span class="studio-state">AVAILABLE</span>
           <h3>BhashaX Document Studio</h3><p>Translate documents, use OCR on supported scans, and export your results.</p><span class="studio-action">Open workspace ↗</span>
@@ -117,6 +119,89 @@
         </div>
         <p class="studio-hint">Delegation runs agent one, then sends its result as untrusted context to agent two. Both steps use your signed-in BITTU model route and may use your configured AI provider.</p>
       </div>
+    </section>
+
+    
+    <section class="studio-section studio-workspace studio-view" id="contentStudio" hidden>
+      <div class="studio-section-heading"><div><p class="eyebrow">03 · CONTENT WORKSPACE</p><h2>Content Studio</h2></div><button class="secondary compact studio-view-back" type="button" data-studio-back>← All Studio tools</button></div>
+      <p class="studio-intro">Create original drafts through your signed-in BITTU model route. Review every result before publishing or sending it.</p>
+      <div class="studio-two-column">
+        <div class="studio-panel">
+          <form id="contentForm" class="studio-form">
+            <label for="contentType">What are you creating?</label>
+            <select id="contentType">
+              <option value="social media caption">Social media caption</option>
+              <option value="short video script">Short video script</option>
+              <option value="blog post outline">Blog post outline</option>
+              <option value="email draft">Email draft</option>
+              <option value="product description">Product description</option>
+              <option value="study explainer">Study explainer</option>
+              <option value="content calendar">Content calendar</option>
+              <option value="presentation outline">Presentation outline</option>
+            </select>
+            <label for="contentAudience">Audience</label>
+            <input id="contentAudience" maxlength="180" placeholder="Who will read or watch it?">
+            <label for="contentTone">Tone</label>
+            <select id="contentTone">
+              <option value="clear and simple">Clear and simple</option>
+              <option value="friendly and conversational">Friendly</option>
+              <option value="professional and concise">Professional</option>
+              <option value="educational and encouraging">Educational</option>
+              <option value="creative but factual">Creative</option>
+            </select>
+            <label for="contentBrief">Describe what you need</label>
+            <textarea id="contentBrief" rows="7" maxlength="5000" placeholder="Topic, key points, facts to include, length and any requirements…" required></textarea>
+            <div class="builder-actions">
+              <button class="primary" id="generateContent" type="submit">Generate content</button>
+              <button class="secondary" id="saveContentPrompt" type="button">Save brief as prompt</button>
+            </div>
+          </form>
+          <p id="contentStatus" class="studio-status" role="status" aria-live="polite">Add a brief to begin.</p>
+        </div>
+        <div class="studio-panel">
+          <div class="studio-panel-heading"><h3>Generated draft</h3><span class="studio-count">Review before use</span></div>
+          <textarea id="contentOutput" class="content-output" rows="18" maxlength="20000" placeholder="Your generated content will appear here. You can edit it before copying or exporting." aria-label="Generated content"></textarea>
+          <div class="builder-actions">
+            <button class="secondary" id="copyContent" type="button" disabled>Copy draft</button>
+            <button class="secondary" id="downloadContent" type="button" disabled>Export TXT</button>
+            <button class="secondary" id="openWebsiteBuilder" type="button">Open Website Builder</button>
+          </div>
+        </div>
+      </div>
+      <p class="studio-hint">BITTU should use only the facts you provide. Missing prices, dates, contact details, reviews or claims must be left as placeholders—not invented.</p>
+    </section>
+
+    <section class="studio-section studio-workspace studio-view" id="promptLibrary" hidden>
+      <div class="studio-section-heading"><div><p class="eyebrow">04 · REUSABLE INSTRUCTIONS</p><h2>Prompt Library</h2></div><button class="secondary compact studio-view-back" type="button" data-studio-back>← All Studio tools</button></div>
+      <p class="studio-intro">Create a private collection of reusable prompts for your signed-in account on this browser. Use a saved prompt as the starting brief in Content Studio.</p>
+      <div class="studio-two-column">
+        <div class="studio-panel">
+          <form id="promptForm" class="studio-form">
+            <label for="promptName">Prompt name</label>
+            <input id="promptName" maxlength="60" placeholder="e.g. Simple Hindi explainer" required>
+            <label for="promptBody">Prompt instructions</label>
+            <textarea id="promptBody" rows="8" maxlength="4000" placeholder="Write the reusable instructions here…" required></textarea>
+            <button class="primary" type="submit">Save prompt</button>
+          </form>
+          <div class="template-row prompt-starter-row">
+            <label for="promptStarter">Quick-start prompt</label>
+            <select id="promptStarter">
+              <option value="">Choose a starter</option>
+              <option value="simple-hindi">Simple Hindi explainer</option>
+              <option value="social-caption">Social media caption</option>
+              <option value="blog-outline">Blog outline</option>
+              <option value="email-draft">Professional email draft</option>
+            </select>
+            <button class="secondary" id="addPromptStarter" type="button">Add starter</button>
+          </div>
+          <p id="promptStatus" class="studio-status" role="status" aria-live="polite">Saved prompts stay on this device.</p>
+        </div>
+        <div class="studio-panel">
+          <div class="studio-panel-heading"><h3>Your saved prompts</h3><span id="promptCount" class="studio-count">0 / 50</span></div>
+          <div id="promptList" class="prompt-list" aria-live="polite"></div>
+        </div>
+      </div>
+      <p class="studio-hint">Prompts are stored locally in this browser and are not cloud-synced. They are sent to BITTU only when you choose to use them in a task.</p>
     </section>
 
     <section class="studio-section studio-workspace studio-view" id="websiteBuilder" hidden>
