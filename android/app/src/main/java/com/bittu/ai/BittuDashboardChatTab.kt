@@ -48,14 +48,21 @@ internal fun BittuDashboard.renderChatTab() {
             }
             conversationView.text = transcript
             addView(ScrollView(activity).apply {
-                isFillViewport = true
+                // Keep long conversations readable on small phones. This nested
+                // scroller must participate in scrolling instead of clipping text.
+                isFillViewport = false
+                isNestedScrollingEnabled = true
+                isVerticalScrollBarEnabled = true
+                overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
                 addView(conversationView.apply {
+                    maxLines = Int.MAX_VALUE
+                    ellipsize = null
                     setTextColor(primaryText)
                     textSize = 14f
                     setLineSpacing(dp(4).toFloat(), 1.05f)
                     setPadding(dp(2), dp(4), dp(2), dp(4))
                 })
-            }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(290)))
+            }, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(360)))
         }
         pageBody.addView(chatCard, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
             topMargin = dp(11); bottomMargin = dp(8)
