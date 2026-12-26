@@ -1,62 +1,24 @@
-# BITTU Advanced Memory (Momo-inspired)
+# Momo-inspired memory upgrade for BITTU
 
-This is a native BITTU feature set. It does not deploy the separate Momo server and does not add another account/login system.
+This is a native BITTU implementation plan, not a deployment of the separate Momo server. Existing BITTU authentication, Supabase account isolation, chat history, request idempotency, and session memory remain authoritative.
 
-## Implemented API surface
+## Included in this first source change
 
-All endpoints require Authorization: Bearer <Supabase access token>. The server resolves the account from Supabase Auth and applies the shared per-account Valkey rate limiter. The client cannot supply a user_id.
+- A separate long-term memory table with types (fact, preference, episode, instruction), importance, tags, project scope, access metadata, and supersession links for version history.
+- PostgreSQL full-text search indexes for memory and document chunks. This is a keyless baseline; semantic/vector search is a later phase because it requires selecting and deploying an embedding model and managing vector dimensions.
+- Per-user profile storage.
+- Document registry and chunk storage for future searchable PDF, DOCX, CSV, URL, image/OCR, and audio/video-transcript ingestion.
+- RLS on every new table; users can only read and mutate their own rows. Existing chat tables are not changed.
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | /memory/items | Save a fact, preference, episode, or instruction |
-| GET | /memory/items | List latest saved memory items; optional project_tag and limit |
-| POST | /memory/search | Search saved memory using PostgreSQL full-text search |
-| DELETE | /memory/items/{id} | Forget one saved memory item |
-| GET | /memory/profile | Read the account's profile summary |
-| PUT | /memory/profile | Replace the account's profile summary |
-| POST | /knowledge/text | Store user-pasted text as overlapping searchable chunks |
-| GET | /knowledge/documents | List the account's knowledge documents |
-| POST | /knowledge/search | Search indexed knowledge chunks |
-| DELETE | /knowledge/documents/{id} | Delete a document and its chunks |
+## Required next implementation steps
 
-### Memory item example
+1. Add authenticated API routes for memory create/list/search/forget/profile and document ingestion/status/search.
+2. Add deterministic duplicate detection and contradiction/supersession handling. LLM-assisted inference must remain optional and must never silently overwrite a user's explicit memory.
+3. Add bounded document extraction/chunking and background processing with file-size/type limits.
+4. Add optional local or hosted embeddings and hybrid ranking only after a model/provider is selected.
+5. Add Android and Studio UI for memory controls, sources, and per-project scopes.
+6. Run migration on the dedicated BITTU Supabase project, then cross-account RLS tests, API tests, CI, and Samsung device checks.
 
-```json
-{
-  "content": "Explain mechanical engineering topics in simple Hindi.",
-  "project_tag": "polytechnic",
-  "memory_type": "preference",
-  "importance": 0.9,
-  "source": "user",
-  "tags": ["language", "study"]
-}
-```
+## Deployment safety
 
-### Knowledge text example
-
-```json
-{
-  "title": "Workshop Technology Notes",
-  "project_tag": "polytechnic",
-  "text": "Paste the notes or extracted text here..."
-}
-```
-
-The text endpoint accepts at most 100,000 characters and stores chunks of about 3,500 characters with overlap. It does not fetch URLs, upload binary files, or claim to parse PDF/DOCX/image/audio/video files. Those ingestion adapters remain future work. The existing /documents/analyze endpoint still processes PDFs transiently and does not persist their contents.
-
-## Search and memory behaviour
-
-The first release uses PostgreSQL full-text search with the simple text configuration. It is keyless and works without an external embedding API. It is not vector/semantic retrieval yet. Exact duplicate memory text is not stored again when found in the search candidates. Contradictory memories are never inferred from model output; callers must explicitly identify the prior memory through supersedes_id when replacing it.
-
-## Database rollout
-
-Migration: supabase/migrations/20261227020000_bittu_advanced_memory.sql.
-
-The migration creates the new memory, profile, document and chunk tables; enables and forces RLS; grants authenticated access; and adds two SECURITY INVOKER search functions. Every query is additionally scoped to the Supabase-authenticated user. Applying the migration is a separate deployment step and must be followed by cross-account negative tests. The source change alone does not make the feature live on Render/Supabase.
-
-## Remaining production work
-
-- Add Android and Studio screens for adding, inspecting, searching and deleting memories and knowledge.
-- Add true PDF/DOCX/CSV/URL/OCR/transcript ingestion with bounded parsers and explicit source metadata.
-- Add optional local or hosted embeddings for semantic/hybrid retrieval, after choosing and evaluating a model.
-- Run Python tests and CI, apply the migration to the dedicated BITTU Supabase project, verify RLS with two accounts, deploy the backend, and test on the Samsung device.
+The SQL migration is committed as source only. It has NOT been applied to Supabase, and no Render environment variable, database, production service, API key, or Android release was changed by this PR. Do not describe the advanced memory feature as live until the migration and API/UI phases are deployed and verified.
