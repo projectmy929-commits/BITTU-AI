@@ -107,26 +107,8 @@ def load_saved_routing(router: Any, redis_client: Any) -> bool:
         saved = json.loads(raw)
         if not isinstance(saved, dict):
             return False
-        provider_order = saved.get("provider_order")
-        if not isinstance(provider_order, list):
-            return False
-        # Existing saved settings predate the Gemini fallback. Bootstrap Gemini
-        # only when it is genuinely ready and no admin has explicitly managed
-        # the provider allow-list. New explicit admin choices remain authoritative.
-        managed = bool(saved.get("provider_order_managed", False))
-        auto_gemini = os.getenv("BITTU_GEMINI_AUTO_FALLBACK", "true").strip().lower() not in {
-            "0", "false", "off", "no"
-        }
-        gemini_status = (router.get_provider_status().get("gemini") or {})
-        if (
-            not managed
-            and auto_gemini
-            and gemini_status.get("available", False)
-            and "gemini" not in provider_order
-        ):
-            provider_order = [*provider_order, "gemini"]
         router.configure_routing(
-            provider_order=provider_order,
+            provider_order=saved.get("provider_order"),
             default_provider=saved.get("default_provider"),
             auto_route=saved.get("auto_route", True),
         )
@@ -144,7 +126,6 @@ def _save_routing(router: Any, redis_client: Any, order: list[str],
         "provider_order": order,
         "default_provider": default_provider,
         "auto_route": bool(auto_route),
-        "provider_order_managed": True,
     }
     previous = router.get_routing_status()
     try:
