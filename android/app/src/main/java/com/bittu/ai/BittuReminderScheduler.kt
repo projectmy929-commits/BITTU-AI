@@ -25,6 +25,8 @@ internal data class BittuScheduledReminder(
 internal object BittuReminderScheduleMath {
     private const val DAY_MILLIS = 24L * 60L * 60L * 1000L
 
+    fun shouldRetryAiTask(attempts: Int): Boolean = attempts in 1 until 3
+
     fun nextOccurrenceAfter(previousAt: Long, repeatEveryDays: Int, now: Long): Long {
         require(repeatEveryDays == 1 || repeatEveryDays == 7)
         val interval = repeatEveryDays * DAY_MILLIS
@@ -91,7 +93,11 @@ internal object BittuReminderScheduler {
     fun beginAiExecution(context: Context, id: String): BittuScheduledReminder? {
         val current = all(context)
         val reminder = current.firstOrNull { it.id == id } ?: return null
-        if (reminder.aiPrompt.isNullOrBlank() || reminder.executionAttempts >= 3) return null
+        if (reminder.aiPrompt.isNullOrBlank()) return null
+        if (reminder.executionAttempts >= 3) {
+            completeAiExecution(context, id, false)
+            return null
+        }
         val updated = reminder.copy(executionAttempts = reminder.executionAttempts + 1)
         persist(context, current.map { if (it.id == id) updated else it })
         return updated
@@ -115,6 +121,18 @@ internal object BittuReminderScheduler {
             }
         }
         return reminder
+    }
+
+    @Synchronized
+    fun deferAiExecution(context: Context, id: String, delayMillis: Long = 5L * 60L * 1000L): Boolean {
+        val current = all(context)
+        val reminder = current.firstOrNull { it.id == id } ?: return false
+        if (reminder.aiPrompt.isNullOrBlank()) return false
+        val delay = delayMillis.coerceIn(60_000L, 24L * 60L * 60L * 1000L)
+        val updated = reminder.copy(triggerAtMillis = System.currentTimeMillis() + delay)
+        persist(context, current.map { if (it.id == id) updated else it })
+        schedule(context, updated)
+        return true
     }
 
     @Synchronized
