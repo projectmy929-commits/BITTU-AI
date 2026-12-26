@@ -33,8 +33,9 @@ class TestAdvancedMemoryStore(unittest.TestCase):
         self.assertEqual(item["id"], "memory-id")
         args, kwargs = request.call_args
         self.assertEqual(args[0], "POST")
-        self.assertEqual(args[1], "https://example.supabase.co/rest/v1/bittu_memory_items")
-        self.assertEqual(kwargs["json"]["user_id"], self.user_id)
+        self.assertEqual(args[1], "https://example.supabase.co/rest/v1/rpc/save_bittu_memory_item")
+        self.assertEqual(kwargs["json"]["p_content"], "Prefers Hindi")
+        self.assertNotIn("user_id", kwargs["json"])
         self.assertEqual(kwargs["headers"]["Authorization"], "Bearer " + self.token)
 
     @patch("backend.cloud_memory.requests.request")
