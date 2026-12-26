@@ -1609,6 +1609,198 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
 
+    /** Save a structured, account-scoped memory item and create its vector when available. */
+    fun saveSemanticMemory(rawContent: String) {
+        val content = rawContent.trim()
+        if (content.length < 2) {
+            Toast.makeText(this, "Memory mein thoda aur detail likhein.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            showAuthScreen("Semantic Memory Vault use karne ke liye sign in karein.")
+            return
+        }
+        dashboard?.setThinking(true)
+        statusOrNull("Memory Vault mein save kar raha hoon…")
+        networkExecutor.execute {
+            try {
+                val token = authRepository.validAccessToken()
+                val result = postAdvancedMemoryRequest(
+                    "/memory/items",
+                    JSONObject()
+                        .put("content", content.take(8000))
+                        .put("project_tag", "default")
+                        .put("memory_type", "fact")
+                        .put("importance", 0.7)
+                        .put("source", "user"),
+                    token,
+                )
+                if (!result.optBoolean("success", false)) {
+                    throw java.io.IOException("BITTU ne memory save confirm nahi ki.")
+                }
+                val semantic = result.optBoolean("semantic_indexed", false)
+                runOnUiThread {
+                    statusOrNull(
+                        if (semantic) "Memory saved · semantic search ready."
+                        else "Memory saved · keyword search ready."
+                    )
+                    Toast.makeText(
+                        this,
+                        if (semantic) "Memory saved and vector indexed."
+                        else "Memory saved; semantic embedding unavailable, keyword search active.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } catch (error: Exception) {
+                val detail = error.message?.take(220) ?: "Memory save nahi ho paayi."
+                runOnUiThread {
+                    statusOrNull(detail)
+                    Toast.makeText(this, detail, Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                runOnUiThread { dashboard?.setThinking(false) }
+            }
+        }
+    }
+
+    /** Explicitly search both structured memories and uploaded Knowledge Vault documents. */
+    fun searchSemanticMemory(rawQuery: String) {
+        val query = rawQuery.trim()
+        if (query.length < 2) {
+            Toast.makeText(this, "Search ke liye kam se kam 2 characters likhein.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            showAuthScreen("Semantic Memory Search ke liye sign in karein.")
+            return
+        }
+        dashboard?.setThinking(true)
+        statusOrNull("Memory aur Knowledge Vault search ho rahe hain…")
+        networkExecutor.execute {
+            val sections = mutableListOf<String>()
+            try {
+                val token = authRepository.validAccessToken()
+
+                try {
+                    val memory = postAdvancedMemoryRequest(
+                        "/memory/search",
+                        JSONObject().put("query", query.take(500)).put("limit", 8),
+                        token,
+                    )
+                    val memoryMode = memory.optString("search_mode", "keyword_fallback")
+                    val items = memory.optJSONArray("items") ?: JSONArray()
+                    sections.add("SAVED MEMORY · " + memoryMode)
+                    if (items.length() == 0) {
+                        sections.add("Koi matching saved memory nahi mili.")
+                    } else {
+                        for (index in 0 until items.length()) {
+                            val item = items.optJSONObject(index) ?: continue
+                            val kind = item.optString("memory_type", "fact")
+                            val project = item.optString("project_tag", "default")
+                            val text = item.optString("content", "").take(900)
+                            if (text.isNotBlank()) {
+                                sections.add((index + 1).toString() + ". [" + kind + " · " + project + "] " + text)
+                            }
+                        }
+                    }
+                } catch (error: Exception) {
+                    sections.add("SAVED MEMORY · " + (error.message?.take(160) ?: "temporarily unavailable"))
+                }
+
+                try {
+                    val knowledge = postAdvancedMemoryRequest(
+                        "/knowledge/search",
+                        JSONObject().put("query", query.take(500)).put("limit", 6),
+                        token,
+                    )
+                    val knowledgeMode = knowledge.optString("search_mode", "keyword_fallback")
+                    val results = knowledge.optJSONArray("results") ?: JSONArray()
+                    sections.add("")
+                    sections.add("KNOWLEDGE DOCUMENTS · " + knowledgeMode)
+                    if (results.length() == 0) {
+                        sections.add("Koi matching document passage nahi mila.")
+                    } else {
+                        for (index in 0 until results.length()) {
+                            val item = results.optJSONObject(index) ?: continue
+                            val title = item.optString("document_title", "Saved document").take(100)
+                            val chunk = item.optInt("chunk_index", 0) + 1
+                            val text = item.optString("content", "").take(900)
+                            if (text.isNotBlank()) {
+                                sections.add((index + 1).toString() + ". " + title + " · part " + chunk + "\n" + text)
+                            }
+                        }
+                    }
+                } catch (error: Exception) {
+                    sections.add("KNOWLEDGE DOCUMENTS · " + (error.message?.take(160) ?: "temporarily unavailable"))
+                }
+
+                val output = sections.joinToString("\n\n").take(7000)
+                runOnUiThread {
+                    statusOrNull("Memory search complete.")
+                    val resultText = TextView(this).apply {
+                        text = output.ifBlank { "Koi result nahi mila." }
+                        textSize = 14f
+                        setTextColor(Color.WHITE)
+                        setPadding(36, 28, 36, 28)
+                    }
+                    val scroll = ScrollView(this).apply { addView(resultText) }
+                    AlertDialog.Builder(this)
+                        .setTitle("BITTU Memory Search")
+                        .setView(scroll)
+                        .setPositiveButton("Close", null)
+                        .show()
+                }
+            } catch (error: Exception) {
+                val detail = error.message?.take(220) ?: "Memory search fail hui."
+                runOnUiThread {
+                    statusOrNull(detail)
+                    Toast.makeText(this, detail, Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                runOnUiThread { dashboard?.setThinking(false) }
+            }
+        }
+    }
+
+    private fun postAdvancedMemoryRequest(
+        path: String,
+        payload: JSONObject,
+        token: String,
+    ): JSONObject {
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL("$API_BASE_URL$path").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 10000
+                readTimeout = 20000
+                doOutput = true
+                useCaches = false
+                setRequestProperty("Authorization", "Bearer $token")
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Connection", "close")
+            }
+            connection.outputStream.use {
+                it.write(payload.toString().toByteArray(Charsets.UTF_8))
+            }
+            val code = connection.responseCode
+            val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code == 401) {
+                throw SecurityException("BITTU sign-in expire ho gaya. Dobara sign in karein.")
+            }
+            if (code !in 200..299) {
+                val detail = runCatching { JSONObject(body).optString("detail") }.getOrNull()
+                throw java.io.IOException(
+                    detail?.takeIf { it.isNotBlank() } ?: "BITTU Memory API returned HTTP $code."
+                )
+            }
+            return JSONObject(body)
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
     private fun keepPickedUriPermission(uri: Uri, data: Intent?) {
         val flags = data?.flags?.and(Intent.FLAG_GRANT_READ_URI_PERMISSION) ?: 0
         if (flags != 0) {
