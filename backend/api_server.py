@@ -443,12 +443,9 @@ def chat(
             _routing_store_client(),
         )
         if routing_answer is not None:
-            cloud_memory.append_turn(
-                user_id, session_id, request_id, access_token, message, routing_answer
-            )
-            cloud_memory.complete_request(
+            cloud_memory.complete_turn(
                 user_id, session_id, request_id, access_token,
-                routing_answer, "routing-control", True,
+                message, routing_answer, "routing-control", True,
             )
             return ChatResponse(
                 success=True,
@@ -512,23 +509,26 @@ def chat(
         # provider placeholders remain in the idempotency record, not the prompt.
         persist_started = time.perf_counter()
         if success:
-            cloud_memory.append_turn(
+            cloud_memory.complete_turn(
                 user_id,
                 session_id,
                 request_id,
                 access_token,
                 message,
                 answer,
+                provider_name,
+                True,
             )
-        cloud_memory.complete_request(
-            user_id,
-            session_id,
-            request_id,
-            access_token,
-            answer,
-            provider_name,
-            success,
-        )
+        else:
+            cloud_memory.complete_request(
+                user_id,
+                session_id,
+                request_id,
+                access_token,
+                answer,
+                provider_name,
+                False,
+            )
         persist_ms = int((time.perf_counter() - persist_started) * 1000)
         total_ms = int((time.perf_counter() - request_started) * 1000)
         logger.info(
@@ -637,13 +637,14 @@ def chat_stream(
     def completed_stream(answer: str, provider_name: str, success: bool, persist: bool = True):
         """Replay cached/local answers through the same client-side streaming protocol."""
         if persist and success:
-            cloud_memory.append_turn(
-                user_id, session_id, request_id, access_token, message, answer
+            cloud_memory.complete_turn(
+                user_id, session_id, request_id, access_token,
+                message, answer, provider_name, True,
             )
-        if persist:
+        elif persist:
             cloud_memory.complete_request(
                 user_id, session_id, request_id, access_token,
-                answer, provider_name, success,
+                answer, provider_name, False,
             )
 
         def replay():
@@ -812,12 +813,9 @@ def chat_stream(
                 yield event("token", {"text": warning_addition})
 
             provider_name = request_brain.router.get_last_provider() or "unknown"
-            cloud_memory.append_turn(
-                user_id, session_id, request_id, access_token, message, answer
-            )
-            cloud_memory.complete_request(
+            cloud_memory.complete_turn(
                 user_id, session_id, request_id, access_token,
-                answer, provider_name, True,
+                message, answer, provider_name, True,
             )
             total_ms = int((time.perf_counter() - stream_started) * 1000)
             logger.info(
