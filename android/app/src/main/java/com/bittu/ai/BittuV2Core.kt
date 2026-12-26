@@ -156,6 +156,26 @@ class BittuV2Core(context: Context) {
         return session.transcript
     }
 
+    /** Remove one local transcript after the authenticated cloud delete succeeds. */
+    @Synchronized
+    fun deleteChatSession(id: String): Boolean {
+        val sessions = readChatSessions()
+        if (sessions.none { it.id == id }) return false
+        val remaining = sessions.filterNot { it.id == id }
+        if (sessionId == id) {
+            val nextId = remaining.firstOrNull()?.id
+                ?: ("bittu-v2-$profileId-" + UUID.randomUUID().toString())
+            val nextSessions = if (remaining.isEmpty()) {
+                listOf(BittuChatSession(nextId, "New chat", "", System.currentTimeMillis()))
+            } else remaining
+            prefs.edit().putString(activeChatKey(), nextId).apply()
+            writeChatSessions(nextSessions)
+        } else {
+            writeChatSessions(remaining)
+        }
+        return true
+    }
+
     /** Read-only Personal Mode and privacy details; profile switching is disabled. */
     fun showProfilePicker(context: Context, onChanged: (String) -> Unit) {
         val details = """
@@ -232,6 +252,40 @@ class BittuV2Core(context: Context) {
     }
 
     fun memoryContext(): String = memoryItems().joinToString("\n").take(4000)
+
+    private val memorySavePrefixes = listOf(
+        "bittu yaad rakhna", "bittu yaad rakh lo",
+        "please remember that", "remember this", "remember that",
+        "yaad rakhna", "yaad rakh lo", "ye baat yaad rakhna",
+        "इसे याद रखना", "यह याद रखना", "याद रखना", "याद रख लो"
+    )
+
+    private fun normalizeMemoryCommand(value: String): String = value
+        .lowercase(Locale.ROOT)
+        .replace(Regex("[,.!?।:;]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+    fun isMemorySaveCommand(value: String): Boolean {
+        val normalized = normalizeMemoryCommand(value)
+        return memorySavePrefixes.any { normalized == it || normalized.startsWith("$it ") }
+    }
+
+    fun isMemoryClearCommand(value: String): Boolean {
+        val normalized = normalizeMemoryCommand(value)
+        return listOf(
+            "sab bhool jao", "memory clear", "clear my memory",
+            "forget everything", "meri memory mita", "yaade mita", "यादें मिटा", "सब भूल जाओ"
+        ).any { normalized.contains(it) }
+    }
+
+    private fun stripMemorySavePrefix(raw: String, prefix: String): String {
+        val separator = """[\\s,;:!?।.-]+"""
+        val pattern = prefix.split(" ").joinToString(separator) { Regex.escape(it) }
+        val matcher = Regex("""^\\s*$pattern(?=$|[\\s,;:!?।.-])""", RegexOption.IGNORE_CASE)
+        val match = matcher.find(raw) ?: return raw.trim()
+        return raw.substring(match.range.last + 1).trim().trimStart(':', '-', ',', ';', ' ')
+    }
 
 
     /**
@@ -324,10 +378,7 @@ class BittuV2Core(context: Context) {
         if (original.isBlank()) return null
         calculateOffline(original)?.let { return it }
 
-        val q = original.lowercase(Locale.ROOT)
-            .replace(Regex("[,.!?।]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
+        val q = normalizeMemoryCommand(original)
 
         if (containsAny(q, listOf(
                 "mai kon hu", "main kon hu", "main kaun hu", "mai kaun hu",
@@ -361,16 +412,9 @@ class BittuV2Core(context: Context) {
             return "Arre, roast mode ON ho gaya kya? 😄 Chalo, ab seedha aur sahi jawab deti hoon."
         }
 
-        val rememberPrefixes = listOf(
-            "bittu yaad rakhna", "bittu yaad rakh lo",
-            "please remember that", "remember this", "remember that",
-            "yaad rakhna", "yaad rakh lo", "ye baat yaad rakhna",
-            "इसे याद रखना", "यह याद रखना", "याद रखना", "याद रख लो"
-        )
-        val prefix = rememberPrefixes.firstOrNull { q.startsWith(it) }
+        val prefix = memorySavePrefixes.firstOrNull { q == it || q.startsWith("$it ") }
         if (prefix != null) {
-            val originalPrefix = original.take(prefix.length)
-            return remember(original.drop(originalPrefix.length).trim().trimStart(':', '-', ' '))
+            return remember(stripMemorySavePrefix(original, prefix))
         }
 
         if (containsAny(q, listOf(
