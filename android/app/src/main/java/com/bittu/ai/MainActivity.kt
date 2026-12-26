@@ -502,7 +502,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             onDeleteAccount = { confirmDeleteAccount() },
             onLoadMemory = { bittuCore.memoryItems() },
             onDeleteMemory = { note, callback -> deleteMemoryItem(note, callback) },
-            onSignIn = { showAuthScreen("Sign in to unlock BITTU cloud AI and memory.") }
+            onSignIn = { showAuthScreen("Sign in to unlock BITTU cloud AI and memory.") },
+            onLoadAdvancedMemories = { callback -> loadAdvancedMemoryItems(callback) },
+            onSaveAdvancedMemory = { note, projectTag, callback ->
+                saveAdvancedMemoryItem(note, projectTag, callback)
+            },
+            onDeleteAdvancedMemoryItem = { itemId, callback ->
+                deleteAdvancedMemoryItem(itemId, callback)
+            },
+            onSearchAdvancedMemory = { query, projectTag, callback ->
+                searchAdvancedMemoryItems(query, projectTag, callback)
+            }
         )
         bittuCore.saveChatTranscript(conversation.text.toString())
         setContentView(dashboard!!.create())
@@ -675,6 +685,149 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+
+    private fun advancedMemoryRequest(
+        method: String,
+        path: String,
+        payload: JSONObject? = null
+    ): JSONObject {
+        var connection: HttpURLConnection? = null
+        try {
+            val token = authRepository.validAccessToken()
+            connection = (URL(API_BASE_URL + path).openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                connectTimeout = 10000
+                readTimeout = 15000
+                useCaches = false
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Authorization", "Bearer $token")
+                if (payload != null) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+            }
+            if (payload != null) {
+                connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) {
+                val safeDetail = runCatching {
+                    JSONObject(responseText).optString("detail").take(180)
+                }.getOrDefault("")
+                throw IllegalStateException(
+                    safeDetail.ifBlank { "BITTU memory service returned HTTP $code." }
+                )
+            }
+            return if (responseText.isBlank()) JSONObject() else JSONObject(responseText)
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun parseAdvancedMemoryItems(response: JSONObject): List<BittuAdvancedMemoryItem> {
+        val rows = response.optJSONArray("items") ?: response.optJSONArray("results") ?: JSONArray()
+        return (0 until rows.length()).mapNotNull { index ->
+            val row = rows.optJSONObject(index) ?: return@mapNotNull null
+            val id = row.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            BittuAdvancedMemoryItem(
+                id = id,
+                content = row.optString("content"),
+                memoryType = row.optString("memory_type", "fact"),
+                projectTag = row.optString("project_tag", "default"),
+                importance = row.optDouble("importance", 0.5)
+            )
+        }
+    }
+
+    private fun loadAdvancedMemoryItems(callback: AdvancedMemoryLoadCallback) {
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            callback(emptyList(), "Advanced cloud memory ke liye sign in karein.")
+            return
+        }
+        networkExecutor.execute {
+            try {
+                val response = advancedMemoryRequest("GET", "/memory/items?limit=50")
+                val items = parseAdvancedMemoryItems(response)
+                runOnUiThread { callback(items, null) }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    callback(emptyList(), error.message ?: "Saved memories load nahi hui.")
+                }
+            }
+        }
+    }
+
+    private fun saveAdvancedMemoryItem(
+        content: String,
+        projectTag: String,
+        callback: (Boolean, String?) -> Unit
+    ) {
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            callback(false, "Cloud long-term memory ke liye sign in karein.")
+            return
+        }
+        networkExecutor.execute {
+            try {
+                val payload = JSONObject()
+                    .put("content", content.take(8000))
+                    .put("project_tag", projectTag.take(80).ifBlank { "default" })
+                    .put("memory_type", "fact")
+                    .put("importance", 0.7)
+                    .put("source", "user")
+                advancedMemoryRequest("POST", "/memory/items", payload)
+                runOnUiThread { callback(true, null) }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    callback(false, error.message ?: "Memory save nahi hui.")
+                }
+            }
+        }
+    }
+
+    private fun deleteAdvancedMemoryItem(
+        itemId: String,
+        callback: (Boolean) -> Unit
+    ) {
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            callback(false)
+            return
+        }
+        networkExecutor.execute {
+            val deleted = runCatching {
+                val safeId = Uri.encode(itemId)
+                advancedMemoryRequest("DELETE", "/memory/items/$safeId")
+                true
+            }.getOrDefault(false)
+            runOnUiThread { callback(deleted) }
+        }
+    }
+
+    private fun searchAdvancedMemoryItems(
+        query: String,
+        projectTag: String,
+        callback: AdvancedMemoryLoadCallback
+    ) {
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            callback(emptyList(), "Search ke liye sign in karein.")
+            return
+        }
+        networkExecutor.execute {
+            try {
+                val payload = JSONObject()
+                    .put("query", query.take(500))
+                    .put("project_tag", projectTag.take(80).ifBlank { "default" })
+                    .put("limit", 30)
+                val response = advancedMemoryRequest("POST", "/memory/search", payload)
+                runOnUiThread { callback(parseAdvancedMemoryItems(response), null) }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    callback(emptyList(), error.message ?: "Memory search nahi ho paayi.")
+                }
+            }
+        }
+    }
 
     private fun deleteMemoryItem(note: String, callback: (Boolean) -> Unit) {
         if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
