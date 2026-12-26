@@ -22,7 +22,7 @@ logger = logging.getLogger("BITTU.KNOWLEDGE")
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_EXTRACTED_CHARS = 150_000
 VECTOR_DIMENSIONS = 1536
-DEFAULT_EMBEDDING_MODEL = "nvidia/nemotron-3.5-embed-1b:free"
+DEFAULT_EMBEDDING_MODEL = "nvidia/nemotron-3.5-embed-8b:free"
 
 SUPPORTED_FORMATS = {
     ".pdf": "pdf",
