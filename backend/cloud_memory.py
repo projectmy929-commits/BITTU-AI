@@ -444,6 +444,20 @@ class CloudMemoryStore:
         )
         self._request("DELETE", path, user_id, session_id, access_token, prefer="return=minimal")
 
+    def mark_memory_item_superseded(
+        self, user_id: str, session_id: str, access_token: str, item_id: str
+    ) -> None:
+        path = (
+            "bittu_memory_items?user_id=eq." + quote(user_id, safe="")
+            + "&id=eq." + quote(item_id, safe="")
+            + "&is_latest=eq.true"
+        )
+        self._request(
+            "PATCH", path, user_id, session_id, access_token,
+            {"is_latest": False, "updated_at": datetime.now(timezone.utc).isoformat()},
+            "return=minimal",
+        )
+
     def get_user_profile(
         self, user_id: str, session_id: str, access_token: str
     ) -> Dict[str, Any]:
