@@ -120,3 +120,16 @@ button.studio-launch-card:hover{transform:translateY(-3px);border-color:var(--ac
 .role-heading{margin-top:28px}
 @media(max-width:900px){.studio-launch-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:620px){.command-tabs{justify-content:flex-start;order:3;width:100%;overflow-x:auto;flex-wrap:nowrap;padding:2px 0 5px}.command-tab{flex:0 0 auto}.command-topbar{align-items:flex-start}.studio-launch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.studio-launch-card{aspect-ratio:1/1;padding:14px}.studio-hero{padding-top:25px}}
+
+/* Content Studio and reusable prompt library */
+.content-output{box-sizing:border-box;width:100%;min-height:380px;resize:vertical;border:1px solid var(--border);border-radius:12px;background:#090f20;color:var(--text);font:13px/1.65 inherit;padding:13px;outline:none}
+.content-output:focus{border-color:var(--accent-soft);box-shadow:0 0 0 2px #6b7dff24}
+.content-output::placeholder{color:var(--muted)}
+.prompt-list{display:flex;flex-direction:column;gap:9px;max-height:560px;overflow:auto}
+.prompt-item{border:1px solid var(--border);border-radius:13px;background:#0b1225;padding:12px;display:flex;flex-direction:column;gap:9px}
+.prompt-item strong{font-size:13px;overflow-wrap:anywhere}
+.prompt-item p{font-size:11px;line-height:1.6;color:var(--muted);margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:105px;overflow:hidden}
+.prompt-actions{display:flex;gap:7px;flex-wrap:wrap}
+.prompt-actions button{font-size:11px}
+.prompt-starter-row{grid-template-columns:1fr auto}
+@media(max-width:620px){.content-output{min-height:300px}.prompt-starter-row{grid-template-columns:1fr}}

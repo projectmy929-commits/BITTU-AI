@@ -55,6 +55,15 @@ const templates = {
 let activeSession = null;
 let currentUserId = "";
 let agents = [];
+let savedPrompts = [];
+const MAX_SAVED_PROMPTS = 50;
+const promptStarters = {
+  "simple-hindi": { name:"Simple Hindi explainer", body:"Explain this topic in simple Hindi. Keep important technical words in English in brackets, use one everyday example, and finish with a short recap." },
+  "social-caption": { name:"Social media caption", body:"Create an original, concise social media caption for the audience and topic I provide. Use a natural hook, clear value and a relevant call to action. Do not invent facts or results." },
+  "blog-outline": { name:"Blog outline", body:"Create a useful blog outline with a clear title, audience, introduction, logical headings, key points and conclusion. Mark unsupported facts as questions or placeholders." },
+  "email-draft": { name:"Professional email draft", body:"Draft a polite, clear professional email using only the facts I provide. Use placeholders for missing names, dates, amounts or commitments." }
+};
+
 const status = (id, message, isError = false) => {
   const node = $(id);
   if (!node) return;
@@ -63,10 +72,13 @@ const status = (id, message, isError = false) => {
   node.classList.toggle("success", !isError);
 };
 function setStudioView(view, updateLocation = true) {
-  const normalized = view === "agents" || view === "website-builder" ? view : "home";
+  const allowed = ["home", "agents", "website-builder", "content-studio", "prompt-library"];
+  const normalized = allowed.includes(view) ? view : "home";
   $("studioHome").hidden = normalized !== "home";
   $("agentStudio").hidden = normalized !== "agents";
   $("websiteBuilder").hidden = normalized !== "website-builder";
+  $("contentStudio").hidden = normalized !== "content-studio";
+  $("promptLibrary").hidden = normalized !== "prompt-library";
   if (updateLocation) {
     const suffix = normalized === "home" ? "./studio.html" : "#" + normalized;
     window.history.replaceState(null, "", suffix);
@@ -256,6 +268,93 @@ $("addTemplate").addEventListener("click", () => {
   status("agentRunStatus", template.name + " added.", false);
 });
 
+
+const promptStorageKey = () => "bittu_studio_prompts_v1_" + currentUserId;
+function loadSavedPrompts() {
+  try {
+    const value = JSON.parse(localStorage.getItem(promptStorageKey()) || "[]");
+    if (!Array.isArray(value)) return [];
+    return value.filter((item) => item && typeof item.id === "string" &&
+      typeof item.name === "string" && item.name.trim() && item.name.length <= 60 &&
+      typeof item.body === "string" && item.body.trim() && item.body.length <= 4000
+    ).slice(0, MAX_SAVED_PROMPTS);
+  } catch { return []; }
+}
+function persistSavedPrompts() {
+  try {
+    localStorage.setItem(promptStorageKey(), JSON.stringify(savedPrompts.slice(0, MAX_SAVED_PROMPTS)));
+    return true;
+  } catch {
+    status("promptStatus", "Browser storage is unavailable or full. Remove old prompts or free device storage.", true);
+    return false;
+  }
+}
+function renderSavedPrompts() {
+  const list = $("promptList");
+  if (!list) return;
+  list.replaceChildren();
+  $("promptCount").textContent = savedPrompts.length + " / " + MAX_SAVED_PROMPTS;
+  if (!savedPrompts.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-agents";
+    empty.textContent = "No saved prompts yet. Create one or add a quick-start starter.";
+    list.appendChild(empty);
+    return;
+  }
+  for (const prompt of savedPrompts) {
+    const card = document.createElement("article");
+    card.className = "prompt-item";
+    const name = document.createElement("strong");
+    name.textContent = prompt.name;
+    const body = document.createElement("p");
+    body.textContent = prompt.body;
+    const actions = document.createElement("div");
+    actions.className = "prompt-actions";
+    const use = document.createElement("button");
+    use.type = "button"; use.className = "secondary compact"; use.textContent = "Use in Content";
+    use.addEventListener("click", () => {
+      $("contentBrief").value = prompt.body + "\n\nMy specific brief: ";
+      setStudioView("content-studio");
+      $("contentBrief").focus();
+      status("contentStatus", "Prompt loaded. Add your specific details, then generate.");
+    });
+    const copy = document.createElement("button");
+    copy.type = "button"; copy.className = "secondary compact"; copy.textContent = "Copy";
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(prompt.body);
+        status("promptStatus", "Prompt copied.");
+      } catch {
+        $("promptBody").value = prompt.body;
+        $("promptBody").focus();
+        $("promptBody").select();
+        status("promptStatus", "Clipboard unavailable. Prompt selected in the editor; copy it manually.");
+      }
+    });
+    const remove = document.createElement("button");
+    remove.type = "button"; remove.className = "secondary compact danger"; remove.textContent = "Delete";
+    remove.addEventListener("click", () => {
+      savedPrompts = savedPrompts.filter((item) => item.id !== prompt.id);
+      persistSavedPrompts();
+      renderSavedPrompts();
+      status("promptStatus", "Prompt deleted from this browser.");
+    });
+    actions.append(use, copy, remove);
+    card.append(name, body, actions);
+    list.appendChild(card);
+  }
+}
+function savePrompt(name, body) {
+  const cleanName = String(name || "").trim();
+  const cleanBody = String(body || "").trim();
+  if (!cleanName || !cleanBody) return status("promptStatus", "Enter both a prompt name and instructions.", true);
+  if (savedPrompts.length >= MAX_SAVED_PROMPTS) return status("promptStatus", "Prompt library is full. Delete one first.", true);
+  savedPrompts.unshift({ id: crypto.randomUUID(), name: cleanName.slice(0, 60), body: cleanBody.slice(0, 4000), createdAt: Date.now() });
+  if (!persistSavedPrompts()) { savedPrompts.shift(); return; }
+  renderSavedPrompts();
+  status("promptStatus", "Prompt saved on this device.");
+}
+
 function getStudioSessionId() {
   let id = localStorage.getItem(sessionKey());
   if (!id) {
@@ -339,6 +438,88 @@ $("runAgent").addEventListener("click", async () => {
     button.disabled = false;
   }
 });
+
+
+$("promptForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  savePrompt($("promptName").value, $("promptBody").value);
+  $("promptForm").reset();
+});
+$("addPromptStarter").addEventListener("click", () => {
+  const starter = promptStarters[$("promptStarter").value];
+  if (!starter) return status("promptStatus", "Choose a starter first.", true);
+  if (savedPrompts.some((item) => item.name === starter.name)) return status("promptStatus", "This starter is already saved.", true);
+  savePrompt(starter.name, starter.body);
+  $("promptStarter").value = "";
+});
+$("contentForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const brief = $("contentBrief").value.trim();
+  if (!brief) return status("contentStatus", "Describe what you need first.", true);
+  const button = $("generateContent");
+  button.disabled = true;
+  $("contentOutput").value = "";
+  $("copyContent").disabled = true;
+  $("downloadContent").disabled = true;
+  status("contentStatus", "BITTU is preparing your draft…");
+  try {
+    const prompt = [
+      "You are BITTU Content Studio. Create original content for the user's request.",
+      "Return the requested content directly, with clear formatting. Do not copy or imitate a living creator's distinctive style.",
+      "Use only facts provided by the user. Never invent prices, dates, contact details, testimonials, credentials, statistics or results. Put [placeholder] where information is missing.",
+      "If the task asks for factual or current claims, label uncertainty and do not pretend to have verified sources unless sources are actually supplied in the context.",
+      "Content type: " + $("contentType").value,
+      "Audience: " + ($("contentAudience").value.trim() || "Not specified"),
+      "Tone: " + $("contentTone").value,
+      "User brief:\n" + brief
+    ].join("\n\n");
+    const answer = await callBittu(prompt);
+    $("contentOutput").value = answer;
+    $("copyContent").disabled = !answer.trim();
+    $("downloadContent").disabled = !answer.trim();
+    status("contentStatus", "Draft generated. Review and edit it before sharing.");
+  } catch (error) {
+    status("contentStatus", error.message || "Content generation failed.", true);
+  } finally {
+    button.disabled = false;
+  }
+});
+$("copyContent").addEventListener("click", async () => {
+  const value = $("contentOutput").value.trim();
+  if (!value) return;
+  try {
+    await navigator.clipboard.writeText(value);
+    status("contentStatus", "Draft copied to clipboard.");
+  } catch {
+    $("contentOutput").focus();
+    $("contentOutput").select();
+    status("contentStatus", "Clipboard unavailable. Draft selected; copy it manually.");
+  }
+});
+$("downloadContent").addEventListener("click", () => {
+  const value = $("contentOutput").value.trim();
+  if (!value) return;
+  const blob = new Blob([value], { type:"text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "bittu-content-draft.txt";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  status("contentStatus", "Draft exported as a TXT file.");
+});
+$("saveContentPrompt").addEventListener("click", () => {
+  const brief = $("contentBrief").value.trim();
+  if (!brief) return status("contentStatus", "Write a brief before saving it as a prompt.", true);
+  const name = window.prompt("Name this reusable prompt (up to 60 characters):");
+  if (name === null) return;
+  const before = savedPrompts.length;
+  savePrompt(name, brief);
+  if (savedPrompts.length > before) status("contentStatus", "Brief saved in your Prompt Library.");
+});
+$("openWebsiteBuilder").addEventListener("click", () => setStudioView("website-builder"));
 
 $("websiteForm").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -424,9 +605,13 @@ async function verifySession() {
   $("studioIdentity").classList.add("online");
   agents = loadAgents();
   renderAgents();
+  savedPrompts = loadSavedPrompts();
+  renderSavedPrompts();
 }
 
 await verifySession();
+const initialView = window.location.hash.replace(/^#/, "");
+if (initialView) setStudioView(initialView, false);
 
 supabase.auth.onAuthStateChange((_event, session) => {
   if (!session) {
@@ -438,6 +623,8 @@ supabase.auth.onAuthStateChange((_event, session) => {
     currentUserId = session.user.id;
     agents = loadAgents();
     renderAgents();
+    savedPrompts = loadSavedPrompts();
+    renderSavedPrompts();
   }
   $("studioIdentity").textContent = session.user?.email || "Signed in";
   $("studioIdentity").classList.add("online");
