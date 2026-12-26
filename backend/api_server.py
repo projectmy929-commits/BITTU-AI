@@ -556,7 +556,8 @@ def chat(
         merged_memory = _merge_memory(
             cloud_profile_memory, request.memory_context or ""
         )
-        merged_memory = _merge_memory(merged_memory, retrieved_memory_context)
+        # Put the turn-relevant retrieved facts first within the existing 4k prompt budget.
+        merged_memory = _merge_memory(retrieved_memory_context, merged_memory)
         if merged_memory and merged_memory != cloud_profile_memory:
             cloud_memory.save_memory(
                 user_id, session_id, access_token, merged_memory
