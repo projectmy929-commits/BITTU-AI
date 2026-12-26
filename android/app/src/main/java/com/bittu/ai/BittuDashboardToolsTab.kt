@@ -3,6 +3,7 @@ package com.bittu.ai
 import android.graphics.Color
 import android.view.View
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.Toast
 
@@ -15,6 +16,64 @@ internal fun BittuDashboard.renderToolsTab() {
             cyan,
             "⌘"
         ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(10) })
+        val commandNav = HorizontalScrollView(activity).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+        }
+        val commandNavRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val navItems = listOf(
+            "✦ AI Agents" to { openPage("creator") },
+            "▦ All Features" to { openPage("labs") },
+            "▣ Content" to { openPage("prompt_lab") },
+            "♧ Prompts" to { openPage("prompt_lab") },
+            "◷ Scheduler" to { Toast.makeText(activity, "Scheduler abhi connected nahi hai; ise live feature ke roop mein enable nahi kiya gaya.", Toast.LENGTH_LONG).show() },
+            "Chat" to { openPage("chat") }
+        )
+        navItems.forEachIndexed { index, item ->
+            commandNavRow.addView(pill(item.first, if (index == 0) blue else surface).apply {
+                setOnClickListener { item.second() }
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            }, lp(-2, dp(42)).apply {
+                rightMargin = dp(6)
+            })
+        }
+        commandNav.addView(commandNavRow)
+        pageBody.addView(commandNav, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
+            bottomMargin = dp(12)
+        })
+
+        pageBody.addView(label("SPECIALIST AI TEAM", 11f, cyan, true).apply {
+            setPadding(0, dp(4), 0, dp(8))
+        })
+        val specialistAgents = listOf(
+            "Brand Strategist" to "brand-strategist",
+            "Content Creator" to "content-creator",
+            "Social Media Manager" to "social-media-manager",
+            "E-commerce Optimizer" to "etsy-optimizer",
+            "Email Marketing" to "email-marketing",
+            "Visual Designer" to "visual-designer",
+            "Analytics Assistant" to "analytics-assistant",
+            "Launch Coordinator" to "launch-coordinator",
+            "Community Manager" to "community-manager",
+            "Course Creator" to "course-creator"
+        )
+        specialistAgents.chunked(2).forEach { pair ->
+            val cardRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            pair.forEach { (agentName, templateId) ->
+                val tile = moduleCard(agentName, "Tap to add this specialist agent", blue) {
+                    addAgentTemplate(templateId)
+                }
+                cardRow.addView(tile, LinearLayout.LayoutParams(0, dp(105), 1f).apply {
+                    setMargins(0, 0, dp(7), dp(7))
+                })
+            }
+            pageBody.addView(cardRow, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2))
+        }
+
         pageBody.addView(label("Command Mode", 24f, primaryText, true))
         pageBody.addView(label(
             "Hindi, Hinglish ya English mein command likhein. Phone actions local router se chalti hain.",
