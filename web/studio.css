@@ -133,3 +133,10 @@ button.studio-launch-card:hover{transform:translateY(-3px);border-color:var(--ac
 .prompt-actions button{font-size:11px}
 .prompt-starter-row{grid-template-columns:1fr auto}
 @media(max-width:620px){.content-output{min-height:300px}.prompt-starter-row{grid-template-columns:1fr}}
+
+/* Browser reminder scheduler */
+#reminderAt{color-scheme:dark}
+.reminder-item{border:1px solid var(--border);border-radius:13px;background:#0b1225;padding:12px;display:flex;flex-direction:column;gap:8px}
+.reminder-item strong{font-size:13px;overflow-wrap:anywhere}
+.reminder-item p{font-size:11px;color:var(--muted);line-height:1.5;margin:0}
+.reminder-item button{align-self:flex-start}
