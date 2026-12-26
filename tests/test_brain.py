@@ -235,6 +235,10 @@ class TestBITTUBrain(unittest.TestCase):
         self.assertFalse(AIBrain.needs_web_search("movie kya hoti hai?"))
         self.assertFalse(AIBrain.needs_web_search("explain film history"))
         self.assertTrue(AIBrain.needs_web_search("What is the weather in Delhi?"))
+        self.assertFalse(AIBrain.needs_web_search("What is Pascal's law?"))
+        self.assertFalse(AIBrain.needs_web_search("Define thermodynamics"))
+        self.assertFalse(AIBrain.needs_web_search("How many laws of motion are there?"))
+        self.assertFalse(AIBrain.needs_web_search("Compare internal combustion engines"))
 
     def test_explicit_search_and_factual_lookup_trigger_search(self):
         from brain.ai_brain import AIBrain
