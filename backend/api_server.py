@@ -90,7 +90,7 @@ ai_brain = AIBrain(
     ai_mode=os.getenv("AI_MODE", "online"),
 )
 cloud_memory = CloudMemoryStore()
-embedding_service = EmbeddingService(timeout=5.5)
+embedding_service = EmbeddingService(timeout=3.0)
 
 
 def _routing_store_client():
