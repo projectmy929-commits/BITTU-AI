@@ -253,39 +253,11 @@ class BittuV2Core(context: Context) {
 
     fun memoryContext(): String = memoryItems().joinToString("\n").take(4000)
 
-    private val memorySavePrefixes = listOf(
-        "bittu yaad rakhna", "bittu yaad rakh lo",
-        "please remember that", "remember this", "remember that",
-        "yaad rakhna", "yaad rakh lo", "ye baat yaad rakhna",
-        "इसे याद रखना", "यह याद रखना", "याद रखना", "याद रख लो"
-    )
+    fun isMemorySaveCommand(value: String): Boolean =
+        BittuMemoryCommandParser.isSaveCommand(value)
 
-    private fun normalizeMemoryCommand(value: String): String = value
-        .lowercase(Locale.ROOT)
-        .replace(Regex("[,.!?।:;]"), " ")
-        .replace(Regex("\\s+"), " ")
-        .trim()
-
-    fun isMemorySaveCommand(value: String): Boolean {
-        val normalized = normalizeMemoryCommand(value)
-        return memorySavePrefixes.any { normalized == it || normalized.startsWith("$it ") }
-    }
-
-    fun isMemoryClearCommand(value: String): Boolean {
-        val normalized = normalizeMemoryCommand(value)
-        return listOf(
-            "sab bhool jao", "memory clear", "clear my memory",
-            "forget everything", "meri memory mita", "yaade mita", "यादें मिटा", "सब भूल जाओ"
-        ).any { normalized.contains(it) }
-    }
-
-    private fun stripMemorySavePrefix(raw: String, prefix: String): String {
-        val separator = """[\s,;:!?।.-]+"""
-        val pattern = prefix.split(" ").joinToString(separator) { Regex.escape(it) }
-        val matcher = Regex("""^\s*$pattern(?=$|[\s,;:!?।.-])""", RegexOption.IGNORE_CASE)
-        val match = matcher.find(raw) ?: return raw.trim()
-        return raw.substring(match.range.last + 1).trim().trimStart(':', '-', ',', ';', ' ')
-    }
+    fun isMemoryClearCommand(value: String): Boolean =
+        BittuMemoryCommandParser.isClearCommand(value)
 
 
     /**
@@ -378,7 +350,7 @@ class BittuV2Core(context: Context) {
         if (original.isBlank()) return null
         calculateOffline(original)?.let { return it }
 
-        val q = normalizeMemoryCommand(original)
+        val q = BittuMemoryCommandParser.normalize(original)
 
         if (containsAny(q, listOf(
                 "mai kon hu", "main kon hu", "main kaun hu", "mai kaun hu",
@@ -412,10 +384,7 @@ class BittuV2Core(context: Context) {
             return "Arre, roast mode ON ho gaya kya? 😄 Chalo, ab seedha aur sahi jawab deti hoon."
         }
 
-        val prefix = memorySavePrefixes.firstOrNull { q == it || q.startsWith("$it ") }
-        if (prefix != null) {
-            return remember(stripMemorySavePrefix(original, prefix))
-        }
+        BittuMemoryCommandParser.savedContent(original)?.let { return remember(it) }
 
         if (containsAny(q, listOf(
                 "kya yaad hai", "mujhe kya yaad", "meri memory dikhao",
