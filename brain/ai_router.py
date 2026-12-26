@@ -1,10 +1,9 @@
 """
 BITTU AI - Configurable AI Router.
 
-BITTU V1 routing is intentionally independent from the separate HAPI-1 project.
 Registered providers can be enabled only by the verified administrator when server-side
 credentials are configured. Automatic routing prefers ready enabled providers and
-falls back in the persisted provider order. HAPI is always excluded.
+falls back in the persisted provider order.
 """
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import os
@@ -14,9 +13,6 @@ from brain.providers import create_provider, get_provider_names
 
 
 DEFAULT_PROVIDER_ORDER = ("custom", "openrouter")
-# HAPI-1 is a separate future project and must never be loaded or routed by BITTU V1.
-EXCLUDED_PROVIDER_NAMES = frozenset({"hapi"})
-
 
 class AIRouter:
     """Route prompts through only the explicitly enabled server-side providers."""
@@ -36,7 +32,7 @@ class AIRouter:
             configured_order = os.getenv(
                 "AI_PROVIDER_ORDER", ",".join(DEFAULT_PROVIDER_ORDER)
             ).split(",")
-        supported = set(get_provider_names()) - EXCLUDED_PROVIDER_NAMES
+        supported = set(get_provider_names())
         self.provider_order = tuple(dict.fromkeys(
             name.strip().lower()
             for name in configured_order
@@ -44,7 +40,6 @@ class AIRouter:
         ))
         if not self.provider_order:
             self.provider_order = DEFAULT_PROVIDER_ORDER
-        # Ignore stale HAPI defaults as well as HAPI entries in the provider order.
         self.default_provider = (
             requested_default
             if requested_default in self.provider_order
@@ -60,8 +55,6 @@ class AIRouter:
     def _load_providers(self) -> None:
         """Load providers without requiring every provider key to be configured."""
         for name in get_provider_names():
-            if name in EXCLUDED_PROVIDER_NAMES:
-                continue
             try:
                 settings = self.provider_settings.get(name, {})
                 self.providers[name] = create_provider(name, **settings)
@@ -74,7 +67,7 @@ class AIRouter:
         default_provider: Optional[str] = None,
         auto_route: Optional[bool] = None,
     ) -> Dict[str, Any]:
-        """Apply a validated routing policy without accepting secrets or HAPI."""
+        """Apply a validated routing policy without accepting secrets or unknown providers."""
         supported = set(get_provider_names()) - EXCLUDED_PROVIDER_NAMES
         requested = provider_order if provider_order is not None else list(self.provider_order)
         normalized = list(dict.fromkeys(
@@ -186,7 +179,7 @@ class AIRouter:
                 system_prompt=system_prompt,
                 model_override=selected_model,
             )
-        elif system_prompt and selected in {"hapi", "custom", "openrouter"}:
+        elif system_prompt and selected in {"custom", "openrouter"}:
             answer = instance.generate(prompt, system_prompt=system_prompt)
         else:
             answer = instance.generate(prompt)
