@@ -343,22 +343,20 @@ class WebSearch:
 
         query = query.strip()
         categories = self._categories_for_query(query)
+        # Prefer the fast public RSS source for news; SearXNG remains the
+        # fallback if RSS is unavailable or returns no usable items.
+        if categories == "general,news":
+            rss_result = self._search_google_news_rss(query, max_results)
+            if rss_result.get("success"):
+                logger.info("search_primary=google_news_rss")
+                return rss_result
         if self.searxng_base_url:
             result = self._search_searxng(query, max_results, categories=categories)
             if result.get("success"):
                 return result
-            if categories == "general,news":
-                rss_result = self._search_google_news_rss(query, max_results)
-                if rss_result.get("success"):
-                    logger.warning("search_fallback_used primary=searxng fallback=google_news_rss")
-                    return rss_result
             if self.api_key and self.allow_tavily_fallback:
                 return self._search_tavily(query, max_results)
             return result
-        if categories == "general,news":
-            rss_result = self._search_google_news_rss(query, max_results)
-            if rss_result.get("success"):
-                return rss_result
         if self.api_key and self.allow_tavily_fallback:
             return self._search_tavily(query, max_results)
         return {
