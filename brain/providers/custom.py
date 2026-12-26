@@ -28,7 +28,11 @@ class CustomProvider:
         self.client = None
         self.available = False
         self.last_error = None
+        self.last_response_metadata = {}
         self.timeout = self._read_timeout()
+        self.vision_enabled = os.getenv("BITTU_MODEL_VISION_ENABLED", "false").strip().lower() in {
+            "1", "true", "yes", "on"
+        }
         self._initialize()
 
     @staticmethod
@@ -116,6 +120,72 @@ class CustomProvider:
                 f"Custom model request failed ({type(exc).__name__})."
             ) from exc
 
+
+    def generate_image(
+        self,
+        prompt: str,
+        image_data_url: str,
+        system_prompt: Optional[str] = None,
+    ) -> str:
+        """Analyze images only when the owner explicitly enables a vision-capable custom model."""
+        if not self.available or self.client is None:
+            raise RuntimeError(self.last_error or "Custom model endpoint is unavailable.")
+        if not self.vision_enabled:
+            raise RuntimeError("Custom model vision is not enabled.")
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("Prompt cannot be empty.")
+        if not isinstance(image_data_url, str) or not image_data_url.startswith("data:image/jpeg;base64,"):
+            raise ValueError("A validated JPEG data URL is required.")
+        if len(image_data_url) > 6_000_000:
+            raise ValueError("Image payload is too large.")
+
+        messages = []
+        if system_prompt and system_prompt.strip():
+            messages.append({"role": "system", "content": system_prompt.strip()})
+        messages.append({
+            "role": "user",
+            "content": [
+                {"type": "text", "text": prompt.strip()},
+                {"type": "image_url", "image_url": {"url": image_data_url}},
+            ],
+        })
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=messages,
+                max_tokens=512,
+                stream=False,
+            )
+            choices = getattr(response, "choices", None) or []
+            if not choices:
+                raise RuntimeError("Custom vision endpoint returned no completion choices.")
+            message = getattr(choices[0], "message", None)
+            content = getattr(message, "content", None) if message is not None else None
+            if isinstance(content, str):
+                answer = content.strip()
+            elif isinstance(content, list):
+                answer = "\\n".join(
+                    str(part.get("text", "")).strip()
+                    for part in content
+                    if isinstance(part, dict) and isinstance(part.get("text"), str)
+                ).strip()
+            else:
+                answer = ""
+            if not answer:
+                raise RuntimeError("Custom vision endpoint returned an empty response.")
+            self.last_error = None
+            self.last_response_metadata = {
+                "requested_model": self.model,
+                "served_model": str(getattr(response, "model", "") or self.model),
+                "vision": True,
+            }
+            return answer
+        except Exception as exc:
+            self.last_error = type(exc).__name__
+            raise RuntimeError(
+                f"Custom vision request failed ({type(exc).__name__})."
+            ) from exc
+
     def generate_stream(self, prompt: str, system_prompt: Optional[str] = None):
         """Yield deltas from the owner-controlled OpenAI-compatible model endpoint."""
         if not self.available or self.client is None:
@@ -160,5 +230,6 @@ class CustomProvider:
             "model": self.model or None,
             "endpoint_configured": bool(self.base_url),
             "available": self.available,
+            "vision_available": bool(self.available and self.vision_enabled),
             "error": self.last_error,
         }

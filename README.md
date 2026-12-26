@@ -63,6 +63,7 @@ Configure these on the existing `BITTU-AI` web service. Keep all credentials in 
 | `BITTU_MODEL_BASE_URL` | For custom brain | HTTPS base URL ending in `/v1` for the owner-hosted OpenAI-compatible model service. |
 | `BITTU_MODEL_NAME` | For custom brain | Exact model identifier accepted by that service. |
 | `BITTU_MODEL_API_KEY` | When required by host | Server-side credential for the custom model service. May be omitted for a secured endpoint that does not require one. |
+| `BITTU_MODEL_VISION_ENABLED` | Optional | Defaults to `false`. Set `true` only when the configured custom model endpoint genuinely accepts image inputs; then BITTU can use it for photo analysis without OpenRouter. |
 | `BITTU_MODEL_TIMEOUT` | Optional | Primary-model request timeout in seconds; defaults to 18 and is capped at 20. |
 | `REDIS_URL` | Render internal connection | Supplied by the attached Valkey service for shared per-user rate limiting; never place this URL in Android. |
 | `BITTU_OPENROUTER_TIMEOUT` | Optional fallback | OpenRouter request timeout in seconds; defaults to 18. |

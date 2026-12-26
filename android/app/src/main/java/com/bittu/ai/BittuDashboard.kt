@@ -103,6 +103,7 @@ class BittuDashboard(
     private lateinit var page: LinearLayout
     internal lateinit var input: EditText
     internal lateinit var pageBody: LinearLayout
+    internal lateinit var chatComposerHost: LinearLayout
     private var activeTab = 0
     internal var activePage = "home"
     private var posterResultsJson = "[]"
@@ -142,6 +143,12 @@ class BittuDashboard(
         }
         scroll.addView(pageBody)
         page.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        chatComposerHost = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(5), 0, 0)
+            visibility = View.GONE
+        }
+        page.addView(chatComposerHost, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2))
         page.addView(bottomNav(), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(66)))
         showTab(0)
         return page
@@ -225,6 +232,8 @@ class BittuDashboard(
         if (destination != "bhashax") disposeBhashaXWebView()
         activePage = destination
         pageBody.gravity = Gravity.NO_GRAVITY
+        chatComposerHost.removeAllViews()
+        chatComposerHost.visibility = if (destination == "chat" || destination == "home") View.VISIBLE else View.GONE
         activeTab = when (destination) {
             "home", "chat" -> 0
             "voice" -> 1
