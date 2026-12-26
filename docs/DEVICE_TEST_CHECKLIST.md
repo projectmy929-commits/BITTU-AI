@@ -38,6 +38,19 @@ Run this checklist on the actual Samsung phone after installing the candidate AP
 - [ ] Confirm no duplicate chat messages after retry or reconnect.
 - [ ] Confirm local commands such as time, battery, flashlight and timer work without the model host.
 
+## Knowledge Vault and semantic retrieval
+
+- [ ] Add one text-based PDF (under 10 MB and 60 pages) from Tools → Personal Memory Vault.
+- [ ] Add a DOCX containing paragraphs and a table; verify both are searchable.
+- [ ] Add a PPTX with multiple slides and an XLSX with multiple sheets; verify extracted content.
+- [ ] Add a CSV/TSV/TXT file and confirm text chunks are indexed.
+- [ ] Confirm a legacy .doc/.xls or unsupported file is rejected with a clear message.
+- [ ] Confirm a scanned/image-only PDF asks the user to run BhashaX OCR first.
+- [ ] Search using paraphrased Hindi/English wording and verify relevant memory/document chunks are returned.
+- [ ] Verify that when free embeddings are unavailable the API reports keyword_fallback and stored text remains searchable.
+- [ ] Sign in as a second test account and confirm the first account's memories/documents are not visible.
+- [ ] Confirm original files are not stored; only extracted text chunks and metadata appear in the Knowledge Vault.
+
 ## Documents, search and YouTube
 
 - [ ] Confirm a PDF under 5 MB and no more than 20 pages can be analyzed.
