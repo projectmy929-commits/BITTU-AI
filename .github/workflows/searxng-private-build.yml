@@ -1,0 +1,59 @@
+name: BITTU SearXNG Private Build
+
+on:
+  pull_request:
+    paths:
+      - "searxng/**"
+      - ".github/workflows/searxng-private-build.yml"
+  push:
+    branches: [main]
+    paths:
+      - "searxng/**"
+      - ".github/workflows/searxng-private-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  docker-build-and-plugin-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build pinned SearXNG image with BITTU access plugin
+        run: docker build --pull -t bittu-searxng ./searxng
+
+      - name: Verify config and private access guard
+        run: |
+          docker run --rm \
+            --entrypoint /usr/local/searxng/.venv/bin/python \
+            -e PYTHONPATH=/etc/searxng \
+            -e SEARXNG_API_TOKEN=ci-test-secret \
+            bittu-searxng -c '
+          import os
+          import yaml
+          from flask import Flask
+          from searx.plugins import PluginStorage
+
+          settings = yaml.safe_load(open("/etc/searxng/settings.yml", encoding="utf-8"))
+          assert settings["server"].get("public_instance") is False
+          assert settings["plugins"]["bittu_auth_plugin.BittuSearchAuthPlugin"]["active"] is True
+
+          storage = PluginStorage()
+          storage.load_settings(settings["plugins"])
+          assert any(plugin.id == "bittu_search_auth" for plugin in storage)
+          app = Flask("bittu-auth-plugin-ci")
+          storage.init(app)
+
+          @app.get("/search")
+          def search():
+              return "search-ok"
+
+          client = app.test_client()
+          assert client.get("/search").status_code == 403
+          assert client.get("/search", headers={"X-BITTU-SEARCH-KEY": "wrong"}).status_code == 403
+          assert client.get("/search", headers={"X-BITTU-SEARCH-KEY": os.environ["SEARXNG_API_TOKEN"]}).status_code == 200
+          assert client.get("/health").status_code == 404
+          print("SearXNG config and BITTU private search guard passed.")
+          '

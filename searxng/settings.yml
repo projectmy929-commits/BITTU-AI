@@ -3,6 +3,14 @@ use_default_settings:
     remove:
       - ahmia
       - torch
+      - sogou
+      - quark
+      - resulthunter
+      - reloado
+      - baidu
+      - wikidata
+      - vuhuv
+      - wikimini
 
 # Keep upstream definitions registered (some share named network configs),
 # but disable engines that repeatedly returned 403s, empty results or timeouts.
@@ -35,6 +43,7 @@ search:
     - json
 
 server:
+  public_instance: false
   # Overridden by the Render environment variable SEARXNG_SECRET.
   secret_key: "replace-this-through-environment"
   # The limiter uses the Valkey URL configured in Render.
@@ -46,6 +55,8 @@ valkey:
   url: false
 
 plugins:
+  bittu_auth_plugin.BittuSearchAuthPlugin:
+    active: true
   # Avoid location-lookup failures on ordinary non-location queries.
   searx.plugins.time_zone.SXNGPlugin:
     active: false

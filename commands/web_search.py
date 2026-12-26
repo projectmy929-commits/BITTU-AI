@@ -4,10 +4,13 @@ BITTU AI - Web Search
 Supports a self-hosted SearXNG JSON endpoint (no per-request search API key)
 and Tavily as an optional managed fallback.
 """
+import copy
 import logging
 import os
 import re
+import threading
 import time
+from collections import OrderedDict
 import xml.etree.ElementTree as ET
 from typing import Dict, Any, Optional
 from urllib.parse import urlsplit
@@ -31,12 +34,18 @@ class WebSearch:
         self.searxng_base_url = (
             searxng_base_url or os.getenv("SEARXNG_BASE_URL", "")
         ).strip().rstrip("/")
+        self.searxng_api_token = os.getenv("BITTU_SEARXNG_API_TOKEN", "").strip()
         self.tavily_url = "https://api.tavily.com/search"
-        # Bound primary-search latency; news requests have a free RSS fallback.
+        # Keep SearXNG failures bounded; ordinary concept questions should not
+        # enter this path, and live lookups must fail promptly when upstream engines stall.
         try:
-            self.timeout = max(5.0, min(20.0, float(os.getenv("BITTU_SEARCH_TIMEOUT", "12"))))
+            self.timeout = max(3.0, min(8.0, float(os.getenv("BITTU_SEARCH_TIMEOUT", "6"))))
         except (TypeError, ValueError):
-            self.timeout = 12.0
+            self.timeout = 6.0
+        self._cache = OrderedDict()
+        self._cache_lock = threading.Lock()
+        self._cache_ttl_seconds = 30.0
+        self._cache_max_entries = 100
 
     @staticmethod
     def _safe_result_url(value: Any) -> bool:
@@ -109,8 +118,14 @@ class WebSearch:
                     "language": "auto",
                     "safesearch": 1,
                 },
-                headers={"Accept": "application/json"},
-                timeout=(5.0, self.timeout),
+                headers={
+                    "Accept": "application/json",
+                    **(
+                        {"X-BITTU-SEARCH-KEY": self.searxng_api_token}
+                        if self.searxng_api_token else {}
+                    ),
+                },
+                timeout=(2.0, self.timeout),
             )
             logger.info(
                 "searxng_http_response status_code=%d elapsed_ms=%d",
@@ -264,7 +279,7 @@ class WebSearch:
                     "Accept": "application/rss+xml, application/xml, text/xml",
                     "User-Agent": "BITTU-AI/1.0 (news RSS fallback)",
                 },
-                timeout=(3.0, 8.0),
+                timeout=(2.0, 5.0),
             )
             response.raise_for_status()
             root = ET.fromstring(response.content)
@@ -333,6 +348,34 @@ class WebSearch:
             }
 
     def search(self, query: str, max_results: int = 5) -> Dict[str, Any]:
+        """Use a short successful-result cache before the bounded live providers."""
+        if not isinstance(query, str) or not query.strip():
+            return {"success": False, "error": "Search query cannot be empty."}
+        try:
+            safe_limit = max(1, min(10, int(max_results)))
+        except (ValueError, TypeError):
+            safe_limit = 5
+        cache_key = (query.strip().casefold(), safe_limit)
+        now = time.monotonic()
+        with self._cache_lock:
+            cached = self._cache.get(cache_key)
+            if cached and now - cached[0] < self._cache_ttl_seconds:
+                self._cache.move_to_end(cache_key)
+                result = copy.deepcopy(cached[1])
+                result["cached"] = True
+                return result
+            if cached:
+                self._cache.pop(cache_key, None)
+        result = self._search_uncached(query, safe_limit)
+        if result.get("success"):
+            with self._cache_lock:
+                self._cache[cache_key] = (time.monotonic(), copy.deepcopy(result))
+                self._cache.move_to_end(cache_key)
+                while len(self._cache) > self._cache_max_entries:
+                    self._cache.popitem(last=False)
+        return result
+
+    def _search_uncached(self, query: str, max_results: int = 5) -> Dict[str, Any]:
         """Use SearXNG, a free news RSS fallback, and optional paid Tavily opt-in."""
         if not isinstance(query, str) or not query.strip():
             return {"success": False, "error": "Search query cannot be empty."}
@@ -457,17 +500,17 @@ class WebSearch:
         return "Sources:\n" + "\n".join(lines) if lines else ""
 
     def get_status(self):
+        searxng_ready = bool(self.searxng_base_url and self.searxng_api_token)
+        tavily_ready = bool(self.api_key and self.allow_tavily_fallback)
         return {
-            "provider": (
-                "searxng" if self.searxng_base_url
-                else "tavily" if self.api_key and self.allow_tavily_fallback
-                else "none"
-            ),
+            "provider": "searxng" if searxng_ready else "tavily" if tavily_ready else "none",
             "searxng_configured": bool(self.searxng_base_url),
+            "searxng_auth_configured": bool(self.searxng_api_token),
             "tavily_configured": bool(self.api_key),
-            "tavily_fallback_enabled": bool(self.api_key and self.allow_tavily_fallback),
-            "configured": bool(self.searxng_base_url or (self.api_key and self.allow_tavily_fallback)),
-            "available": bool(self.searxng_base_url or (self.api_key and self.allow_tavily_fallback)),
+            "tavily_fallback_enabled": tavily_ready,
+            "configured": bool(searxng_ready or tavily_ready),
+            "available": bool(searxng_ready or tavily_ready),
             "timeout": self.timeout,
+            "cache_ttl_seconds": int(self._cache_ttl_seconds),
             "availability_is_configuration_only": True,
         }
