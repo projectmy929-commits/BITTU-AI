@@ -147,5 +147,76 @@ class TestCloudMemoryStore(unittest.TestCase):
             self.store.get_memory(self.user_id, self.session_id, "")
 
 
+    @patch("backend.cloud_memory.requests.request")
+    def test_failed_completion_is_stored_as_failed_not_completed(self, request):
+        response = MagicMock()
+        response.status_code = 204
+        response.raise_for_status.return_value = None
+        request.return_value = response
+
+        self.store.complete_request(
+            self.user_id,
+            self.session_id,
+            self.request_id,
+            self.token,
+            "Provider unavailable.",
+            "unavailable",
+            False,
+        )
+
+        args, kwargs = request.call_args
+        self.assertEqual(args[0], "PATCH")
+        self.assertEqual(kwargs["json"]["status"], "failed")
+        self.assertFalse(kwargs["json"]["success"])
+
+    @patch("backend.cloud_memory.requests.request")
+    def test_failed_idempotency_request_can_be_retried(self, request):
+        conflict = MagicMock()
+        conflict.status_code = 409
+        existing = MagicMock()
+        existing.raise_for_status.return_value = None
+        existing.json.return_value = [{
+            "status": "failed",
+            "answer": "old failure",
+            "provider": "unavailable",
+            "success": False,
+        }]
+        retried = MagicMock()
+        retried.raise_for_status.return_value = None
+        retried.json.return_value = [{"status": "processing"}]
+        request.side_effect = [conflict, existing, retried]
+
+        result = self.store.claim_request(
+            self.user_id, self.session_id, self.request_id, self.token
+        )
+
+        self.assertEqual(result, {"status": "claimed"})
+        self.assertEqual(request.call_count, 3)
+        self.assertIn("status=eq.failed", request.call_args_list[2].args[1])
+        self.assertEqual(request.call_args_list[2].kwargs["json"]["status"], "processing")
+
+    @patch("backend.cloud_memory.requests.request")
+    def test_delete_chat_session_uses_authenticated_session_scoped_rpc(self, request):
+        response = MagicMock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {
+            "messages_deleted": 2,
+            "requests_deleted": 1,
+            "memories_deleted": 1,
+        }
+        request.return_value = response
+
+        result = self.store.delete_chat_session(
+            self.user_id, self.session_id, self.token
+        )
+
+        args, kwargs = request.call_args
+        self.assertEqual(args[0], "POST")
+        self.assertEqual(args[1], "https://example.supabase.co/rest/v1/rpc/delete_bittu_chat_session")
+        self.assertEqual(kwargs["json"], {"p_session_id": self.session_id})
+        self.assertEqual(kwargs["headers"]["x-bittu-session"], self.session_id)
+        self.assertEqual(result["requests_deleted"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
