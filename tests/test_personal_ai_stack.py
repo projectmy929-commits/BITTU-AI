@@ -215,5 +215,51 @@ class TestSearXNGSearch(unittest.TestCase):
         get.assert_called_once()
 
 
+
+class TestVisionRouting(unittest.TestCase):
+    def test_router_prefers_custom_vision_model_when_enabled(self):
+        router = AIRouter(provider_order=["custom", "openrouter"])
+        custom = MagicMock()
+        custom.get_status.return_value = {"available": True, "vision_available": True}
+        custom.generate_image.return_value = "Photo mein aam hai."
+        custom.last_response_metadata = {"vision": True}
+        openrouter = MagicMock()
+        openrouter.get_status.return_value = {"available": True, "vision_available": True}
+        router.providers = {"custom": custom, "openrouter": openrouter}
+
+        result = router.generate_image_with_fallback(
+            "Is photo mein kya hai?",
+            "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/",
+            system_prompt="You are BITTU.",
+        )
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["provider"], "custom")
+        self.assertEqual(result["answer"], "Photo mein aam hai.")
+        custom.generate_image.assert_called_once()
+        openrouter.generate_image.assert_not_called()
+
+    def test_router_falls_back_when_custom_model_is_not_vision_capable(self):
+        router = AIRouter(provider_order=["custom", "openrouter"])
+        custom = MagicMock()
+        custom.get_status.return_value = {"available": True, "vision_available": False}
+        openrouter = MagicMock()
+        openrouter.get_status.return_value = {"available": True, "vision_available": True}
+        openrouter.generate_image.return_value = "Photo mein ek aam hai."
+        openrouter.last_response_metadata = {"vision": True}
+        router.providers = {"custom": custom, "openrouter": openrouter}
+
+        result = router.generate_image_with_fallback(
+            "Is photo mein kya hai?",
+            "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/",
+        )
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["provider"], "openrouter")
+        self.assertEqual(result["answer"], "Photo mein ek aam hai.")
+        custom.generate_image.assert_not_called()
+        openrouter.generate_image.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
