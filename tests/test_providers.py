@@ -7,6 +7,7 @@ No real API calls are performed.
 
 import unittest
 import inspect
+import importlib
 from unittest.mock import MagicMock, patch
 
 from brain.providers import (
