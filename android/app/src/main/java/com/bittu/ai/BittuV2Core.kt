@@ -280,9 +280,9 @@ class BittuV2Core(context: Context) {
     }
 
     private fun stripMemorySavePrefix(raw: String, prefix: String): String {
-        val separator = """[\\s,;:!?।.-]+"""
+        val separator = """[\s,;:!?।.-]+"""
         val pattern = prefix.split(" ").joinToString(separator) { Regex.escape(it) }
-        val matcher = Regex("""^\\s*$pattern(?=$|[\\s,;:!?।.-])""", RegexOption.IGNORE_CASE)
+        val matcher = Regex("""^\s*$pattern(?=$|[\s,;:!?।.-])""", RegexOption.IGNORE_CASE)
         val match = matcher.find(raw) ?: return raw.trim()
         return raw.substring(match.range.last + 1).trim().trimStart(':', '-', ',', ';', ' ')
     }
