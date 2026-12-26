@@ -11,7 +11,8 @@ data class BittuAgentProfile(
     val description: String,
     val instructions: String,
     val templateId: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val selectedModelId: String = "auto"
 )
 
 data class BittuAgentTemplate(
@@ -159,7 +160,8 @@ class BittuAgentStore(context: Context, accountScope: String = "guest") {
                         description = item.optString("description"),
                         instructions = item.optString("instructions"),
                         templateId = item.optString("templateId"),
-                        createdAt = item.optLong("createdAt", 0L)
+                        createdAt = item.optLong("createdAt", 0L),
+                        selectedModelId = item.optString("selectedModelId", "auto").ifBlank { "auto" }
                     )
                     if (isValid(profile)) add(profile)
                 }
@@ -222,6 +224,7 @@ class BittuAgentStore(context: Context, accountScope: String = "guest") {
                         .put("instructions", profile.instructions)
                         .put("templateId", profile.templateId)
                         .put("createdAt", profile.createdAt)
+                        .put("selectedModelId", profile.selectedModelId.take(200))
                 )
             }
             preferences.edit().putString(KEY_AGENTS, array.toString()).commit()
