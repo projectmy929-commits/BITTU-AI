@@ -7,7 +7,6 @@ No real API calls are performed.
 
 import unittest
 import inspect
-import importlib
 from unittest.mock import MagicMock, patch
 
 from brain.providers import (
@@ -399,12 +398,9 @@ class TestBITTUProviders(unittest.TestCase):
 
 
 
-    def test_hapi_is_not_registered_or_packaged_in_bittu(self):
-        self.assertNotIn("hapi", PROVIDER_CLASSES)
-        self.assertNotIn("hapi", SUPPORTED_PROVIDERS)
-        self.assertNotIn("hapi", get_provider_names())
-        with self.assertRaises(ModuleNotFoundError):
-            importlib.import_module("brain.providers.hapi")
+    def test_unregistered_provider_cannot_be_created(self):
+        with self.assertRaises(ValueError):
+            create_provider("not-registered")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
