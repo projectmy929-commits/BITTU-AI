@@ -191,3 +191,7 @@ grant execute on function public.search_bittu_knowledge_chunks_hybrid(text, exte
 -- Keep extension access limited to the authenticated BITTU clients that invoke
 -- the SECURITY INVOKER search functions; no HAPI schema objects are modified.
 grant usage on schema extensions to authenticated;
+
+-- Refresh the PostgREST schema cache so new vector columns and RPC functions
+-- are visible immediately after the migration completes.
+notify pgrst, 'reload schema';
