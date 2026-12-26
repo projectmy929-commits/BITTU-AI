@@ -46,6 +46,7 @@ create policy bittu_memory_items_update_own on public.bittu_memory_items
 drop policy if exists bittu_memory_items_delete_own on public.bittu_memory_items;
 create policy bittu_memory_items_delete_own on public.bittu_memory_items
     for delete to authenticated using (user_id = (select auth.uid()));
+revoke all on table public.bittu_memory_items from anon, public;
 grant select, insert, update, delete on public.bittu_memory_items to authenticated;
 
 create table if not exists public.bittu_user_profiles (
@@ -65,6 +66,7 @@ drop policy if exists bittu_user_profiles_update_own on public.bittu_user_profil
 create policy bittu_user_profiles_update_own on public.bittu_user_profiles
     for update to authenticated using (user_id = (select auth.uid()))
     with check (user_id = (select auth.uid()));
+revoke all on table public.bittu_user_profiles from anon, public;
 grant select, insert, update on public.bittu_user_profiles to authenticated;
 
 create table if not exists public.bittu_knowledge_documents (
@@ -98,6 +100,7 @@ create policy bittu_knowledge_documents_update_own on public.bittu_knowledge_doc
 drop policy if exists bittu_knowledge_documents_delete_own on public.bittu_knowledge_documents;
 create policy bittu_knowledge_documents_delete_own on public.bittu_knowledge_documents
     for delete to authenticated using (user_id = (select auth.uid()));
+revoke all on table public.bittu_knowledge_documents from anon, public;
 grant select, insert, update, delete on public.bittu_knowledge_documents to authenticated;
 
 create table if not exists public.bittu_knowledge_chunks (
@@ -132,6 +135,7 @@ create policy bittu_knowledge_chunks_insert_own on public.bittu_knowledge_chunks
 drop policy if exists bittu_knowledge_chunks_delete_own on public.bittu_knowledge_chunks;
 create policy bittu_knowledge_chunks_delete_own on public.bittu_knowledge_chunks
     for delete to authenticated using (user_id = (select auth.uid()));
+revoke all on table public.bittu_knowledge_chunks from anon, public;
 grant select, insert, delete on public.bittu_knowledge_chunks to authenticated;
 
 create or replace function public.search_bittu_memory_items(
@@ -159,6 +163,7 @@ as $$
     order by rank desc, m.importance desc, m.updated_at desc
     limit greatest(1, least(coalesce(p_limit, 20), 50));
 $$;
+revoke all on function public.search_bittu_memory_items(text, text, integer) from public, anon;
 grant execute on function public.search_bittu_memory_items(text, text, integer) to authenticated;
 
 create or replace function public.search_bittu_knowledge_chunks(
@@ -187,4 +192,5 @@ as $$
     order by rank desc, d.created_at desc, c.chunk_index
     limit greatest(1, least(coalesce(p_limit, 10), 30));
 $$;
+revoke all on function public.search_bittu_knowledge_chunks(text, text, integer) from public, anon;
 grant execute on function public.search_bittu_knowledge_chunks(text, text, integer) to authenticated;
