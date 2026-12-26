@@ -3,15 +3,26 @@ use_default_settings:
     remove:
       - ahmia
       - torch
-      # Repeatedly blocked or timing out from BITTU's free Render instance.
-      - google
-      - duckduckgo
-      - yacy
-      - vuhuv
-      - wikimini
-      - gabanza
-      - resulthunter
-      - wolframalpha
+
+# Keep upstream definitions registered (some share named network configs),
+# but disable engines that repeatedly returned 403s, empty results or timeouts.
+engines:
+  - name: google
+    disabled: true
+  - name: duckduckgo
+    disabled: true
+  - name: yacy
+    disabled: true
+  - name: vuhuv
+    disabled: true
+  - name: wikimini
+    disabled: true
+  - name: gabanza
+    disabled: true
+  - name: resulthunter
+    disabled: true
+  - name: wolframalpha
+    disabled: true
 
 general:
   debug: false
