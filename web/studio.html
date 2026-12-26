@@ -18,7 +18,7 @@
         <button type="button" class="command-tab" data-studio-view="home">▦ All Features</button>
         <button type="button" class="command-tab" data-studio-view="content-studio">▣ Content</button>
         <button type="button" class="command-tab" data-studio-view="prompt-library">♧ Prompts</button>
-        <span class="command-tab command-tab-disabled" aria-disabled="true">◷ Scheduler · Soon</span>
+        <button type="button" class="command-tab" data-studio-view="scheduler">◷ Scheduler</button>
       </nav>
       <div class="studio-user"><span id="studioIdentity" class="status">Checking account…</span><a class="secondary compact studio-back" href="./">Chat</a></div>
     </header>
@@ -222,6 +222,34 @@
         <div class="studio-panel preview-panel"><div class="studio-panel-heading"><h3>Live preview</h3><span class="studio-count">Sandboxed</span></div><iframe id="websitePreview" title="Generated website preview" sandbox referrerpolicy="no-referrer" loading="lazy"></iframe></div>
         <div class="studio-panel"><div class="studio-panel-heading"><h3>Generated HTML</h3><span id="htmlSize" class="studio-count">No file yet</span></div><textarea id="websiteCode" class="code-editor" rows="22" spellcheck="false" aria-label="Generated HTML code" placeholder="Generated HTML will appear here. You can edit it before preview or export."></textarea></div>
       </div>
+    </section>
+
+    <section class="studio-section studio-workspace studio-view" id="schedulerStudio" hidden>
+      <div class="studio-section-heading"><div><p class="eyebrow">05 · LOCAL REMINDERS</p><h2>Scheduler</h2></div><button class="secondary compact studio-view-back" type="button" data-studio-back>← All Studio tools</button></div>
+      <p class="studio-intro">Create reminders on this browser. The page must remain open for an on-time browser notification; missed reminders are checked when you return. Use the Android app Scheduler for device-level reminders that survive app closure and reboot.</p>
+      <div class="studio-two-column">
+        <div class="studio-panel">
+          <form id="reminderForm" class="studio-form">
+            <label for="reminderTitle">Reminder</label>
+            <input id="reminderTitle" maxlength="120" placeholder="e.g. Review tomorrow's study notes" required>
+            <label for="reminderAt">Date and time</label>
+            <input id="reminderAt" type="datetime-local" required>
+            <label for="reminderRepeat">Repeat</label>
+            <select id="reminderRepeat">
+              <option value="0">Does not repeat</option>
+              <option value="1">Every day</option>
+              <option value="7">Every week</option>
+            </select>
+            <button class="primary" id="saveReminder" type="submit">Save reminder</button>
+          </form>
+          <p id="schedulerStatus" class="studio-status" role="status" aria-live="polite">Reminders are stored locally on this browser.</p>
+        </div>
+        <div class="studio-panel">
+          <div class="studio-panel-heading"><h3>Your reminders</h3><span id="reminderCount" class="studio-count">0 saved</span></div>
+          <div id="reminderList" class="prompt-list" aria-live="polite"></div>
+        </div>
+      </div>
+      <p class="studio-hint">Browser notifications require permission and may be delayed if the browser is paused. This is a personal reminder feature, not unattended AI task execution or cloud push scheduling.</p>
     </section>
 
         <footer>BITTU Studio · One identity, shared BITTU services · <a href="./privacy.html">Privacy Policy</a></footer>
