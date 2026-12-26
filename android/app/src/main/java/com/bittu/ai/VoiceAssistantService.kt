@@ -690,7 +690,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
                 android.util.Log.w("BITTU_MEMORY", "voice_cloud_put_skipped reason=empty_local_memory")
                 return
             }
-            android.util.Log.i("BITTU_MEMORY", "voice_cloud_put_start content_chars=" + content.length")
+            android.util.Log.i("BITTU_MEMORY", "voice_cloud_put_start content_chars=" + content.length)
             val payload = JSONObject()
                 .put("session_id", bittuCore.sessionId)
                 .put("content", content)
