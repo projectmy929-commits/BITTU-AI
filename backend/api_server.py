@@ -21,7 +21,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from backend.cloud_memory import CloudMemoryStore
-from backend.advanced_memory import create_advanced_memory_router
+from backend.advanced_memory import (
+    build_memory_search_query,
+    create_advanced_memory_router,
+    format_retrieved_memory_context,
+)
 from backend.security import SecurityManager
 from backend.routing_control import handle_routing_command, load_saved_routing
 from brain.ai_brain import AIBrain, BITTU_SYSTEM_PROMPT
@@ -355,6 +359,37 @@ app.include_router(
 )
 
 
+def _retrieve_long_term_memory_context(
+    user_id: str, session_id: str, access_token: str, message: str
+) -> str:
+    """Best-effort account-scoped retrieval; failures never block ordinary chat."""
+    query = build_memory_search_query(message)
+    if not query:
+        return ""
+
+    memory_items = []
+    knowledge_chunks = []
+    with ThreadPoolExecutor(max_workers=2) as retrieval_pool:
+        memory_task = retrieval_pool.submit(
+            cloud_memory.search_memory_items,
+            user_id, session_id, access_token, query, None, 4,
+        )
+        knowledge_task = retrieval_pool.submit(
+            cloud_memory.search_knowledge_chunks,
+            user_id, session_id, access_token, query, None, 3,
+        )
+        try:
+            memory_items = memory_task.result()
+        except Exception as exc:
+            logger.warning("long_term_memory_retrieval_failed type=%s", type(exc).__name__)
+        try:
+            knowledge_chunks = knowledge_task.result()
+        except Exception as exc:
+            logger.warning("knowledge_retrieval_failed type=%s", type(exc).__name__)
+
+    return format_retrieved_memory_context(memory_items, knowledge_chunks)
+
+
 def _merge_memory(existing: str, incoming: str) -> str:
     """Merge profile notes case-insensitively without dropping existing cloud facts."""
     lines: list[str] = []
@@ -504,18 +539,24 @@ def chat(
                 request_id=request_id,
             )
 
-        with ThreadPoolExecutor(max_workers=2) as memory_pool:
+        with ThreadPoolExecutor(max_workers=3) as memory_pool:
             history_task = memory_pool.submit(
                 cloud_memory.get_history, user_id, session_id, access_token, limit=8
             )
             profile_task = memory_pool.submit(
                 cloud_memory.get_memory, user_id, session_id, access_token
             )
+            long_term_memory_task = memory_pool.submit(
+                _retrieve_long_term_memory_context,
+                user_id, session_id, access_token, message,
+            )
             conversation_history = history_task.result()
             cloud_profile_memory = profile_task.result()
+            retrieved_memory_context = long_term_memory_task.result()
         merged_memory = _merge_memory(
             cloud_profile_memory, request.memory_context or ""
         )
+        merged_memory = _merge_memory(merged_memory, retrieved_memory_context)
         if merged_memory and merged_memory != cloud_profile_memory:
             cloud_memory.save_memory(
                 user_id, session_id, access_token, merged_memory
