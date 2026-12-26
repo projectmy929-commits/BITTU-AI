@@ -914,7 +914,7 @@ def analyze_vision_image(
     # Authenticate and rate-limit before decoding any user-supplied image bytes.
     image_bytes = _validate_vision_image_data_url(request.image_data_url)
     prompt = (
-        f"The user asks: {question}\\n"
+        f"The user asks: {question}\n"
         "Describe only what is visible. Be clear about uncertainty. "
         "Use simple Hindi/Hinglish unless the user explicitly asks for English."
     )
