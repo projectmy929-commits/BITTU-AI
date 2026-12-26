@@ -47,6 +47,7 @@ class BittuDashboard(
     private val statusView: TextView,
     internal val conversationView: TextView,
     internal val onSend: (String) -> Unit,
+    internal val onSendWithModel: (String, String?) -> Unit,
     internal val onShowChatHistory: () -> Unit,
     internal val onStartNewChat: () -> Unit,
     private val agentStorageScope: String,
@@ -963,6 +964,39 @@ class BittuDashboard(
         pageBody.addView(instructionsInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(118)).apply {
             topMargin = dp(8)
         })
+        pageBody.addView(label("MODEL FOR THIS AGENT", 10f, cyan, true).apply {
+            setPadding(0, dp(12), 0, dp(4))
+        })
+        val agentModelSpinner = android.widget.Spinner(activity).apply {
+            adapter = android.widget.ArrayAdapter(
+                activity,
+                android.R.layout.simple_spinner_dropdown_item,
+                freeModelCatalog.map { "${it.second} · ${it.first}" }
+            )
+            setSelection(freeModelCatalog.indexOfFirst { it.first == "auto" }.coerceAtLeast(0))
+        }
+        pageBody.addView(agentModelSpinner, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
+        pageBody.addView(actionCard("↻  REFRESH FREE MODELS", View.OnClickListener {
+            onLoadFreeModels { models ->
+                pageBody.post {
+                    val selectedId = freeModelCatalog.getOrNull(agentModelSpinner.selectedItemPosition)?.first ?: "auto"
+                    freeModelCatalog = listOf("auto" to "BITTU Auto · owner model first") +
+                        models.filterNot { it.first.equals("auto", ignoreCase = true) }
+                    agentModelSpinner.adapter = android.widget.ArrayAdapter(
+                        activity,
+                        android.R.layout.simple_spinner_dropdown_item,
+                        freeModelCatalog.map { "${it.second} · ${it.first}" }
+                    )
+                    agentModelSpinner.setSelection(
+                        freeModelCatalog.indexOfFirst { it.first == selectedId }.coerceAtLeast(0)
+                    )
+                }
+            }
+        }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply { topMargin = dp(5) })
+        pageBody.addView(label(
+            "BITTU Auto uses the current server routing. A selected free model is used only for this agent's run; these are existing hosted models, not separately trained agent brains.",
+            10f, muted
+        ).apply { setPadding(0, dp(4), 0, dp(2)) })
         pageBody.addView(actionCard("＋  SAVE MY AGENT", View.OnClickListener {
             val name = nameInput.text.toString().trim()
             val description = descriptionInput.text.toString().trim()
@@ -975,7 +1009,8 @@ class BittuDashboard(
                 id = UUID.randomUUID().toString(),
                 name = name,
                 description = description,
-                instructions = instructions
+                instructions = instructions,
+                selectedModelId = freeModelCatalog.getOrNull(agentModelSpinner.selectedItemPosition)?.first ?: "auto"
             )
             if (agentStore.save(profile)) {
                 Toast.makeText(activity, "Agent is phone par save ho gaya.", Toast.LENGTH_SHORT).show()
@@ -1040,6 +1075,7 @@ class BittuDashboard(
             addView(label(profile.name, 15f, Color.WHITE, true))
             if (profile.description.isNotBlank()) {
                 addView(label(profile.description, 10f, muted))
+                addView(label("MODEL · ${profile.selectedModelId}", 9f, cyan))
             }
             addView(label(
                 profile.instructions.take(180) + if (profile.instructions.length > 180) "…" else "",
@@ -1090,7 +1126,7 @@ class BittuDashboard(
                 if (task.isBlank()) {
                     Toast.makeText(activity, "Pehle task likhein.", Toast.LENGTH_SHORT).show()
                 } else {
-                    onSend(BittuAgentPrompt.compose(profile, task))
+                    onSendWithModel(BittuAgentPrompt.compose(profile, task), profile.selectedModelId.takeIf { it != "auto" })
                     showTab(0)
                 }
             }

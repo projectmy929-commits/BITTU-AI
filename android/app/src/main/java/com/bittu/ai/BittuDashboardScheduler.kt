@@ -6,6 +6,7 @@ import android.app.TimePickerDialog
 import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.ArrayAdapter
+import android.widget.AdapterView
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Spinner
@@ -18,10 +19,10 @@ import java.util.Date
 import java.util.Locale
 
 internal fun BittuDashboard.renderSchedulerPage() {
-    pageHeader("BITTU SCHEDULER", "Phone par local reminders banayein. Ye AI task ko background mein execute nahi karta.")
+    pageHeader("BITTU SCHEDULER", "Local reminders ya scheduled BITTU AI tasks.")
     pageBody.addView(statePanel(
         "ON-DEVICE REMINDERS",
-        "Reminders app band hone aur phone restart hone ke baad bhi reschedule hote hain. Android battery management ki wajah se notification kuch der late aa sakti hai.",
+        "Reminder mode sirf notification deta hai. AI task mode scheduled time par network-aware JobScheduler ke through BITTU API ko prompt bhejta hai; internet aur valid sign-in chahiye. Android battery/network rules delivery ko delay kar sakte hain.",
         cyan,
         "◷"
     ), lp(-1, -2).apply { bottomMargin = dp(12) })
@@ -37,6 +38,47 @@ internal fun BittuDashboard.renderSchedulerPage() {
     }
     pageBody.addView(label("REMINDER TITLE", 10f, cyan, true))
     pageBody.addView(title, lp(-1, dp(58)).apply { topMargin = dp(6); bottomMargin = dp(10) })
+
+    pageBody.addView(label("TASK TYPE", 10f, cyan, true).apply {
+        setPadding(0, dp(8), 0, dp(3))
+    })
+    val taskMode = Spinner(activity).apply {
+        adapter = ArrayAdapter(
+            activity,
+            android.R.layout.simple_spinner_dropdown_item,
+            listOf("Reminder only · notification", "Run BITTU AI task in background")
+        )
+        setSelection(0)
+    }
+    pageBody.addView(taskMode, lp(-1, dp(48)))
+
+    val aiPrompt = EditText(activity).apply {
+        hint = "Scheduled AI task: BITTU se kya karwana hai?\nExample: Is topic ke 5 revision questions taiyar karo."
+        setHintTextColor(muted)
+        setTextColor(primaryText)
+        textSize = 13f
+        minLines = 4
+        maxLines = 7
+        background = rounded(BittuDesignSystem.Field, 14)
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        visibility = View.GONE
+    }
+    pageBody.addView(aiPrompt, lp(-1, dp(126)).apply {
+        topMargin = dp(6)
+        bottomMargin = dp(8)
+    })
+    taskMode.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+        override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+            aiPrompt.visibility = if (position == 1) View.VISIBLE else View.GONE
+        }
+        override fun onNothingSelected(parent: AdapterView<*>?) {
+            aiPrompt.visibility = View.GONE
+        }
+    }
+    pageBody.addView(label(
+        "AI prompts phone par private storage mein save hote hain aur scheduled time par authenticated BITTU API ko bheje jaate hain. Ye WhatsApp send, payment ya doosre external actions khud se nahi karega.",
+        10f, muted
+    ).apply { setPadding(0, dp(4), 0, dp(8)) })
 
     val selected = Calendar.getInstance().apply {
         add(Calendar.HOUR_OF_DAY, 1)
@@ -108,13 +150,23 @@ internal fun BittuDashboard.renderSchedulerPage() {
             Toast.makeText(activity, "Notification permission allow karke Save Reminder dobara dabayein.", Toast.LENGTH_LONG).show()
             return@OnClickListener
         }
+        val aiTaskPrompt = if (taskMode.selectedItemPosition == 1) aiPrompt.text.toString().trim() else null
+        if (aiTaskPrompt != null && aiTaskPrompt.length < 3) {
+            Toast.makeText(activity, "AI task ke liye prompt likhein.", Toast.LENGTH_SHORT).show()
+            return@OnClickListener
+        }
+        if (aiTaskPrompt != null && currentUserId.isNullOrBlank()) {
+            Toast.makeText(activity, "Background AI task ke liye BITTU mein sign in zaroori hai.", Toast.LENGTH_LONG).show()
+            return@OnClickListener
+        }
         val repeatDays = when (repeat.selectedItemPosition) { 1 -> 1; 2 -> 7; else -> 0 }
-        val saved = BittuReminderScheduler.add(activity, cleanTitle, selected.timeInMillis, repeatDays)
+        val saved = BittuReminderScheduler.add(activity, cleanTitle, selected.timeInMillis, repeatDays, aiTaskPrompt)
         if (saved == null) {
             Toast.makeText(activity, "Reminder save nahi hua. Date/time check karein.", Toast.LENGTH_LONG).show()
         } else {
             title.setText("")
-            Toast.makeText(activity, "Reminder schedule ho gaya.", Toast.LENGTH_SHORT).show()
+            aiPrompt.setText("")
+            Toast.makeText(activity, if (aiTaskPrompt == null) "Reminder schedule ho gaya." else "Background AI task schedule ho gaya.", Toast.LENGTH_SHORT).show()
             renderReminderList(this, list)
         }
     }), lp(-1, dp(52)).apply { topMargin = dp(12); bottomMargin = dp(18) })
@@ -143,8 +195,9 @@ private fun renderReminderList(dashboard: BittuDashboard, target: LinearLayout) 
             setPadding(dashboard.dp(13), dashboard.dp(10), dashboard.dp(13), dashboard.dp(9))
             addView(dashboard.label(reminder.title, 13f, dashboard.primaryText, true))
             val repeatText = when (reminder.repeatEveryDays) { 1 -> "Daily"; 7 -> "Weekly"; else -> "Once" }
+            val taskType = if (reminder.aiPrompt.isNullOrBlank()) "REMINDER" else "AI TASK"
             addView(dashboard.label(
-                "${dateFormat.format(Date(reminder.triggerAtMillis))} · ${repeatText}",
+                taskType + " · " + dateFormat.format(Date(reminder.triggerAtMillis)) + " · " + repeatText,
                 10f,
                 dashboard.muted
             ))

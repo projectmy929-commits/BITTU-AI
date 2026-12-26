@@ -55,6 +55,7 @@ const templates = {
 let activeSession = null;
 let currentUserId = "";
 let agents = [];
+let agentModelCatalog = new Set(["auto", "openrouter/free"]);
 let savedPrompts = [];
 const MAX_SAVED_PROMPTS = 50;
 const promptStarters = {
@@ -255,7 +256,13 @@ function loadAgents() {
       typeof item.instructions === "string" && item.instructions.trim() &&
       item.instructions.length <= 4000 &&
       typeof item.memory === "string" && item.memory.length <= 2000
-    ).slice(0, MAX_AGENTS);
+    ).map((item) => ({
+      ...item,
+      modelId: typeof item.modelId === "string" &&
+        (item.modelId === "auto" || item.modelId === "openrouter/free" ||
+         /^[A-Za-z0-9][A-Za-z0-9._/-]{1,190}:free$/.test(item.modelId))
+        ? item.modelId : "auto"
+    })).slice(0, MAX_AGENTS);
   } catch {
     return [];
   }
@@ -304,7 +311,10 @@ function renderAgents() {
     name.textContent = agent.name;
     const description = document.createElement("p");
     description.textContent = agent.description;
-    details.append(name, description);
+    const model = document.createElement("p");
+    model.className = "agent-model-label";
+    model.textContent = "Model · " + (agent.modelId || "auto");
+    details.append(name, description, model);
     const actions = document.createElement("div");
     actions.className = "agent-item-actions";
     const use = document.createElement("button");
@@ -341,6 +351,7 @@ function makeAgent(profile) {
     instructions: profile.instructions.trim(),
     memory: profile.memory || "",
     templateId: profile.templateId || "",
+    modelId: agentModelCatalog.has(profile.modelId) ? profile.modelId : "auto",
     createdAt: Date.now()
   };
 }
@@ -355,7 +366,8 @@ $("agentForm").addEventListener("submit", (event) => {
     name: $("agentName").value,
     description: $("agentDescription").value,
     instructions: $("agentInstructions").value,
-    memory: $("agentMemory").value
+    memory: $("agentMemory").value,
+    modelId: $("agentModel").value
   };
   if (!profile.name.trim() || !profile.description.trim() || !profile.instructions.trim()) {
     status("agentRunStatus", "Enter an agent name, purpose and instructions.", true);
@@ -484,10 +496,45 @@ function getStudioSessionId() {
   return id;
 }
 
-async function callBittu(message) {
+async function loadAgentModelOptions() {
+  const select = $("agentModel");
+  if (!select) return;
+  const previous = select.value || "auto";
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (error || !data.session?.access_token) return;
+    const response = await fetch(API_BASE + "/v1/free-models", {
+      headers: { "Authorization": "Bearer " + data.session.access_token, "Accept": "application/json" }
+    });
+    if (!response.ok) throw new Error("Free model list unavailable.");
+    const payload = await response.json();
+    const models = Array.isArray(payload.models) ? payload.models : [];
+    const valid = models.filter((item) => item && typeof item.id === "string" &&
+      (item.id === "openrouter/free" || /^[A-Za-z0-9][A-Za-z0-9._/-]{1,190}:free$/.test(item.id)));
+    agentModelCatalog = new Set(["auto", ...valid.map((item) => item.id)]);
+    select.replaceChildren(new Option("BITTU Auto · current server route", "auto"));
+    for (const item of valid) select.add(new Option(item.name || item.id, item.id));
+    select.value = agentModelCatalog.has(previous) ? previous : "auto";
+    agents = agents.map((agent) => ({ ...agent, modelId: agentModelCatalog.has(agent.modelId) ? agent.modelId : "auto" }));
+    persistAgents();
+    renderAgents();
+  } catch {
+    // Keep the safe defaults; agents can still run through BITTU Auto.
+  }
+}
+
+async function callBittu(message, selectedModelId = "auto") {
   const { data, error } = await supabase.auth.getSession();
   if (error || !data.session?.access_token) {
     throw new Error("Your BITTU session expired. Sign in again.");
+  }
+  const requestBody = {
+    message,
+    session_id: getStudioSessionId(),
+    request_id: crypto.randomUUID()
+  };
+  if (selectedModelId && selectedModelId !== "auto" && agentModelCatalog.has(selectedModelId)) {
+    requestBody.selected_model = selectedModelId;
   }
   const response = await fetch(API_BASE + "/chat", {
     method: "POST",
@@ -496,11 +543,7 @@ async function callBittu(message) {
       "Content-Type": "application/json",
       "Accept": "application/json"
     },
-    body: JSON.stringify({
-      message,
-      session_id: getStudioSessionId(),
-      request_id: crypto.randomUUID()
-    })
+    body: JSON.stringify(requestBody)
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(payload.detail || "BITTU API error (" + response.status + ").");
@@ -540,7 +583,7 @@ $("runAgent").addEventListener("click", async () => {
   $("agentRunOutput").textContent = "";
   try {
     status("agentRunStatus", "Step 1/ " + (second ? "2: " : "1: ") + first.name + " is working…");
-    const firstResult = await callBittu(buildAgentPrompt(first, task));
+    const firstResult = await callBittu(buildAgentPrompt(first, task), first.modelId || "auto");
     if (!second) {
       $("agentRunOutput").textContent = firstResult;
       return status("agentRunStatus", first.name + " completed the task.");
@@ -548,7 +591,7 @@ $("runAgent").addEventListener("click", async () => {
     $("agentRunOutput").textContent = "First agent completed. Passing a bounded summary to " + second.name + "…";
     status("agentRunStatus", "Step 2/2: " + second.name + " is reviewing the first agent's output…");
     const secondTask = "Original user task:\n" + task + "\n\nReview, verify, improve and complete the following result from another agent. Correct mistakes and clearly label unresolved points.";
-    const finalResult = await callBittu(buildAgentPrompt(second, secondTask, firstResult));
+    const finalResult = await callBittu(buildAgentPrompt(second, secondTask, firstResult), second.modelId || "auto");
     $("agentRunOutput").textContent = "DELEGATION COMPLETE\n\nFirst agent — " + first.name + ":\n" + firstResult + "\n\nSecond agent — " + second.name + ":\n" + finalResult;
     status("agentRunStatus", "Both agents completed. Review both outputs before using them.");
   } catch (error) {
@@ -747,6 +790,7 @@ supabase.auth.onAuthStateChange((_event, session) => {
     savedPrompts = loadSavedPrompts();
     renderSavedPrompts();
     loadScheduledReminders();
+    void loadAgentModelOptions();
   }
   $("studioIdentity").textContent = session.user?.email || "Signed in";
   $("studioIdentity").classList.add("online");
