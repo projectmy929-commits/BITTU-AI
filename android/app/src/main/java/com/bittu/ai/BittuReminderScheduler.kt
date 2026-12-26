@@ -138,6 +138,10 @@ internal object BittuReminderScheduler {
         val existing = all(context)
         if (existing.none { it.id == id }) return false
         cancelAlarm(context, id)
+        runCatching {
+            (context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler)
+                .cancel(BittuScheduledTaskJobService.jobIdFor(id))
+        }
         persist(context, existing.filterNot { it.id == id })
         return true
     }
