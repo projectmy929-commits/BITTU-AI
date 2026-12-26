@@ -129,13 +129,20 @@ class TestSearXNGProvenance(unittest.TestCase):
 
         self.assertTrue(status["configured"])
         self.assertTrue(status["availability_is_configuration_only"])
-        self.assertGreaterEqual(status["timeout"], 5.0)
-        self.assertLessEqual(status["timeout"], 20.0)
+        self.assertGreaterEqual(status["timeout"], 3.0)
+        self.assertLessEqual(status["timeout"], 8.0)
+        self.assertFalse(status["auth_configured"])
+        self.assertEqual(status["cache_ttl_seconds"], 30)
 
     def test_search_timeout_is_bounded_for_free_host_cold_starts(self):
+        with patch.dict(os.environ, {"BITTU_SEARCH_TIMEOUT": "6"}, clear=False):
+            search = WebSearch(searxng_base_url="https://search.example.com")
+        self.assertEqual(search.get_status()["timeout"], 6.0)
+
+    def test_search_timeout_is_capped_at_eight_seconds(self):
         with patch.dict(os.environ, {"BITTU_SEARCH_TIMEOUT": "12"}, clear=False):
             search = WebSearch(searxng_base_url="https://search.example.com")
-        self.assertEqual(search.get_status()["timeout"], 12.0)
+        self.assertEqual(search.get_status()["timeout"], 8.0)
 
     def test_searxng_http_503_is_logged_and_returned(self):
         response = MagicMock()
@@ -244,7 +251,44 @@ class TestSearXNGProvenance(unittest.TestCase):
         self.assertIn("Example News", result["results"][0]["content"])
         self.assertIn("Latest India headline", search.format_results(result))
         self.assertIn("news.example.com", search.format_sources(result))
-        self.assertEqual(get.call_args.kwargs["timeout"], (3.0, 8.0))
+        self.assertEqual(get.call_args.kwargs["timeout"], (2.0, 5.0))
+
+
+    def test_searxng_request_sends_private_backend_token(self):
+        response = MagicMock()
+        response.status_code = 200
+        response.json.return_value = {
+            "results": [{
+                "title": "Example",
+                "url": "https://example.com",
+                "content": "A source",
+                "engine": "example",
+                "category": "general",
+            }]
+        }
+        with patch.dict(os.environ, {"BITTU_SEARXNG_API_TOKEN": "test-private-token"}, clear=False):
+            with patch("commands.web_search.requests.get", return_value=response) as get:
+                search = WebSearch(searxng_base_url="https://search.example.com")
+                result = search._search_searxng("test query", 5)
+        self.assertTrue(result["success"])
+        self.assertEqual(
+            get.call_args.kwargs["headers"]["X-BITTU-SEARCH-KEY"],
+            "test-private-token",
+        )
+
+    def test_successful_search_is_cached_for_short_window(self):
+        result = {
+            "success": True,
+            "provider": "searxng",
+            "results": [{"title": "Example", "url": "https://example.com"}],
+        }
+        search = WebSearch(searxng_base_url="https://search.example.com")
+        with patch.object(search, "_search_searxng", return_value=result) as upstream:
+            first = search.search("BITTU vector memory")
+            second = search.search("BITTU vector memory")
+        self.assertTrue(first["success"])
+        self.assertTrue(second["cached"])
+        upstream.assert_called_once()
 
     def test_non_news_search_does_not_use_news_rss_as_a_general_search(self):
         search = WebSearch(searxng_base_url="https://search.example.com")
