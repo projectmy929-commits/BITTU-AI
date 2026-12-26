@@ -6,8 +6,8 @@ and Tavily as an optional managed fallback.
 """
 import logging
 import os
-import time
 import re
+import time
 import xml.etree.ElementTree as ET
 from typing import Dict, Any, Optional
 from urllib.parse import urlsplit
