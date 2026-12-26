@@ -622,7 +622,7 @@ class BittuDashboard(
         pageHeader("BITTU STUDIO · AI SUPER PLATFORM", "BITTU ka shared brain aur tools ek alag web workspace mein.")
         pageBody.addView(statePanel(
             "ONE BITTU BRAIN",
-            "Studio, BITTU assistant aur BhashaX ek hi BITTU product ecosystem ka hissa hain. HAPI-1 ko tabhi connect kiya jayega jab trained checkpoint, persistent storage aur release evaluation pass honge.",
+            "Studio, BITTU assistant aur BhashaX ek hi BITTU product ecosystem ka hissa hain.",
             cyan,
             "✦"
         ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(10) })
