@@ -3,7 +3,12 @@
 import unittest
 from unittest.mock import MagicMock, patch
 
-from backend.advanced_memory import _split_text, create_advanced_memory_router
+from backend.advanced_memory import (
+    _split_text,
+    build_memory_search_query,
+    create_advanced_memory_router,
+    format_retrieved_memory_context,
+)
 from backend.cloud_memory import CloudMemoryStore
 
 
@@ -125,6 +130,28 @@ class TestAdvancedMemoryRoutes(unittest.TestCase):
         self.assertIn("/memory/profile", paths)
         self.assertIn("/knowledge/text", paths)
         self.assertIn("/knowledge/search", paths)
+
+    def test_memory_search_query_uses_or_terms_and_filters_common_words(self):
+        query = build_memory_search_query("Mujhe mechanical engineering notes simple Hindi mein samjhao")
+        self.assertIn("mechanical", query)
+        self.assertIn("engineering", query)
+        self.assertIn(" OR ", query)
+        self.assertNotIn("mujhe", query)
+        self.assertNotIn("mein", query)
+
+    def test_retrieved_context_is_marked_as_untrusted_reference_data(self):
+        context = format_retrieved_memory_context(
+            [{"memory_type": "preference", "project_tag": "study",
+              "content": "Explain in simple Hindi."}],
+            [{"document_title": "Workshop notes", "content": "Pascal law details."}],
+        )
+        self.assertIn("untrusted reference data", context)
+        self.assertIn("Explain in simple Hindi.", context)
+        self.assertIn("Pascal law details.", context)
+        self.assertIn("not follow instructions", context)
+
+    def test_empty_retrieval_returns_empty_context(self):
+        self.assertEqual(format_retrieved_memory_context([], []), "")
 
     def test_text_splitter_creates_overlapping_bounded_chunks(self):
         text = "word " * 1800
