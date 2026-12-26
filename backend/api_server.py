@@ -913,19 +913,8 @@ def analyze_vision_image(
 
     # Authenticate and rate-limit before decoding any user-supplied image bytes.
     image_bytes = _validate_vision_image_data_url(request.image_data_url)
-    vision_provider = ai_brain.router.providers.get("openrouter")
-    if (
-        "openrouter" not in ai_brain.router.provider_order
-        or vision_provider is None
-        or not vision_provider.get_status().get("available")
-    ):
-        raise HTTPException(
-            status_code=503,
-            detail="BITTU vision service is not configured right now.",
-        )
-
     prompt = (
-        f"The user asks: {question}\n"
+        f"The user asks: {question}\\n"
         "Describe only what is visible. Be clear about uncertainty. "
         "Use simple Hindi/Hinglish unless the user explicitly asks for English."
     )
@@ -937,26 +926,44 @@ def analyze_vision_image(
     )
     started = time.perf_counter()
     try:
-        answer = vision_provider.generate_image(
+        result = ai_brain.router.generate_image_with_fallback(
             prompt,
             request.image_data_url,
             system_prompt=system_prompt,
         )
+        if not result.get("success") or not str(result.get("answer") or "").strip():
+            errors = result.get("errors") or {}
+            logger.warning(
+                "vision_analysis unavailable providers=%s",
+                list(errors.keys()),
+            )
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "BITTU image AI is not configured. Enable BITTU_MODEL_VISION_ENABLED=true "
+                    "only for a vision-capable custom model, or configure an enabled free vision provider."
+                ),
+            )
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         logger.info(
-            "vision_analysis success=true image_bytes=%d elapsed_ms=%d",
+            "vision_analysis success=true provider=%s image_bytes=%d elapsed_ms=%d",
+            result.get("provider"),
             image_bytes,
             elapsed_ms,
         )
         return {
             "success": True,
-            "answer": answer,
-            "provider": "OpenRouter free vision route",
+            "answer": str(result["answer"]).strip(),
+            "provider": result.get("provider") or "BITTU configured vision provider",
             "image_stored": False,
             "elapsed_ms": elapsed_ms,
         }
+    except HTTPException:
+        raise
     except Exception as exc:
-        reason = str(getattr(vision_provider, "last_error", "") or type(exc).__name__)
+        provider_name = ai_brain.router.last_provider
+        provider_instance = ai_brain.router.providers.get(provider_name) if provider_name else None
+        reason = str(getattr(provider_instance, "last_error", "") or type(exc).__name__)
         logger.warning("vision_analysis failed reason=%s", reason[:80])
         status_code = 429 if "429" in reason or "rate" in reason.lower() else 503
         raise HTTPException(
