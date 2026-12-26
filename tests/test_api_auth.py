@@ -12,6 +12,7 @@ from backend.api_server import (
     _is_free_openrouter_model,
     _configured_admin_user_ids,
     _is_admin_user,
+    enforce_user_rate_limit,
 )
 
 
@@ -39,6 +40,20 @@ class TestMultiAiAndAdminAllowlist(unittest.TestCase):
             _configured_admin_user_ids(),
             {"11111111-1111-4111-8111-111111111111"},
         )
+
+
+class TestAuthenticatedRouteRateLimit(unittest.TestCase):
+    @patch("backend.api_server.security.check_rate_limit", return_value=(False, 0))
+    def test_allows_requests_under_account_limit(self, check_rate_limit):
+        enforce_user_rate_limit("user-123")
+        check_rate_limit.assert_called_once_with("user-123")
+
+    @patch("backend.api_server.security.check_rate_limit", return_value=(True, 17))
+    def test_rejects_requests_over_account_limit_with_retry_after(self, check_rate_limit):
+        with self.assertRaises(HTTPException) as raised:
+            enforce_user_rate_limit("user-123")
+        self.assertEqual(raised.exception.status_code, 429)
+        self.assertEqual(raised.exception.headers["Retry-After"], "17")
 
 
 class TestSupabaseAuthentication(unittest.TestCase):
