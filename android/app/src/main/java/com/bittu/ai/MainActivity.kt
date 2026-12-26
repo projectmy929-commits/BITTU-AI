@@ -1851,6 +1851,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun startWakeWordService() {
         pendingWakeWordStart = false
+
+        // AudioRecord and SpeechRecognizer cannot reliably listen at the same time.
+        try { speechRecognizer?.cancel() } catch (_: Exception) {}
+        try { speechRecognizer?.destroy() } catch (_: Exception) {}
+        speechRecognizer = null
+        stopService(Intent(this, VoiceAssistantService::class.java))
+        stopService(Intent(this, WakeWordService::class.java))
+
         val wakePrefs = getSharedPreferences("bittu_wake_word_status", MODE_PRIVATE)
         wakePrefs.edit()
             .putString("message", "Hey Bittu service start ho rahi hai…")
@@ -2804,25 +2812,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val spokenMessage = sourceHeading?.let { message.substring(0, it.range.first).trim() }
             ?: message
         if (!::tts.isInitialized || speechMuted || spokenMessage.isBlank()) return
-        val language = if (spokenMessage.any { it in '\u0900'..'\u097F' }) {
-            Locale("hi", "IN")
-        } else {
-            Locale("en", "IN")
-        }
-        if (tts.isLanguageAvailable(language) >= TextToSpeech.LANG_AVAILABLE) {
-            tts.language = language
-        }
+        BittuSpeechStyle.configure(tts, spokenMessage)
         tts.speak(spokenMessage, TextToSpeech.QUEUE_FLUSH, null, "bittu_reply")
     }
 
     override fun onInit(statusCode: Int) {
         if (statusCode == TextToSpeech.SUCCESS) {
-            val hindi = Locale("hi", "IN")
-            if (tts.isLanguageAvailable(hindi) >= TextToSpeech.LANG_AVAILABLE) {
-                tts.language = hindi
-            } else if (::status.isInitialized) {
-                status.text = "Hindi voice data unavailable. Install Hindi in Text-to-Speech settings."
-            }
+            BittuSpeechStyle.configure(tts, "नमस्ते")
+            android.util.Log.i(
+                "BITTU_VOICE",
+                "activity_tts_ready voice=" + (tts.voice?.name ?: "system_default")
+            )
         } else if (::status.isInitialized) {
             status.text = "Text-to-Speech engine failed to initialize. Check Android TTS settings."
         }
