@@ -252,9 +252,15 @@ internal class BittuReminderReceiver : BroadcastReceiver() {
             return
         }
         if (!BittuReminderScheduler.queueAiExecution(context, reminder)) {
+            val retryScheduled = BittuReminderScheduler.deferAiExecution(context, id)
             BittuReminderNotifications.show(
-                context, reminder.title,
-                "BITTU task queue nahi ho paaya. App kholkar reminder dobara schedule karein."
+                context,
+                reminder.title,
+                if (retryScheduled) {
+                    "BITTU background task abhi queue nahi ho paaya. 5 minute baad retry hoga."
+                } else {
+                    "BITTU task queue nahi ho paaya. App kholkar reminder dobara schedule karein."
+                }
             )
         }
     }
