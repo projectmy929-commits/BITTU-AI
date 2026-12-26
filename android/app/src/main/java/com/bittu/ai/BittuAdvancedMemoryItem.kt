@@ -1,6 +1,6 @@
 package com.bittu.ai
 
-internal data class BittuAdvancedMemoryItem(
+data class BittuAdvancedMemoryItem(
     val id: String,
     val content: String,
     val memoryType: String,
@@ -8,4 +8,4 @@ internal data class BittuAdvancedMemoryItem(
     val importance: Double
 )
 
-internal typealias AdvancedMemoryLoadCallback = (List<BittuAdvancedMemoryItem>, String?) -> Unit
+typealias AdvancedMemoryLoadCallback = (List<BittuAdvancedMemoryItem>, String?) -> Unit
