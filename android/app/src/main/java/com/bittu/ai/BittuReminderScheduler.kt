@@ -307,7 +307,7 @@ internal object BittuReminderNotifications {
         }
         val contentIntent = PendingIntent.getActivity(
             context,
-            reminder.id.hashCode(),
+            notificationId,
             openApp,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
