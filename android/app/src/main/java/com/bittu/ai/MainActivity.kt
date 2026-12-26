@@ -1076,10 +1076,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun deleteChatSessionFromStorage(session: BittuChatSession) {
         val wasActive = bittuCore.sessionId == session.id
-        val signedIn = !bittuCore.isGuestAccount() &&
-            !authRepository.currentUserId().isNullOrBlank()
-        if (!signedIn) {
+        if (bittuCore.isGuestAccount()) {
             finishLocalChatDelete(session, wasActive)
+            return
+        }
+        if (authRepository.currentUserId().isNullOrBlank()) {
+            statusOrNull("Cloud chat delete ke liye sign in karein. Local copy safe rakhi hai.")
+            showAuthScreen("Sign in to delete this cloud chat.")
             return
         }
 
