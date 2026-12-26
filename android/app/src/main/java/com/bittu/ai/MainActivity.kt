@@ -467,6 +467,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             statusView = status,
             conversationView = conversation,
             onSend = { message -> handleVoiceCommand(message, shouldSpeak = false) },
+            onSendWithModel = { message, modelId ->
+                handleVoiceCommand(message, shouldSpeak = false, selectedModelOverride = modelId)
+            },
             onShowChatHistory = { showChatHistory() },
             onStartNewChat = { startNewChat() },
             agentStorageScope = bittuCore.localAgentScope,
@@ -2057,7 +2060,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return true
     }
 
-    private fun handleVoiceCommand(message: String, shouldSpeak: Boolean = false) {
+    private fun handleVoiceCommand(
+        message: String,
+        shouldSpeak: Boolean = false,
+        selectedModelOverride: String? = null
+    ) {
         val explicitReadAloud = listOf(
             "bolkar jawab do", "awaaz mein jawab do", "awaz mein jawab do",
             "jawab suna do", "read aloud", "speak the answer",
@@ -2566,7 +2573,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             put("request_id", requestId)
                             put("memory_context", bittuCore.memoryContext())
                             val hubPrefs = getSharedPreferences("bittu_ai_hub_v1", MODE_PRIVATE)
-                            val selectedModel = hubPrefs.getString("selected_model", "auto")?.trim()
+                            val selectedModel = selectedModelOverride?.trim()?.takeIf { it.isNotBlank() && !it.equals("auto", true) }
+                                ?: hubPrefs.getString("selected_model", "auto")?.trim()
                             if (!selectedModel.isNullOrBlank() &&
                                 !selectedModel.equals("auto", ignoreCase = true)
                             ) {
