@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.app.role.RoleManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.util.Base64
 import android.content.BroadcastReceiver
 import android.content.ContentValues
