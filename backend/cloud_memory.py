@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import os
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 from urllib.parse import quote
 
 import requests
@@ -70,6 +70,32 @@ class CloudMemoryStore:
     @staticmethod
     def _session_filter(session_id: str) -> str:
         return quote(session_id, safe="")
+
+    @staticmethod
+    def _vector_literal(values: Sequence[float]) -> str:
+        """Serialize a finite 1536-dimensional vector for PostgREST/pgvector."""
+        import math
+
+        if len(values) != 1536:
+            raise ValueError("BITTU embeddings must contain exactly 1536 dimensions.")
+        clean = [float(value) for value in values]
+        if any(not math.isfinite(value) for value in clean):
+            raise ValueError("BITTU embeddings must contain finite numbers.")
+        return "[" + ",".join(f"{value:.8f}" for value in clean) + "]"
+
+    def update_memory_item_embedding(
+        self, user_id: str, session_id: str, access_token: str,
+        item_id: str, embedding: Sequence[float],
+    ) -> None:
+        path = (
+            "bittu_memory_items?user_id=eq." + quote(user_id, safe="")
+            + "&id=eq." + quote(item_id, safe="")
+        )
+        self._request(
+            "PATCH", path, user_id, session_id, access_token,
+            {"embedding": self._vector_literal(embedding)},
+            "return=minimal",
+        )
 
     def get_history(
         self,
@@ -435,15 +461,24 @@ class CloudMemoryStore:
     def search_memory_items(
         self, user_id: str, session_id: str, access_token: str,
         query: str, project_tag: Optional[str] = None, limit: int = 20,
+        query_embedding: Optional[Sequence[float]] = None,
     ) -> List[Dict[str, Any]]:
-        response = self._request(
-            "POST", "rpc/search_bittu_memory_items", user_id, session_id, access_token,
-            {
+        if query_embedding is not None:
+            path = "rpc/search_bittu_memory_items_hybrid"
+            payload = {
+                "p_query": query[:500],
+                "p_query_embedding": self._vector_literal(query_embedding),
+                "p_project_tag": project_tag,
+                "p_limit": max(1, min(int(limit), 50)),
+            }
+        else:
+            path = "rpc/search_bittu_memory_items"
+            payload = {
                 "p_query": query[:500],
                 "p_project_tag": project_tag,
                 "p_limit": max(1, min(int(limit), 50)),
-            },
-        )
+            }
+        response = self._request("POST", path, user_id, session_id, access_token, payload)
         return response.json()
 
     def delete_memory_item(
@@ -493,12 +528,13 @@ class CloudMemoryStore:
     def create_knowledge_document(
         self, user_id: str, session_id: str, access_token: str,
         title: str, project_tag: str, source_type: str = "text",
-        source_uri: Optional[str] = None,
+        source_uri: Optional[str] = None, metadata: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         response = self._request(
             "POST", "bittu_knowledge_documents", user_id, session_id, access_token,
             {"user_id": user_id, "title": title[:300], "project_tag": project_tag,
-             "source_type": source_type, "source_uri": source_uri, "status": "processing"},
+             "source_type": source_type, "source_uri": source_uri, "status": "processing",
+             "metadata": metadata or {}},
             "return=representation",
         )
         rows = response.json()
@@ -507,12 +543,21 @@ class CloudMemoryStore:
     def insert_knowledge_chunks(
         self, user_id: str, session_id: str, access_token: str,
         document_id: str, chunks: List[str],
+        embeddings: Optional[List[Sequence[float]]] = None,
     ) -> None:
-        payload = [
-            {"document_id": document_id, "user_id": user_id,
-             "chunk_index": index, "content": chunk}
-            for index, chunk in enumerate(chunks) if chunk.strip()
-        ]
+        payload = []
+        for index, chunk in enumerate(chunks):
+            if not chunk.strip():
+                continue
+            item = {
+                "document_id": document_id,
+                "user_id": user_id,
+                "chunk_index": index,
+                "content": chunk,
+            }
+            if embeddings is not None and index < len(embeddings):
+                item["embedding"] = self._vector_literal(embeddings[index])
+            payload.append(item)
         if payload:
             self._request(
                 "POST", "bittu_knowledge_chunks", user_id, session_id, access_token,
@@ -550,12 +595,24 @@ class CloudMemoryStore:
     def search_knowledge_chunks(
         self, user_id: str, session_id: str, access_token: str,
         query: str, project_tag: Optional[str] = None, limit: int = 10,
+        query_embedding: Optional[Sequence[float]] = None,
     ) -> List[Dict[str, Any]]:
-        response = self._request(
-            "POST", "rpc/search_bittu_knowledge_chunks", user_id, session_id, access_token,
-            {"p_query": query[:500], "p_project_tag": project_tag,
-             "p_limit": max(1, min(int(limit), 30))},
-        )
+        if query_embedding is not None:
+            path = "rpc/search_bittu_knowledge_chunks_hybrid"
+            payload = {
+                "p_query": query[:500],
+                "p_query_embedding": self._vector_literal(query_embedding),
+                "p_project_tag": project_tag,
+                "p_limit": max(1, min(int(limit), 30)),
+            }
+        else:
+            path = "rpc/search_bittu_knowledge_chunks"
+            payload = {
+                "p_query": query[:500],
+                "p_project_tag": project_tag,
+                "p_limit": max(1, min(int(limit), 30)),
+            }
+        response = self._request("POST", path, user_id, session_id, access_token, payload)
         return response.json()
 
     def delete_knowledge_document(
