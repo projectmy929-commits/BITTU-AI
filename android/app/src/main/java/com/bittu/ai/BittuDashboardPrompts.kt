@@ -120,7 +120,8 @@ internal fun BittuDashboard.renderPromptLibraryPage() {
 
     val editingId = arrayOf<String?>(null)
     val list = column()
-    val saveButton = actionCard("＋  SAVE PROMPT") {
+    lateinit var saveButton: TextView
+    saveButton = actionCard("＋  SAVE PROMPT") {
         val cleanName = name.text.toString().trim()
         val cleanBody = instructions.text.toString().trim()
         if (cleanName.isBlank() || cleanBody.isBlank()) {
