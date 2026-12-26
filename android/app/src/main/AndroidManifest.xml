@@ -44,6 +44,12 @@
         android:usesCleartextTraffic="false">
 
         <receiver android:name=".BittuReminderReceiver" android:enabled="true" android:exported="false" />
+        <service
+            android:name=".BittuScheduledTaskJobService"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:enabled="true"
+            android:exported="false" />
+
         <receiver android:name=".BittuReminderBootReceiver" android:enabled="true" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
