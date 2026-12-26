@@ -607,6 +607,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) return
         val sessionId = bittuCore.sessionId
         val content = bittuCore.memoryContext().take(4000)
+        if (content.isBlank()) {
+            statusOrNull("Abhi save karne ke liye koi personal memory nahi hai.")
+            return
+        }
+        android.util.Log.i("BITTU_MEMORY", "cloud_memory_put_start content_chars=" + content.length)
         networkExecutor.execute {
             var connection: HttpURLConnection? = null
             try {
@@ -720,23 +725,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun isMemoryClearCommand(message: String): Boolean {
-        val text = message.lowercase(Locale.ROOT)
-        return listOf(
-            "sab bhool jao", "memory clear", "clear my memory",
-            "forget everything", "meri memory mita", "यादें मिटा", "सब भूल जाओ"
-        ).any { text.contains(it) }
-    }
+    private fun isMemoryClearCommand(message: String): Boolean =
+        bittuCore.isMemoryClearCommand(message)
 
-    private fun isMemorySaveCommand(message: String): Boolean {
-        val text = message.lowercase(Locale.ROOT).trim()
-        return listOf(
-            "bittu yaad rakhna", "bittu yaad rakh lo",
-            "please remember that", "remember this", "remember that",
-            "yaad rakhna", "yaad rakh lo", "ye baat yaad rakhna",
-            "इसे याद रखना", "यह याद रखना", "याद रखना", "याद रख लो"
-        ).any { text.startsWith(it) }
-    }
+    private fun isMemorySaveCommand(message: String): Boolean =
+        bittuCore.isMemorySaveCommand(message)
 
     private fun openPrivacyPolicy() {
         try {
@@ -1044,18 +1037,98 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle("BITTU Chat History")
-            .setItems(labels) { _, index ->
-                val transcript = bittuCore.switchChatSession(sessions[index].id) ?: return@setItems
-                conversation.text = transcript.ifBlank {
-                    "BITTU: Namaste! Main BITTU hoon. Aaj aapki kya madad kar sakta hoon?\n"
-                }
-                bittuCore.saveChatTranscript(conversation.text.toString())
-                dashboard?.openPage("chat")
-                statusOrNull("Purana chat khol diya gaya.")
-            }
+            .setItems(labels) { _, index -> showChatSessionActions(sessions[index]) }
             .setNeutralButton("＋ New chat") { _, _ -> startNewChat() }
             .setNegativeButton("Close", null)
             .show()
+    }
+
+    private fun showChatSessionActions(session: BittuChatSession) {
+        AlertDialog.Builder(this)
+            .setTitle(session.title)
+            .setItems(arrayOf("Open chat", "Delete chat")) { _, action ->
+                if (action == 0) {
+                    val transcript = bittuCore.switchChatSession(session.id) ?: return@setItems
+                    conversation.text = transcript.ifBlank {
+                        "BITTU: Namaste! Main BITTU hoon. Aaj aapki kya madad kar sakta hoon?\n"
+                    }
+                    bittuCore.saveChatTranscript(conversation.text.toString())
+                    dashboard?.openPage("chat")
+                    statusOrNull("Purana chat khol diya gaya.")
+                } else {
+                    confirmDeleteChatSession(session)
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun confirmDeleteChatSession(session: BittuChatSession) {
+        AlertDialog.Builder(this)
+            .setTitle("Delete this chat?")
+            .setMessage(
+                "This removes this chat's local transcript and its cloud messages, saved session memory, and request copies. This cannot be undone."
+            )
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ -> deleteChatSessionFromStorage(session) }
+            .show()
+    }
+
+    private fun deleteChatSessionFromStorage(session: BittuChatSession) {
+        val wasActive = bittuCore.sessionId == session.id
+        if (bittuCore.isGuestAccount()) {
+            finishLocalChatDelete(session, wasActive)
+            return
+        }
+        if (authRepository.currentUserId().isNullOrBlank()) {
+            statusOrNull("Cloud chat delete ke liye sign in karein. Local copy safe rakhi hai.")
+            showAuthScreen("Sign in to delete this cloud chat.")
+            return
+        }
+
+        statusOrNull("Chat aur uske cloud records delete ho rahe hain…")
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                val token = authRepository.validAccessToken()
+                val url = API_URL.substringBefore("/chat") +
+                    "/chat/session?session_id=" + Uri.encode(session.id)
+                connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "DELETE"
+                    connectTimeout = 10000
+                    readTimeout = 15000
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Accept", "application/json")
+                }
+                val code = connection.responseCode
+                runOnUiThread {
+                    if (code in 200..299) {
+                        finishLocalChatDelete(session, wasActive)
+                    } else {
+                        statusOrNull("Cloud chat delete nahi hui (HTTP $code). Local copy safe rakhi hai.")
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    statusOrNull("Cloud delete confirm nahi hua. Local chat ko safe rakha hai.")
+                }
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    private fun finishLocalChatDelete(session: BittuChatSession, wasActive: Boolean) {
+        if (!bittuCore.deleteChatSession(session.id)) return
+        if (wasActive) {
+            val nextId = bittuCore.sessionId
+            val transcript = bittuCore.switchChatSession(nextId).orEmpty()
+            conversation.text = transcript.ifBlank {
+                "BITTU: Namaste! Main BITTU hoon. Aaj aapki kya madad kar sakta hoon?\n"
+            }
+            bittuCore.saveChatTranscript(conversation.text.toString())
+        }
+        statusOrNull("Chat aur uske saved records delete ho gaye.")
     }
 
     private fun appendChat(line: String) {

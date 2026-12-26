@@ -289,7 +289,7 @@ class CloudMemoryStore:
             session_id,
             access_token,
             {
-                "status": "completed",
+                "status": "completed" if success else "failed",
                 "answer": answer[:10000],
                 "provider": provider[:50],
                 "success": bool(success),
@@ -297,6 +297,38 @@ class CloudMemoryStore:
             },
             "return=minimal",
         )
+
+
+    def complete_turn(
+        self,
+        user_id: str,
+        session_id: str,
+        request_id: str,
+        access_token: str,
+        user_message: str,
+        assistant_message: str,
+        provider: str,
+        success: bool = True,
+    ) -> Dict[str, Any]:
+        """Atomically save a successful chat turn and finish its idempotency row."""
+        response = self._request(
+            "POST",
+            "rpc/complete_bittu_chat_turn",
+            user_id,
+            session_id,
+            access_token,
+            {
+                "p_session_id": session_id,
+                "p_request_id": request_id,
+                "p_user_message": user_message[:10000],
+                "p_answer": assistant_message[:10000],
+                "p_provider": provider[:50],
+                "p_success": bool(success),
+            },
+            "return=representation",
+        )
+        payload = response.json()
+        return payload if isinstance(payload, dict) else {"result": payload}
 
     def fail_request(
         self,
@@ -336,3 +368,23 @@ class CloudMemoryStore:
         self._request(
             "DELETE", path, user_id, session_id, access_token, prefer="return=minimal"
         )
+
+
+    def delete_chat_session(
+        self, user_id: str, session_id: str, access_token: str
+    ) -> Dict[str, Any]:
+        """Atomically remove one session's transcript, profile snapshot and request copies.
+
+        The SQL RPC is SECURITY INVOKER; authenticated grants and RLS still apply.
+        """
+        response = self._request(
+            "POST",
+            "rpc/delete_bittu_chat_session",
+            user_id,
+            session_id,
+            access_token,
+            {"p_session_id": session_id},
+            "return=representation",
+        )
+        payload = response.json()
+        return payload if isinstance(payload, dict) else {"deleted": payload}

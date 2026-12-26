@@ -156,6 +156,26 @@ class BittuV2Core(context: Context) {
         return session.transcript
     }
 
+    /** Remove one local transcript after the authenticated cloud delete succeeds. */
+    @Synchronized
+    fun deleteChatSession(id: String): Boolean {
+        val sessions = readChatSessions()
+        if (sessions.none { it.id == id }) return false
+        val remaining = sessions.filterNot { it.id == id }
+        if (sessionId == id) {
+            val nextId = remaining.firstOrNull()?.id
+                ?: ("bittu-v2-$profileId-" + UUID.randomUUID().toString())
+            val nextSessions = if (remaining.isEmpty()) {
+                listOf(BittuChatSession(nextId, "New chat", "", System.currentTimeMillis()))
+            } else remaining
+            prefs.edit().putString(activeChatKey(), nextId).apply()
+            writeChatSessions(nextSessions)
+        } else {
+            writeChatSessions(remaining)
+        }
+        return true
+    }
+
     /** Read-only Personal Mode and privacy details; profile switching is disabled. */
     fun showProfilePicker(context: Context, onChanged: (String) -> Unit) {
         val details = """
@@ -232,6 +252,12 @@ class BittuV2Core(context: Context) {
     }
 
     fun memoryContext(): String = memoryItems().joinToString("\n").take(4000)
+
+    fun isMemorySaveCommand(value: String): Boolean =
+        BittuMemoryCommandParser.isSaveCommand(value)
+
+    fun isMemoryClearCommand(value: String): Boolean =
+        BittuMemoryCommandParser.isClearCommand(value)
 
 
     /**
@@ -324,10 +350,7 @@ class BittuV2Core(context: Context) {
         if (original.isBlank()) return null
         calculateOffline(original)?.let { return it }
 
-        val q = original.lowercase(Locale.ROOT)
-            .replace(Regex("[,.!?।]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
+        val q = BittuMemoryCommandParser.normalize(original)
 
         if (containsAny(q, listOf(
                 "mai kon hu", "main kon hu", "main kaun hu", "mai kaun hu",
@@ -361,17 +384,7 @@ class BittuV2Core(context: Context) {
             return "Arre, roast mode ON ho gaya kya? 😄 Chalo, ab seedha aur sahi jawab deti hoon."
         }
 
-        val rememberPrefixes = listOf(
-            "bittu yaad rakhna", "bittu yaad rakh lo",
-            "please remember that", "remember this", "remember that",
-            "yaad rakhna", "yaad rakh lo", "ye baat yaad rakhna",
-            "इसे याद रखना", "यह याद रखना", "याद रखना", "याद रख लो"
-        )
-        val prefix = rememberPrefixes.firstOrNull { q.startsWith(it) }
-        if (prefix != null) {
-            val originalPrefix = original.take(prefix.length)
-            return remember(original.drop(originalPrefix.length).trim().trimStart(':', '-', ' '))
-        }
+        BittuMemoryCommandParser.savedContent(original)?.let { return remember(it) }
 
         if (containsAny(q, listOf(
                 "kya yaad hai", "mujhe kya yaad", "meri memory dikhao",

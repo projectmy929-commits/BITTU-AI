@@ -62,6 +62,44 @@ class TestAIRouterStreaming(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "after partial output"):
             list(router.generate_stream("hello"))
 
+    def test_non_streaming_gemini_provider_can_be_used_as_fallback(self):
+        class BatchOnlyGemini:
+            def get_status(self):
+                return {"available": True}
+
+            def generate(self, prompt):
+                return "Gemini fallback answer."
+
+        router = AIRouter(provider_order=["custom", "gemini"])
+        router.providers = {
+            "custom": FakeProvider(failure="before"),
+            "gemini": BatchOnlyGemini(),
+        }
+
+        self.assertEqual(
+            list(router.generate_stream("hello")),
+            ["Gemini fallback answer."],
+        )
+        self.assertEqual(router.get_last_provider(), "gemini")
+
+    def test_non_streaming_provider_failure_moves_to_next_provider(self):
+        class BrokenBatchProvider:
+            def get_status(self):
+                return {"available": True}
+
+            def generate(self, prompt):
+                raise RuntimeError("temporary provider error")
+
+        router = AIRouter(provider_order=["custom", "gemini", "openrouter"])
+        router.providers = {
+            "custom": FakeProvider(failure="before"),
+            "gemini": BrokenBatchProvider(),
+            "openrouter": FakeProvider(["OpenRouter reply"]),
+        }
+
+        self.assertEqual(list(router.generate_stream("hello")), ["OpenRouter reply"])
+        self.assertEqual(router.get_last_provider(), "openrouter")
+
     def test_hapi_is_excluded_even_if_explicitly_requested(self):
         router = AIRouter(provider_order=["hapi", "custom", "openrouter"])
         self.assertEqual(router.provider_order, ("custom", "openrouter"))

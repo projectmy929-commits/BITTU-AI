@@ -3,8 +3,15 @@ use_default_settings:
     remove:
       - ahmia
       - torch
-      # This upstream endpoint returned HTTP 403 from the free-hosted Render instance.
+      # Repeatedly blocked or timing out from BITTU's free Render instance.
+      - google
       - duckduckgo
+      - yacy
+      - vuhuv
+      - wikimini
+      - gabanza
+      - resulthunter
+      - wolframalpha
 
 general:
   debug: false

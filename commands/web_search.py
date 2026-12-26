@@ -6,7 +6,9 @@ and Tavily as an optional managed fallback.
 """
 import logging
 import os
+import re
 import time
+import xml.etree.ElementTree as ET
 from typing import Dict, Any, Optional
 from urllib.parse import urlsplit
 
@@ -30,13 +32,11 @@ class WebSearch:
             searxng_base_url or os.getenv("SEARXNG_BASE_URL", "")
         ).strip().rstrip("/")
         self.tavily_url = "https://api.tavily.com/search"
-        # SearXNG on a free host may need around a minute to cold-start.
+        # Bound primary-search latency; news requests have a free RSS fallback.
         try:
-            # Preserve a full cold-start window even if an older deployment
-            # still has a short BITTU_SEARCH_TIMEOUT value.
-            self.timeout = max(65.0, min(75.0, float(os.getenv("BITTU_SEARCH_TIMEOUT", "70"))))
+            self.timeout = max(5.0, min(20.0, float(os.getenv("BITTU_SEARCH_TIMEOUT", "12"))))
         except (TypeError, ValueError):
-            self.timeout = 70.0
+            self.timeout = 12.0
 
     @staticmethod
     def _safe_result_url(value: Any) -> bool:
@@ -254,8 +254,86 @@ class WebSearch:
             logger.warning("Tavily search failed: %s", type(exc).__name__)
             return {"success": False, "provider": "tavily", "error": "Tavily search request failed."}
 
+    def _search_google_news_rss(self, query: str, max_results: int) -> Dict[str, Any]:
+        """Free news-only fallback using Google's public RSS feed (no API key)."""
+        try:
+            response = requests.get(
+                "https://news.google.com/rss/search",
+                params={"q": query, "hl": "hi", "gl": "IN", "ceid": "IN:hi"},
+                headers={
+                    "Accept": "application/rss+xml, application/xml, text/xml",
+                    "User-Agent": "BITTU-AI/1.0 (news RSS fallback)",
+                },
+                timeout=(3.0, 8.0),
+            )
+            response.raise_for_status()
+            root = ET.fromstring(response.content)
+            results = []
+            seen = set()
+            for item in root.findall("./channel/item"):
+                title = (item.findtext("title") or "").strip()
+                link = (item.findtext("link") or "").strip()
+                if not title or not self._safe_result_url(link) or link in seen:
+                    continue
+                seen.add(link)
+                source_element = item.find("source")
+                source_name = (
+                    (source_element.text or "").strip()
+                    if source_element is not None else "Google News"
+                )
+                published = (item.findtext("pubDate") or "").strip()
+                description = (item.findtext("description") or "").strip()
+                clean_description = re.sub(r"<[^>]+>", " ", description)
+                clean_description = re.sub(r"\s+", " ", clean_description).strip()
+                parts = [part for part in (source_name, published, clean_description) if part]
+                results.append({
+                    "title": title[:300],
+                    "url": link,
+                    "content": " · ".join(parts)[:3000],
+                    "engines": ["Google News RSS"],
+                    "category": "news",
+                    "score": None,
+                    "published": published,
+                })
+                if len(results) >= max_results:
+                    break
+            if not results:
+                return {
+                    "success": False,
+                    "provider": "google_news_rss",
+                    "error": "Google News RSS returned no usable items.",
+                    "results": [],
+                }
+            logger.info("google_news_rss_success result_count=%d", len(results))
+            return {
+                "success": True,
+                "provider": "google_news_rss",
+                "query": query,
+                "categories": "news",
+                "answer": "",
+                "results": results,
+                "result_count": len(results),
+                "engines": ["Google News RSS"],
+            }
+        except requests.Timeout:
+            logger.warning("google_news_rss_timeout")
+            return {
+                "success": False,
+                "provider": "google_news_rss",
+                "error": "Google News RSS fallback timed out.",
+                "results": [],
+            }
+        except (requests.RequestException, ET.ParseError, ValueError, TypeError) as exc:
+            logger.warning("google_news_rss_failed error_type=%s", type(exc).__name__)
+            return {
+                "success": False,
+                "provider": "google_news_rss",
+                "error": "Google News RSS fallback is unavailable.",
+                "results": [],
+            }
+
     def search(self, query: str, max_results: int = 5) -> Dict[str, Any]:
-        """Use SearXNG; use paid Tavily only after an explicit server-side opt-in."""
+        """Use SearXNG, a free news RSS fallback, and optional paid Tavily opt-in."""
         if not isinstance(query, str) or not query.strip():
             return {"success": False, "error": "Search query cannot be empty."}
         try:
@@ -265,11 +343,20 @@ class WebSearch:
 
         query = query.strip()
         categories = self._categories_for_query(query)
+        # Prefer the fast public RSS source for news; SearXNG remains the
+        # fallback if RSS is unavailable or returns no usable items.
+        if categories == "general,news":
+            rss_result = self._search_google_news_rss(query, max_results)
+            if rss_result.get("success"):
+                logger.info("search_primary=google_news_rss")
+                return rss_result
         if self.searxng_base_url:
             result = self._search_searxng(query, max_results, categories=categories)
-            if result.get("success") or not self.api_key or not self.allow_tavily_fallback:
+            if result.get("success"):
                 return result
-            return self._search_tavily(query, max_results)
+            if self.api_key and self.allow_tavily_fallback:
+                return self._search_tavily(query, max_results)
+            return result
         if self.api_key and self.allow_tavily_fallback:
             return self._search_tavily(query, max_results)
         return {

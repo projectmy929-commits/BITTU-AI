@@ -129,13 +129,13 @@ class TestSearXNGProvenance(unittest.TestCase):
 
         self.assertTrue(status["configured"])
         self.assertTrue(status["availability_is_configuration_only"])
-        self.assertGreaterEqual(status["timeout"], 3.0)
-        self.assertLessEqual(status["timeout"], 75.0)
+        self.assertGreaterEqual(status["timeout"], 5.0)
+        self.assertLessEqual(status["timeout"], 20.0)
 
-    def test_search_timeout_keeps_cold_start_window_even_with_old_env_value(self):
+    def test_search_timeout_is_bounded_for_free_host_cold_starts(self):
         with patch.dict(os.environ, {"BITTU_SEARCH_TIMEOUT": "12"}, clear=False):
             search = WebSearch(searxng_base_url="https://search.example.com")
-        self.assertGreaterEqual(search.get_status()["timeout"], 65.0)
+        self.assertEqual(search.get_status()["timeout"], 12.0)
 
     def test_searxng_http_503_is_logged_and_returned(self):
         response = MagicMock()
@@ -197,6 +197,64 @@ class TestSearXNGProvenance(unittest.TestCase):
         )
         self.assertEqual(result["categories"], "general,news")
 
+
+    def test_news_search_falls_back_to_free_google_news_rss(self):
+        search = WebSearch(searxng_base_url="https://search.example.com")
+        rss = {
+            "success": True,
+            "provider": "google_news_rss",
+            "result_count": 1,
+            "results": [{
+                "title": "India news headline",
+                "url": "https://news.example.com/story",
+                "content": "Publisher · Tue, 26 Dec 2026 02:00:00 GMT",
+                "engines": ["Google News RSS"],
+                "category": "news",
+            }],
+            "engines": ["Google News RSS"],
+        }
+        with patch.object(search, "_search_searxng", return_value={
+            "success": False, "provider": "searxng", "status_code": 503
+        }), patch.object(search, "_search_google_news_rss", return_value=rss) as fallback:
+            result = search.search("aaj ki khabar")
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["provider"], "google_news_rss")
+        fallback.assert_called_once_with("aaj ki khabar", 5)
+
+    def test_google_news_rss_parses_and_sanitizes_source_items(self):
+        xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+        <rss><channel><item>
+          <title>Latest India headline</title>
+          <link>https://news.example.com/story</link>
+          <pubDate>Sat, 26 Dec 2026 02:00:00 GMT</pubDate>
+          <description><![CDATA[<a href="https://news.example.com">Publisher</a> summary]]></description>
+          <source>Example News</source>
+        </item></channel></rss>"""
+        response = MagicMock()
+        response.content = xml
+        response.raise_for_status.return_value = None
+        with patch("commands.web_search.requests.get", return_value=response) as get:
+            search = WebSearch(searxng_base_url="https://search.example.com")
+            result = search._search_google_news_rss("aaj ki khabar", 5)
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["provider"], "google_news_rss")
+        self.assertEqual(result["results"][0]["engines"], ["Google News RSS"])
+        self.assertIn("Example News", result["results"][0]["content"])
+        self.assertIn("Latest India headline", search.format_results(result))
+        self.assertIn("news.example.com", search.format_sources(result))
+        self.assertEqual(get.call_args.kwargs["timeout"], (3.0, 8.0))
+
+    def test_non_news_search_does_not_use_news_rss_as_a_general_search(self):
+        search = WebSearch(searxng_base_url="https://search.example.com")
+        with patch.object(search, "_search_searxng", return_value={
+            "success": False, "provider": "searxng", "status_code": 503
+        }), patch.object(search, "_search_google_news_rss") as fallback:
+            result = search.search("ordinary programming question")
+
+        self.assertFalse(result["success"])
+        fallback.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
