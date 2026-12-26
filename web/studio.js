@@ -75,7 +75,10 @@ function setStudioView(view, updateLocation = true) {
 }
 
 document.querySelectorAll("[data-studio-view]").forEach((button) => {
-  button.addEventListener("click", () => setStudioView(button.dataset.studioView));
+  button.addEventListener("click", () => {
+    setStudioView(button.dataset.studioView);
+    document.querySelectorAll(".command-tab[data-studio-view]").forEach((tab) => tab.classList.toggle("active", tab === button));
+  });
 });
 
 document.querySelectorAll("[data-studio-template]").forEach((button) => {
