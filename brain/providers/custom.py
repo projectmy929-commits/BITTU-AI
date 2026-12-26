@@ -226,5 +226,6 @@ class CustomProvider:
             "model": self.model or None,
             "endpoint_configured": bool(self.base_url),
             "available": self.available,
+            "vision_available": bool(self.available and self.vision_enabled),
             "error": self.last_error,
         }
