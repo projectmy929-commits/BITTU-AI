@@ -7,10 +7,23 @@ from docx import Document
 from openpyxl import Workbook
 from pptx import Presentation
 
-from backend.knowledge_processing import DocumentProcessingError, extract_document
+from backend.knowledge_processing import DocumentProcessingError, EmbeddingService, extract_document
 
 
 class TestKnowledgeDocumentProcessing(unittest.TestCase):
+    def test_embedding_vectors_are_truncated_and_normalized_to_pgvector_size(self):
+        values = [0.5] * 4096
+        normalized = EmbeddingService._normalize(values, 1536)
+
+        self.assertEqual(len(normalized), 1536)
+        magnitude = sum(value * value for value in normalized) ** 0.5
+        self.assertAlmostEqual(magnitude, 1.0, places=6)
+
+    def test_default_embedding_model_is_the_selected_free_8b_model(self):
+        service = EmbeddingService(api_key="test-key")
+        self.assertEqual(service.model, "nvidia/nemotron-3.5-embed-8b:free")
+        self.assertEqual(service.dimensions, 1536)
+
     def test_docx_extracts_paragraphs_and_tables(self):
         document = Document()
         document.add_paragraph("Pascal law explains pressure transmission.")
