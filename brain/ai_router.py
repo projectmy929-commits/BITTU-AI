@@ -68,7 +68,7 @@ class AIRouter:
         auto_route: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """Apply a validated routing policy without accepting secrets or unknown providers."""
-        supported = set(get_provider_names()) - EXCLUDED_PROVIDER_NAMES
+        supported = set(get_provider_names())
         requested = provider_order if provider_order is not None else list(self.provider_order)
         normalized = list(dict.fromkeys(
             name.strip().lower()
