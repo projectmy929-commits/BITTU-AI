@@ -94,8 +94,6 @@ def create_advanced_memory_router(store, authenticate_user, enforce_rate_limit):
                 if str(item.get("content", "")).strip().casefold() == request.content.strip().casefold():
                     return {"success": True, "duplicate": True, "item": item}
 
-            if supersedes_id:
-                store.mark_memory_item_superseded(user_id, session_id, token, supersedes_id)
             item = store.create_memory_item(
                 user_id, session_id, token,
                 {
