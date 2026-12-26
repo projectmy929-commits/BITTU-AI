@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from brain.ai_router import AIRouter
-from brain.ai_brain import AIBrain, BITTU_SYSTEM_PROMPT
+from brain.ai_brain import AIBrain
 from brain.providers.custom import CustomProvider
 from commands.web_search import WebSearch
 from backend.security import SecurityManager
@@ -46,7 +46,7 @@ class TestCustomProvider(unittest.TestCase):
 
 
 class TestProviderRouting(unittest.TestCase):
-    def test_ai_brain_defaults_to_standalone_bittu_v1(self):
+    def test_ai_brain_defaults_to_registered_bittu_v1_routing(self):
         with (
             patch("brain.ai_brain.Memory"),
             patch("brain.ai_brain.OfflineBrain"),
@@ -55,26 +55,23 @@ class TestProviderRouting(unittest.TestCase):
         ):
             AIBrain()
         router_factory.assert_called_once_with(default_provider="custom")
-        self.assertIn("HAPI-1 is a separate project", BITTU_SYSTEM_PROMPT)
 
-    def test_default_route_excludes_hapi_and_gemini(self):
+    def test_default_route_uses_registered_providers(self):
         with patch.dict(os.environ, {}, clear=True):
             router = AIRouter()
         self.assertEqual(list(router.provider_order), ["custom", "openrouter"])
-        self.assertNotIn("hapi", router.provider_order)
         self.assertNotIn("gemini", router.provider_order)
-        self.assertNotIn("hapi", router.providers)
+        self.assertTrue(set(router.provider_order).issubset(set(router.providers)))
         self.assertFalse(router.get_routing_status()["gemini_enabled"])
 
-    def test_stale_hapi_environment_defaults_are_ignored(self):
+    def test_stale_unregistered_environment_defaults_are_ignored(self):
         with patch.dict(os.environ, {
-            "AI_DEFAULT_PROVIDER": "hapi",
-            "AI_PROVIDER_ORDER": "hapi,custom,openrouter",
+            "AI_DEFAULT_PROVIDER": "not-registered",
+            "AI_PROVIDER_ORDER": "not-registered,custom,openrouter",
         }, clear=True):
             router = AIRouter()
         self.assertEqual(router.default_provider, "custom")
         self.assertEqual(list(router.provider_order), ["custom", "openrouter"])
-        self.assertNotIn("hapi", router.get_routing_status()["provider_order"])
 
     def test_auto_route_prefers_a_ready_enabled_provider(self):
         router = AIRouter(provider_order=["custom", "openrouter"])
@@ -85,11 +82,11 @@ class TestProviderRouting(unittest.TestCase):
         router.providers = {"custom": custom, "openrouter": openrouter}
         self.assertEqual(router._route_order(), ["openrouter"])
 
-    def test_admin_routing_config_rejects_hapi_and_unknown_providers(self):
+    def test_admin_routing_config_rejects_unregistered_providers(self):
         router = AIRouter(provider_order=["custom", "openrouter"])
         with self.assertRaisesRegex(ValueError, "Unsupported or excluded"):
             router.configure_routing(
-                provider_order=["custom", "hapi"],
+                provider_order=["custom", "not-registered"],
                 default_provider="custom",
             )
         with self.assertRaisesRegex(ValueError, "Unsupported or excluded"):
