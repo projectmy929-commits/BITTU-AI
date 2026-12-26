@@ -27,9 +27,9 @@ Memories are typed, importance-scored, tagged and scoped by project. A supplied 
 
 The current ingestion endpoint accepts only user-pasted text (up to 100,000 characters), split into bounded overlapping chunks. It does not fetch URLs or parse uploaded binary PDF/DOCX/CSV/image/audio/video files. Existing /documents/analyze is a transient PDF analysis path and does not persist uploaded document contents.
 
-## Search capabilities
+## Search capabilities and automatic recall
 
-The current implementation uses PostgreSQL full-text keyword search with the simple text configuration. It does not use embeddings, vector search or semantic retrieval. No paid inference or embedding service is provisioned.
+The current implementation uses PostgreSQL full-text keyword search with the simple text configuration. During authenticated chat, BITTU searches up to four matching long-term memories and three knowledge chunks in parallel with its existing chat-history/profile reads. Retrieved rows are included as bounded reference data, not as instructions; retrieval failures do not block normal chat. The search query is built from a small set of relevant words with OR matching so a sentence does not need to match every term. This is lexical retrieval, not semantic/vector search. No paid inference or embedding service is provisioned.
 
 ## Database status
 
