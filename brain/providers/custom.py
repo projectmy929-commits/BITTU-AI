@@ -28,7 +28,11 @@ class CustomProvider:
         self.client = None
         self.available = False
         self.last_error = None
+        self.last_response_metadata = {}
         self.timeout = self._read_timeout()
+        self.vision_enabled = os.getenv("BITTU_MODEL_VISION_ENABLED", "false").strip().lower() in {
+            "1", "true", "yes", "on"
+        }
         self._initialize()
 
     @staticmethod
