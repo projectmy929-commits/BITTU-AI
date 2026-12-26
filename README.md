@@ -67,7 +67,7 @@ Configure these on the existing `BITTU-AI` web service. Keep all credentials in 
 | `BITTU_MODEL_TIMEOUT` | Optional | Primary-model request timeout in seconds; defaults to 18 and is capped at 20. |
 | `REDIS_URL` | Render internal connection | Supplied by the attached Valkey service for shared per-user rate limiting; never place this URL in Android. |
 | `BITTU_OPENROUTER_TIMEOUT` | Optional fallback | OpenRouter request timeout in seconds; defaults to 18. |
-| `BITTU_EMBEDDING_MODEL` | Optional | Defaults to free `nvidia/nemotron-3.5-embed-1b:free`; semantic memory falls back to keyword search when embeddings are unavailable. |
+| `BITTU_EMBEDDING_MODEL` | Optional | Defaults to free `nvidia/nemotron-3.5-embed-8b:free`; semantic memory falls back to keyword search when embeddings are unavailable. |
 | `BITTU_SEARXNG_API_TOKEN` | Required for private search | Server-to-server token sent only from BITTU API to SearXNG; never put it in Android or source code. |
 | `OPENROUTER_API_KEY` | Optional fallback | Server-side OpenRouter key. |
 | `OPENROUTER_MODEL` | Optional fallback | Defaults to `tencent/hy4-flash:free`. The provider rejects paid model IDs. |
