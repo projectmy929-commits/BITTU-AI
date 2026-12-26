@@ -67,6 +67,8 @@ Configure these on the existing `BITTU-AI` web service. Keep all credentials in 
 | `BITTU_MODEL_TIMEOUT` | Optional | Primary-model request timeout in seconds; defaults to 18 and is capped at 20. |
 | `REDIS_URL` | Render internal connection | Supplied by the attached Valkey service for shared per-user rate limiting; never place this URL in Android. |
 | `BITTU_OPENROUTER_TIMEOUT` | Optional fallback | OpenRouter request timeout in seconds; defaults to 18. |
+| `BITTU_EMBEDDING_MODEL` | Optional | Defaults to free `nvidia/nemotron-3.5-embed-1b:free`; semantic memory falls back to keyword search when embeddings are unavailable. |
+| `BITTU_SEARXNG_API_TOKEN` | Required for private search | Server-to-server token sent only from BITTU API to SearXNG; never put it in Android or source code. |
 | `OPENROUTER_API_KEY` | Optional fallback | Server-side OpenRouter key. |
 | `OPENROUTER_MODEL` | Optional fallback | Defaults to `tencent/hy4-flash:free`. The provider rejects paid model IDs. |
 | `SEARXNG_BASE_URL` | For self-hosted search | HTTPS base URL of a private SearXNG instance with JSON format enabled. |
@@ -124,6 +126,9 @@ Base URL: `https://bittu-ai.onrender.com`
 - `POST /documents/analyze` — authenticated text-based PDF summarization, translation and Q&A; size and extraction limits are enforced, and the PDF is not stored.
 - `POST /video/youtube/analyze` — authenticated analysis of a user-pasted public YouTube transcript/captions with the selected BITTU free model. The link is validated as a reference; the video is not downloaded or scraped.
 - `POST /search/images` — authenticated HTTPS-only image search results from self-hosted SearXNG for the poster gallery.
+- `POST /memory/search` — authenticated hybrid keyword/vector search over saved memories (keyword fallback when embeddings are unavailable).
+- `POST /knowledge/upload` — authenticated, in-memory extraction and indexing for PDF, DOCX, PPTX, XLSX, CSV, TSV and supported text formats (10 MB max).
+- `POST /knowledge/search` — authenticated hybrid keyword/vector retrieval over saved Knowledge Vault chunks.
 - `GET /health` — public service health check.
 
 The personal API uses the signed-in user's Supabase access token:
@@ -150,9 +155,9 @@ Keep the same `session_id` for a conversation to restore its Supabase chat histo
 
 ## Search setup
 
-SearXNG is the self-hosted search service. It does not require a per-request Tavily key, but it must be deployed separately, reachable over HTTPS, configured to expose the `json` response format, and protected against public abuse. Set its base URL in Render as `SEARXNG_BASE_URL`. If SearXNG is not configured, the backend can use `TAVILY_API_KEY` as an optional managed fallback.
+SearXNG is the self-hosted search service. It is configured for JSON results and protected by a server-to-server access token. Set `SEARXNG_BASE_URL` and `BITTU_SEARXNG_API_TOKEN` on the BITTU API service, and the matching `SEARXNG_API_TOKEN` on the SearXNG service. The SearXNG plugin rejects unauthenticated `/search` requests with HTTP 403; the API token is never sent to Android. Known failing upstream engines are disabled and the API timeout is bounded. A short successful-result cache reduces repeated lookups. Paid Tavily fallback remains disabled unless a server administrator explicitly opts in with `BITTU_ALLOW_PAID_SEARCH_FALLBACK=true`.
 
-BITTU searches the web for explicit search requests, freshness-sensitive questions, and common factual lookups (for example, Who is ... or PM name). If an explicit/current search fails, BITTU says so instead of inventing live facts. A stable lookup may still receive a clearly labelled, unverified general-knowledge answer. Search status means configured, not that every upstream engine is currently healthy. Free Render services can sleep and cause a cold-start delay; this is a hosting limitation, not an Android microphone fault.
+BITTU sends explicit search requests, freshness-sensitive questions and selected entity lookups to the web. Basic study/concept questions (for example, “What is Pascal's law?” or “Define thermodynamics”) remain on the normal AI path instead of waiting for SearXNG. If an explicit/current search fails, BITTU says so instead of inventing live facts. Search status reports configuration, not a live health probe. Free Render services can sleep and cause a cold-start delay; the daytime warm-up remains best-effort, not an uptime guarantee.
 
 ## Chat reliability diagnostics
 
@@ -226,7 +231,7 @@ Run the Samsung release checklist in `docs/DEVICE_TEST_CHECKLIST.md` before dist
 - **BITTU AI Android APK** builds a debug APK on pull requests. Only pushes or manual dispatches targeting `main` can create the signed release APK and Play Store AAB when signing secrets are configured.
 - Required release secrets: `BITTU_KEYSTORE_BASE64`, `BITTU_KEYSTORE_PASSWORD`, `BITTU_KEY_ALIAS`, and `BITTU_KEY_PASSWORD`.
 - Pull-request and non-main workflow builds never consume release signing secrets and never create a signed APK/AAB. Only `main` creates distributable signed artifacts. Do not distribute a debug APK as a production release.
-- Android application ID remains `com.bittu.ai`. `android/version.properties` is the single source of truth for Play Console `versionCode`; the previous signed build was 279 and the next release is set to 280. Increment this property once for each new Play Console release.
+- Android application ID remains `com.bittu.ai`. `android/version.properties` is the single source of truth for Play Console `versionCode`; the last verified signed release was 289 and this Knowledge Vault update increments the candidate to 290. Increment this property once for each new Play Console release.
 
 ## Development
 
