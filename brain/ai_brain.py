@@ -218,15 +218,13 @@ class AIBrain:
             return True
         lookup_markers = (
             "who is", "who was", "who wrote", "who authored",
-            "what is", "what are", "where is",
-            "where are", "when is", "when was", "how many", "how much",
-            "meaning of", "define ", "difference between", "compare ",
             "official website", "official site", "price of", "cost of",
-            "capital of", "population of", "kaun hai", "kaun hain",
-            "kya naam hai", "naam batao", "kiska naam hai",
-            "कौन है", "कौन हैं", "क्या नाम है", "नाम बताओ",
+            "capital of", "population of", "prime minister name",
+            "president name", "chief minister name",
+            "kaun hai", "kaun hain", "kaun the", "kya naam hai",
+            "naam batao", "kiska naam hai", "official site",
+            "कौन है", "कौन हैं", "कौन थे", "क्या नाम है", "नाम बताओ",
             "राजधानी क्या है", "कीमत क्या है", "कितनी कीमत",
-            "अंतर बताओ", "मतलब बताओ",
         )
         if any(
             re.search(rf"(?<!\w){re.escape(marker)}(?!\w)", text)
