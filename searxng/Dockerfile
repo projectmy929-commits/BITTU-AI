@@ -1,4 +1,4 @@
-FROM searxng/searxng:latest
+FROM searxng/searxng:2026.12.25-06c57d66c
 
 COPY settings.yml /etc/searxng/settings.yml
 COPY limiter.toml /etc/searxng/limiter.toml
