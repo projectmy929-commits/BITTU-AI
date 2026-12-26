@@ -298,7 +298,6 @@ class CloudMemoryStore:
             "return=minimal",
         )
 
-
     def complete_turn(
         self,
         user_id: str,
@@ -369,7 +368,6 @@ class CloudMemoryStore:
             "DELETE", path, user_id, session_id, access_token, prefer="return=minimal"
         )
 
-
     def delete_chat_session(
         self, user_id: str, session_id: str, access_token: str
     ) -> Dict[str, Any]:
@@ -388,3 +386,183 @@ class CloudMemoryStore:
         )
         payload = response.json()
         return payload if isinstance(payload, dict) else {"deleted": payload}
+
+    @staticmethod
+    def memory_session_id(user_id: str) -> str:
+        """Stable private request scope for long-term memory APIs."""
+        return "bittu-v2-memory-" + str(user_id)
+
+    def create_memory_item(
+        self, user_id: str, session_id: str, access_token: str, item: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """Save a memory and optional supersession atomically under caller RLS."""
+        response = self._request(
+            "POST",
+            "rpc/save_bittu_memory_item",
+            user_id,
+            session_id,
+            access_token,
+            {
+                "p_project_tag": item.get("project_tag") or "default",
+                "p_memory_type": item.get("memory_type") or "fact",
+                "p_content": str(item.get("content") or "")[:8000],
+                "p_importance": float(item.get("importance", 0.5)),
+                "p_source": item.get("source") or "user",
+                "p_tags": item.get("tags") or [],
+                "p_supersedes_id": item.get("supersedes_id"),
+            },
+        )
+        rows = response.json()
+        return rows[0] if isinstance(rows, list) and rows else {}
+
+    def list_memory_items(
+        self, user_id: str, session_id: str, access_token: str,
+        project_tag: Optional[str] = None, limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        safe_limit = max(1, min(int(limit), 100))
+        path = (
+            "bittu_memory_items?select=id,project_tag,memory_type,content,importance,"
+            "source,tags,metadata,supersedes_id,is_latest,created_at,updated_at,"
+            "last_accessed_at,access_count&user_id=eq."
+            + quote(user_id, safe="")
+            + "&is_latest=eq.true&order=importance.desc,updated_at.desc&limit="
+            + str(safe_limit)
+        )
+        if project_tag:
+            path += "&project_tag=eq." + quote(project_tag, safe="")
+        return self._request("GET", path, user_id, session_id, access_token).json()
+
+    def search_memory_items(
+        self, user_id: str, session_id: str, access_token: str,
+        query: str, project_tag: Optional[str] = None, limit: int = 20,
+    ) -> List[Dict[str, Any]]:
+        response = self._request(
+            "POST", "rpc/search_bittu_memory_items", user_id, session_id, access_token,
+            {
+                "p_query": query[:500],
+                "p_project_tag": project_tag,
+                "p_limit": max(1, min(int(limit), 50)),
+            },
+        )
+        return response.json()
+
+    def delete_memory_item(
+        self, user_id: str, session_id: str, access_token: str, item_id: str
+    ) -> None:
+        path = (
+            "bittu_memory_items?user_id=eq." + quote(user_id, safe="")
+            + "&id=eq." + quote(item_id, safe="")
+        )
+        self._request("DELETE", path, user_id, session_id, access_token, prefer="return=minimal")
+
+    def mark_memory_item_superseded(
+        self, user_id: str, session_id: str, access_token: str, item_id: str
+    ) -> None:
+        path = (
+            "bittu_memory_items?user_id=eq." + quote(user_id, safe="")
+            + "&id=eq." + quote(item_id, safe="")
+            + "&is_latest=eq.true"
+        )
+        self._request(
+            "PATCH", path, user_id, session_id, access_token,
+            {"is_latest": False, "updated_at": datetime.now(timezone.utc).isoformat()},
+            "return=minimal",
+        )
+
+    def get_user_profile(
+        self, user_id: str, session_id: str, access_token: str
+    ) -> Dict[str, Any]:
+        path = (
+            "bittu_user_profiles?select=user_id,profile_text,updated_at"
+            "&user_id=eq." + quote(user_id, safe="") + "&limit=1"
+        )
+        rows = self._request("GET", path, user_id, session_id, access_token).json()
+        return rows[0] if rows else {"user_id": user_id, "profile_text": ""}
+
+    def save_user_profile(
+        self, user_id: str, session_id: str, access_token: str, profile_text: str
+    ) -> None:
+        self._request(
+            "POST", "bittu_user_profiles?on_conflict=user_id", user_id, session_id,
+            access_token,
+            {"user_id": user_id, "profile_text": profile_text[:12000],
+             "updated_at": datetime.now(timezone.utc).isoformat()},
+            "resolution=merge-duplicates,return=minimal",
+        )
+
+    def create_knowledge_document(
+        self, user_id: str, session_id: str, access_token: str,
+        title: str, project_tag: str, source_type: str = "text",
+        source_uri: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        response = self._request(
+            "POST", "bittu_knowledge_documents", user_id, session_id, access_token,
+            {"user_id": user_id, "title": title[:300], "project_tag": project_tag,
+             "source_type": source_type, "source_uri": source_uri, "status": "processing"},
+            "return=representation",
+        )
+        rows = response.json()
+        return rows[0] if isinstance(rows, list) and rows else {}
+
+    def insert_knowledge_chunks(
+        self, user_id: str, session_id: str, access_token: str,
+        document_id: str, chunks: List[str],
+    ) -> None:
+        payload = [
+            {"document_id": document_id, "user_id": user_id,
+             "chunk_index": index, "content": chunk}
+            for index, chunk in enumerate(chunks) if chunk.strip()
+        ]
+        if payload:
+            self._request(
+                "POST", "bittu_knowledge_chunks", user_id, session_id, access_token,
+                payload, "return=minimal",
+            )
+
+    def set_knowledge_document_status(
+        self, user_id: str, session_id: str, access_token: str,
+        document_id: str, status: str,
+    ) -> None:
+        path = (
+            "bittu_knowledge_documents?user_id=eq." + quote(user_id, safe="")
+            + "&id=eq." + quote(document_id, safe="")
+        )
+        self._request(
+            "PATCH", path, user_id, session_id, access_token,
+            {"status": status, "updated_at": datetime.now(timezone.utc).isoformat()},
+            "return=minimal",
+        )
+
+    def list_knowledge_documents(
+        self, user_id: str, session_id: str, access_token: str,
+        project_tag: Optional[str] = None, limit: int = 30,
+    ) -> List[Dict[str, Any]]:
+        path = (
+            "bittu_knowledge_documents?select=id,project_tag,title,source_type,"
+            "source_uri,status,metadata,created_at,updated_at&user_id=eq."
+            + quote(user_id, safe="")
+            + "&order=created_at.desc&limit=" + str(max(1, min(int(limit), 100)))
+        )
+        if project_tag:
+            path += "&project_tag=eq." + quote(project_tag, safe="")
+        return self._request("GET", path, user_id, session_id, access_token).json()
+
+    def search_knowledge_chunks(
+        self, user_id: str, session_id: str, access_token: str,
+        query: str, project_tag: Optional[str] = None, limit: int = 10,
+    ) -> List[Dict[str, Any]]:
+        response = self._request(
+            "POST", "rpc/search_bittu_knowledge_chunks", user_id, session_id, access_token,
+            {"p_query": query[:500], "p_project_tag": project_tag,
+             "p_limit": max(1, min(int(limit), 30))},
+        )
+        return response.json()
+
+    def delete_knowledge_document(
+        self, user_id: str, session_id: str, access_token: str, document_id: str
+    ) -> None:
+        path = (
+            "bittu_knowledge_documents?user_id=eq." + quote(user_id, safe="")
+            + "&id=eq." + quote(document_id, safe="")
+        )
+        self._request("DELETE", path, user_id, session_id, access_token, prefer="return=minimal")

@@ -75,7 +75,14 @@ class BittuDashboard(
     internal val onDeleteAccount: () -> Unit,
     private val onLoadMemory: () -> List<String>,
     private val onDeleteMemory: (String, (Boolean) -> Unit) -> Unit,
-    private val onSignIn: () -> Unit
+    private val onSignIn: () -> Unit,
+    private val onLoadAdvancedMemories: (AdvancedMemoryLoadCallback) -> Unit = { callback -> callback(emptyList(), null) },
+    private val onSaveAdvancedMemory: (String, String, (Boolean, String?) -> Unit) -> Unit =
+        { _, _, callback -> callback(false, "Advanced memory is not connected.") },
+    private val onDeleteAdvancedMemoryItem: (String, (Boolean) -> Unit) -> Unit =
+        { _, callback -> callback(false) },
+    private val onSearchAdvancedMemory: (String, String, AdvancedMemoryLoadCallback) -> Unit =
+        { _, _, callback -> callback(emptyList(), "Advanced memory search is not connected.") }
 ) {
     // BITTU Premium Dark design tokens.
     internal val blue = BittuDesignSystem.Accent
@@ -1606,77 +1613,242 @@ class BittuDashboard(
     }
 
     private fun memoryScreen() {
-        pageHeader("BITTU Memory", "Sirf woh baatein jo aapne BITTU se explicitly yaad rakhne ko kahi hain.")
+        pageHeader("BITTU Memory", "Aapki long-term memories aur saved knowledge par aapka control.")
         pageBody.addView(statePanel(
-            "MEMORY CONTROL",
-            "Saved notes yahan dekhein aur ek-ek karke delete karein. Normal chat automatically permanent memory mein add nahi hoti.",
+            "PRIVATE ACCOUNT MEMORY",
+            "Advanced memories aapke signed-in Supabase account se linked hain. Aap unhe save, search aur delete kar sakte hain. BITTU bina permission ke purani memory overwrite nahi karega.",
             cyan,
-            "▤"
+            "🧠"
         ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(9) })
 
+        if (currentUserId.isNullOrBlank()) {
+            pageBody.addView(statePanel(
+                "SIGN IN REQUIRED",
+                "Advanced cloud memory use karne ke liye BITTU account mein sign in karein. Guest notes isi phone par rahenge.",
+                BittuDesignSystem.Warning,
+                "!"
+            ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(7) })
+            pageBody.addView(actionCard("SIGN IN TO USE ADVANCED MEMORY", View.OnClickListener {
+                onSignIn()
+            }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
+        } else {
+            pageBody.addView(label("SAVE A LONG-TERM MEMORY", 11f, cyan, true).apply {
+                setPadding(0, dp(13), 0, dp(5))
+            })
+            val advancedNoteInput = EditText(activity).apply {
+                hint = "Example: Mujhe mechanical topics simple Hindi mein samjhana."
+                setHintTextColor(muted)
+                setTextColor(primaryText)
+                textSize = 13f
+                minLines = 2
+                maxLines = 4
+                background = rounded(BittuDesignSystem.Field, 16)
+                setPadding(dp(13), dp(11), dp(13), dp(11))
+            }
+            pageBody.addView(advancedNoteInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(82)))
+            val projectInput = EditText(activity).apply {
+                hint = "Project tag (default: default)"
+                setHintTextColor(muted)
+                setTextColor(primaryText)
+                textSize = 12f
+                setSingleLine(true)
+                setText("default")
+                background = rounded(BittuDesignSystem.Field, 14)
+                setPadding(dp(13), dp(8), dp(13), dp(8))
+            }
+            pageBody.addView(projectInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
+                topMargin = dp(7)
+            })
+            pageBody.addView(actionCard("＋  SAVE LONG-TERM MEMORY", View.OnClickListener {
+                val note = advancedNoteInput.text.toString().trim()
+                val projectTag = projectInput.text.toString().trim().ifBlank { "default" }
+                if (note.length < 2) {
+                    Toast.makeText(activity, "Pehle memory note likhein.", Toast.LENGTH_SHORT).show()
+                } else {
+                    onSaveAdvancedMemory(note, projectTag) { success, message ->
+                        activity.runOnUiThread {
+                            if (activePage != "memory") return@runOnUiThread
+                            if (success) {
+                                advancedNoteInput.setText("")
+                                Toast.makeText(activity, "Long-term memory saved.", Toast.LENGTH_SHORT).show()
+                                openPage("memory")
+                            } else {
+                                Toast.makeText(activity, message ?: "Memory save nahi hui. Dobara try karein.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                }
+            }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(7) })
+
+            pageBody.addView(label("SEARCH YOUR MEMORIES", 11f, cyan, true).apply {
+                setPadding(0, dp(18), 0, dp(5))
+            })
+            val searchInput = EditText(activity).apply {
+                hint = "Saved memory mein search karein..."
+                setHintTextColor(muted)
+                setTextColor(primaryText)
+                textSize = 13f
+                setSingleLine(true)
+                background = rounded(BittuDesignSystem.Field, 14)
+                setPadding(dp(13), dp(8), dp(13), dp(8))
+            }
+            pageBody.addView(searchInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
+            val advancedItemsContainer = column()
+            pageBody.addView(advancedItemsContainer, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
+                topMargin = dp(8)
+            })
+
+            fun renderAdvancedItems(items: List<BittuAdvancedMemoryItem>, error: String? = null) {
+                advancedItemsContainer.removeAllViews()
+                if (!error.isNullOrBlank()) {
+                    advancedItemsContainer.addView(statePanel("MEMORY SERVICE", error, BittuDesignSystem.Warning, "!"),
+                        lp(LinearLayout.LayoutParams.MATCH_PARENT, -2))
+                    return
+                }
+                if (items.isEmpty()) {
+                    advancedItemsContainer.addView(statePanel(
+                        "NO MATCHING MEMORIES",
+                        "Abhi koi saved memory nahi mili. Note save karein ya doosra search term try karein.",
+                        muted,
+                        "○"
+                    ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2))
+                    return
+                }
+                advancedItemsContainer.addView(sectionHeader("LONG-TERM MEMORIES · ${items.size}"),
+                    lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(5) })
+                items.forEach { item ->
+                    val itemRow = LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        background = rounded(BittuDesignSystem.Surface, 16).apply {
+                            setStroke(dp(1), BittuDesignSystem.Border)
+                        }
+                        setPadding(dp(11), dp(9), dp(8), dp(9))
+                    }
+                    val details = column().apply {
+                        addView(label(item.content, 12f, primaryText).apply {
+                            maxLines = 7
+                            setLineSpacing(dp(2).toFloat(), 1.03f)
+                        })
+                        addView(label(
+                            "${item.memoryType.uppercase()}  ·  ${item.projectTag}  ·  importance ${(item.importance * 100).toInt()}%",
+                            9f, muted
+                        ).apply { setPadding(0, dp(4), 0, 0) })
+                    }
+                    itemRow.addView(details, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                        rightMargin = dp(6)
+                    })
+                    itemRow.addView(compactButton("DELETE").apply {
+                        setOnClickListener {
+                            AlertDialog.Builder(activity)
+                                .setTitle("Forget this memory?")
+                                .setMessage("Ye saved memory permanently delete ho jayegi. Is action ko undo nahi kiya ja sakta.")
+                                .setNegativeButton("CANCEL", null)
+                                .setPositiveButton("DELETE") { _, _ ->
+                                    onDeleteAdvancedMemoryItem(item.id) { deleted ->
+                                        activity.runOnUiThread {
+                                            if (activePage != "memory") return@runOnUiThread
+                                            if (deleted) {
+                                                Toast.makeText(activity, "Memory deleted.", Toast.LENGTH_SHORT).show()
+                                                openPage("memory")
+                                            } else {
+                                                Toast.makeText(activity, "Delete failed. Memory safe rakhi gayi.", Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    }
+                                }
+                                .show()
+                        }
+                    }, lp(dp(66), dp(38)))
+                    advancedItemsContainer.addView(itemRow, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
+                        bottomMargin = dp(7)
+                    })
+                }
+            }
+
+            pageBody.addView(actionCard("⌕  SEARCH", View.OnClickListener {
+                val query = searchInput.text.toString().trim()
+                if (query.length < 2) {
+                    Toast.makeText(activity, "Search ke liye kam se kam 2 characters likhein.", Toast.LENGTH_SHORT).show()
+                } else {
+                    onSearchAdvancedMemory(query, projectInput.text.toString().trim().ifBlank { "default" }) { items, error ->
+                        activity.runOnUiThread {
+                            if (activePage == "memory") renderAdvancedItems(items, error)
+                        }
+                    }
+                }
+            }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(6) })
+
+            renderAdvancedItems(emptyList())
+            onLoadAdvancedMemories { items, error ->
+                activity.runOnUiThread {
+                    if (activePage == "memory") renderAdvancedItems(items, error)
+                }
+            }
+        }
+
+        pageBody.addView(label("LEGACY SESSION NOTES", 11f, cyan, true).apply {
+            setPadding(0, dp(20), 0, dp(5))
+        })
         pageBody.addView(statePanel(
-            if (currentUserId.isNullOrBlank()) "LOCAL GUEST MEMORY" else "SIGNED-IN ACCOUNT MEMORY",
+            if (currentUserId.isNullOrBlank()) "LOCAL GUEST MEMORY" else "SESSION MEMORY SNAPSHOT",
             if (currentUserId.isNullOrBlank())
-                "Guest mode mein notes sirf isi phone par hain; cloud sync ke liye sign in karein."
+                "Guest notes sirf isi phone par rehte hain."
             else
-                "Signed-in mode mein notes aapke authenticated account ke cloud memory snapshot se sync hote hain.",
+                "Ye pehle se maujood chat-session memory snapshot hai. Advanced long-term memories se alag hai.",
             if (currentUserId.isNullOrBlank()) BittuDesignSystem.Warning else cyan,
-            if (currentUserId.isNullOrBlank()) "!" else "●"
-        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(9) })
+            "▤"
+        ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(8) })
 
         val items = onLoadMemory()
         if (items.isEmpty()) {
             pageBody.addView(statePanel(
-                "NO SAVED NOTES",
-                "Abhi koi note saved nahi hai. Chat mein 'BITTU, yaad rakhna: ...' bolkar ya likhkar note save karein.",
+                "NO LEGACY NOTES",
+                "Is chat session mein koi purana note nahi hai. Nayi long-term memory upar se save kar sakte hain.",
                 muted,
                 "○"
             ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2))
-            return
-        }
-
-        pageBody.addView(sectionHeader("SAVED NOTES · ${items.size}"), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
-            bottomMargin = dp(6)
-        })
-        items.forEach { note ->
-            val noteRow = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = rounded(BittuDesignSystem.Surface, 16).apply {
-                    setStroke(dp(1), BittuDesignSystem.Border)
+        } else {
+            items.forEach { note ->
+                val noteRow = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = rounded(BittuDesignSystem.Surface, 16).apply {
+                        setStroke(dp(1), BittuDesignSystem.Border)
+                    }
+                    setPadding(dp(12), dp(9), dp(8), dp(9))
                 }
-                setPadding(dp(12), dp(9), dp(8), dp(9))
-            }
-            noteRow.addView(label(note, 12f, primaryText).apply {
-                maxLines = 8
-                setLineSpacing(dp(2).toFloat(), 1.04f)
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) })
-            noteRow.addView(compactButton("DELETE").apply {
-                setTextColor(Color.WHITE)
-                setOnClickListener {
-                    AlertDialog.Builder(activity)
-                        .setTitle("Delete this saved memory?")
-                        .setMessage("BITTU will remove this note from the current profile. Cloud deletion is shown as successful only after the server confirms.")
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("DELETE") { _, _ ->
-                            onDeleteMemory(note) { deleted ->
-                                activity.runOnUiThread {
-                                    if (activePage != "memory") return@runOnUiThread
-                                    if (deleted) {
-                                        Toast.makeText(activity, "Memory deleted.", Toast.LENGTH_SHORT).show()
-                                        openPage("memory")
-                                    } else {
-                                        Toast.makeText(activity, "Delete failed. The saved note was kept.", Toast.LENGTH_LONG).show()
+                noteRow.addView(label(note, 12f, primaryText).apply {
+                    maxLines = 8
+                    setLineSpacing(dp(2).toFloat(), 1.04f)
+                }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) })
+                noteRow.addView(compactButton("DELETE").apply {
+                    setTextColor(Color.WHITE)
+                    setOnClickListener {
+                        AlertDialog.Builder(activity)
+                            .setTitle("Delete this saved note?")
+                            .setMessage("Ye note current session memory se delete hoga.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("DELETE") { _, _ ->
+                                onDeleteMemory(note) { deleted ->
+                                    activity.runOnUiThread {
+                                        if (activePage != "memory") return@runOnUiThread
+                                        if (deleted) {
+                                            Toast.makeText(activity, "Note deleted.", Toast.LENGTH_SHORT).show()
+                                            openPage("memory")
+                                        } else {
+                                            Toast.makeText(activity, "Delete failed. Note safe rakha gaya.", Toast.LENGTH_LONG).show()
+                                        }
                                     }
                                 }
                             }
-                        }
-                        .show()
-                }
-            }, lp(dp(70), dp(38)))
-            pageBody.addView(noteRow, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
-                topMargin = dp(7)
-            })
+                            .show()
+                    }
+                }, lp(dp(70), dp(38)))
+                pageBody.addView(noteRow, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
+                    topMargin = dp(7)
+                })
+            }
         }
     }
 
