@@ -244,6 +244,7 @@ class BittuDashboard(
             "multi_ai" -> multiAiScreen()
             "admin" -> adminScreen()
             "prompt_lab" -> promptLabScreen()
+            "prompt_library" -> renderPromptLibraryPage()
             "content_studio" -> renderContentStudioPage()
             "scheduler" -> renderSchedulerPage()
             "study" -> studySolverScreen()
