@@ -156,11 +156,11 @@ internal fun BittuDashboard.renderChatTab() {
     }
     composer.addView(send, lp(dp(48), dp(46)))
 
-    pageBody.addView(composer, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
-        topMargin = dp(5); bottomMargin = dp(5)
+    chatComposerHost.addView(composer, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
+        topMargin = dp(2); bottomMargin = dp(3)
     })
-    pageBody.addView(label(
-        "＋ se Camera, Gallery ya PDF attach karein. Photo analysis ke liye image AI service ko bheji jaati hai; private photos, IDs ya passwords na bhejein.",
-        10f, muted
-    ).apply { setPadding(dp(3), dp(3), dp(3), dp(7)) })
+    chatComposerHost.addView(label(
+        "＋ se Camera, Gallery ya PDF attach karein. Private photo, ID ya password na bhejein.",
+        9f, muted
+    ).apply { setPadding(dp(4), dp(1), dp(4), dp(4)) })
 }
