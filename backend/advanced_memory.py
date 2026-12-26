@@ -136,6 +136,8 @@ def create_advanced_memory_router(store, authenticate_user, enforce_rate_limit):
         authorization: Optional[str] = Header(default=None),
     ):
         user_id, token, session_id = context(authorization)
+        if not request.query.strip():
+            raise HTTPException(status_code=422, detail="Search query cannot be empty.")
         try:
             items = store.search_memory_items(
                 user_id, session_id, token, request.query,
@@ -185,6 +187,8 @@ def create_advanced_memory_router(store, authenticate_user, enforce_rate_limit):
     ):
         """Index bounded user-provided text. This endpoint does not fetch URLs or upload files."""
         user_id, token, session_id = context(authorization)
+        if not request.text.strip() or not request.title.strip():
+            raise HTTPException(status_code=422, detail="Document title and text are required.")
         chunks = _split_text(request.text)
         if not chunks:
             raise HTTPException(status_code=422, detail="No readable text was provided.")
@@ -203,6 +207,8 @@ def create_advanced_memory_router(store, authenticate_user, enforce_rate_limit):
                 "document": {**document, "id": document_id, "status": "ready"},
                 "chunks_created": len(chunks),
             }
+        except HTTPException:
+            raise
         except Exception as exc:
             if document and document.get("id"):
                 try:
