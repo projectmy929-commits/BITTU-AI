@@ -278,7 +278,19 @@ class AIRouter:
                     continue
                 stream_method = getattr(instance, "generate_stream", None)
                 if not callable(stream_method):
-                    errors[name] = "Provider does not support token streaming."
+                    # Some ready providers (including Gemini) expose a complete
+                    # response API but not token streaming. Keep them eligible as
+                    # a fallback and emit their complete response as one SSE token.
+                    answer = self.generate(
+                        prompt,
+                        name,
+                        system_prompt=system_prompt,
+                    )
+                    if answer:
+                        self.last_provider = name
+                        yield answer
+                        return
+                    errors[name] = "Provider returned an empty response."
                     continue
 
                 emitted = False
