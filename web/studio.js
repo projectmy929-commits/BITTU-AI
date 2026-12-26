@@ -71,14 +71,134 @@ const status = (id, message, isError = false) => {
   node.classList.toggle("error", isError);
   node.classList.toggle("success", !isError);
 };
+
+const SCHEDULE_STORAGE_PREFIX = "bittu_studio_reminders_v1_";
+let scheduledReminders = [];
+let schedulerTimer = null;
+const scheduleKey = () => SCHEDULE_STORAGE_PREFIX + currentUserId;
+function saveScheduledReminders() {
+  try {
+    localStorage.setItem(scheduleKey(), JSON.stringify(scheduledReminders));
+    return true;
+  } catch {
+    status("schedulerStatus", "Browser storage is full or unavailable.", true);
+    return false;
+  }
+}
+function loadScheduledReminders() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(scheduleKey()) || "[]");
+    scheduledReminders = Array.isArray(parsed) ? parsed.filter((item) =>
+      item && typeof item.id === "string" &&
+      typeof item.title === "string" && item.title.trim() &&
+      Number.isFinite(item.at) && Number.isInteger(item.repeatDays) &&
+      [0, 1, 7].includes(item.repeatDays) && item.state === "pending"
+    ).slice(0, 100) : [];
+  } catch {
+    scheduledReminders = [];
+  }
+  runDueReminders();
+  renderScheduledReminders();
+  armNextReminder();
+}
+function renderScheduledReminders() {
+  const list = $("reminderList");
+  if (!list) return;
+  list.replaceChildren();
+  $("reminderCount").textContent = scheduledReminders.length + " saved";
+  if (!scheduledReminders.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-agents";
+    empty.textContent = "No reminders yet. Add one to see it here.";
+    list.appendChild(empty);
+    return;
+  }
+  for (const item of [...scheduledReminders].sort((a, b) => a.at - b.at)) {
+    const card = document.createElement("article");
+    card.className = "reminder-item";
+    const title = document.createElement("strong");
+    title.textContent = item.title;
+    const when = document.createElement("p");
+    const repeatText = item.repeatDays === 1 ? " · Daily" : item.repeatDays === 7 ? " · Weekly" : "";
+    when.textContent = new Date(item.at).toLocaleString() + repeatText;
+    const remove = document.createElement("button");
+    remove.className = "secondary compact";
+    remove.type = "button";
+    remove.textContent = "Delete";
+    remove.addEventListener("click", () => {
+      scheduledReminders = scheduledReminders.filter((entry) => entry.id !== item.id);
+      saveScheduledReminders();
+      renderScheduledReminders();
+      armNextReminder();
+      status("schedulerStatus", "Reminder deleted.");
+    });
+    card.append(title, when, remove);
+    list.appendChild(card);
+  }
+}
+function runDueReminders() {
+  const now = Date.now();
+  const due = scheduledReminders.filter((item) => item.at <= now);
+  if (!due.length) return;
+  for (const item of due) {
+    if ("Notification" in window && Notification.permission === "granted") {
+      try { new Notification("BITTU reminder", { body: item.title, tag: item.id }); } catch {}
+    }
+    if (item.repeatDays > 0) {
+      do { item.at += item.repeatDays * 24 * 60 * 60 * 1000; } while (item.at <= now);
+    } else {
+      scheduledReminders = scheduledReminders.filter((entry) => entry.id !== item.id);
+    }
+  }
+  saveScheduledReminders();
+  renderScheduledReminders();
+}
+function armNextReminder() {
+  if (schedulerTimer !== null) window.clearTimeout(schedulerTimer);
+  schedulerTimer = null;
+  if (!scheduledReminders.length) return;
+  const nextAt = Math.min(...scheduledReminders.map((item) => item.at));
+  const delay = Math.max(1000, Math.min(nextAt - Date.now(), 2147480000));
+  schedulerTimer = window.setTimeout(() => {
+    runDueReminders();
+    armNextReminder();
+  }, delay);
+}
+$("reminderForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const title = $("reminderTitle").value.trim();
+  const at = new Date($("reminderAt").value).getTime();
+  const repeatDays = Number($("reminderRepeat").value);
+  if (!title || !Number.isFinite(at)) return status("schedulerStatus", "Enter a reminder and valid date/time.", true);
+  if (at <= Date.now()) return status("schedulerStatus", "Choose a future date and time.", true);
+  if (scheduledReminders.length >= 100) return status("schedulerStatus", "The 100-reminder limit has been reached.", true);
+  if ("Notification" in window && Notification.permission === "default") {
+    try { await Notification.requestPermission(); } catch {}
+  }
+  const item = { id: crypto.randomUUID(), title, at, repeatDays, state: "pending" };
+  scheduledReminders.push(item);
+  if (!saveScheduledReminders()) {
+    scheduledReminders = scheduledReminders.filter((entry) => entry.id !== item.id);
+    return;
+  }
+  $("reminderForm").reset();
+  renderScheduledReminders();
+  armNextReminder();
+  status("schedulerStatus", "Reminder saved on this browser. Keep this page open for its notification.");
+});
+
 function setStudioView(view, updateLocation = true) {
-  const allowed = ["home", "agents", "website-builder", "content-studio", "prompt-library"];
+  const allowed = ["home", "agents", "website-builder", "content-studio", "prompt-library", "scheduler"];
   const normalized = allowed.includes(view) ? view : "home";
   $("studioHome").hidden = normalized !== "home";
   $("agentStudio").hidden = normalized !== "agents";
   $("websiteBuilder").hidden = normalized !== "website-builder";
   $("contentStudio").hidden = normalized !== "content-studio";
   $("promptLibrary").hidden = normalized !== "prompt-library";
+  $("schedulerStudio").hidden = normalized !== "scheduler";
+  document.querySelectorAll(".command-tab[data-studio-view]").forEach((tab) => {
+    tab.classList.toggle("active", tab.dataset.studioView === normalized);
+  });
   if (updateLocation) {
     const suffix = normalized === "home" ? "./studio.html" : "#" + normalized;
     window.history.replaceState(null, "", suffix);
@@ -607,6 +727,7 @@ async function verifySession() {
   renderAgents();
   savedPrompts = loadSavedPrompts();
   renderSavedPrompts();
+  loadScheduledReminders();
 }
 
 await verifySession();
@@ -625,6 +746,7 @@ supabase.auth.onAuthStateChange((_event, session) => {
     renderAgents();
     savedPrompts = loadSavedPrompts();
     renderSavedPrompts();
+    loadScheduledReminders();
   }
   $("studioIdentity").textContent = session.user?.email || "Signed in";
   $("studioIdentity").classList.add("online");
