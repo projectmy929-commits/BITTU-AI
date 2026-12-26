@@ -9,6 +9,7 @@ import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Spinner
+import android.widget.TextView
 import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -43,8 +44,8 @@ internal fun BittuDashboard.renderSchedulerPage() {
     }
     val dateFormat = SimpleDateFormat("EEE, dd MMM yyyy", Locale.getDefault())
     val timeFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
-    val dateButton = actionCard("DATE  ·  ${dateFormat.format(selected.time)}") {}
-    val timeButton = actionCard("TIME  ·  ${timeFormat.format(selected.time)}") {}
+    val dateButton = actionCard("DATE  ·  ${dateFormat.format(selected.time)}") {} as TextView
+    val timeButton = actionCard("TIME  ·  ${timeFormat.format(selected.time)}") {} as TextView
     dateButton.setOnClickListener {
         DatePickerDialog(
             activity,
@@ -88,6 +89,7 @@ internal fun BittuDashboard.renderSchedulerPage() {
     pageBody.addView(label("REPEAT", 10f, cyan, true).apply { setPadding(0, dp(12), 0, dp(2)) })
     pageBody.addView(repeat, lp(-1, dp(48)))
 
+    val list = column()
     pageBody.addView(actionCard("＋  SAVE REMINDER", View.OnClickListener {
         val cleanTitle = title.text.toString().trim()
         if (cleanTitle.isBlank()) {
@@ -117,7 +119,6 @@ internal fun BittuDashboard.renderSchedulerPage() {
     }), lp(-1, dp(52)).apply { topMargin = dp(12); bottomMargin = dp(18) })
 
     pageBody.addView(label("SAVED REMINDERS", 11f, cyan, true).apply { setPadding(0, dp(10), 0, dp(7)) })
-    val list = column()
     pageBody.addView(list, lp(-1, -2))
     renderReminderList(this, list)
 }
@@ -150,7 +151,7 @@ private fun renderReminderList(dashboard: BittuDashboard, target: LinearLayout) 
         item.addView(dashboard.actionCard("CANCEL REMINDER") {
             BittuReminderScheduler.cancel(dashboard.activity, reminder.id)
             renderReminderList(dashboard, target)
-        }.apply { setTextColor(dashboard.cyan) }, dashboard.lp(-1, dashboard.dp(38)).apply {
+        }, dashboard.lp(-1, dashboard.dp(38)).apply {
             topMargin = dashboard.dp(5)
         })
         target.addView(item, dashboard.lp(-1, -2).apply { bottomMargin = dashboard.dp(8) })
