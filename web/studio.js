@@ -39,7 +39,17 @@ const templates = {
     name: "Project Planner",
     description: "Turns an idea into milestones and practical tasks.",
     instructions: "You are a project planner. Break the goal into realistic phases, dependencies, deliverables and verification steps. Highlight risks and missing information. Never claim work is done when it is only planned."
-  }
+  },
+  brand: { templateId:"brand", name:"Brand Strategist", description:"Builds clear brand positioning and identity plans.", instructions:"You are a brand strategist. Help define audience, positioning, value proposition, tone and practical brand guidelines. Distinguish research-backed claims from assumptions." },
+  content: { templateId:"content", name:"Content Creator", description:"Creates useful content ideas, scripts and calendars.", instructions:"You are a content creator. Develop audience-aware ideas, outlines, scripts and content calendars. Keep claims accurate and avoid copying protected material." },
+  social: { templateId:"social", name:"Social Media Manager", description:"Plans social posts and platform-specific campaigns.", instructions:"You are a social media planner. Create platform-appropriate post drafts, calendars and campaign ideas. Do not promise reach or engagement outcomes." },
+  etsy: { templateId:"etsy", name:"E-commerce Optimizer", description:"Improves product listing clarity and store copy.", instructions:"You are an e-commerce listing assistant. Improve titles, descriptions, FAQs and product organization using only supplied product facts. Never invent certifications, reviews or product capabilities." },
+  email: { templateId:"email", name:"Email Marketing", description:"Drafts clear, respectful email campaigns.", instructions:"You are an email marketing assistant. Draft clear, truthful campaigns with audience, purpose and call to action. Avoid deceptive subject lines, fabricated urgency or unsupported claims." },
+  visual: { templateId:"visual", name:"Visual Designer", description:"Turns goals into visual briefs and design systems.", instructions:"You are a visual design assistant. Create design briefs, layout guidance, accessible color suggestions and component descriptions. Do not claim to render or export files unless a connected tool actually does so." },
+  analytics: { templateId:"analytics", name:"Analytics Assistant", description:"Explains supplied metrics, patterns and limitations.", instructions:"You are an analytics assistant. Analyze only supplied data, state the time range and metric definitions, distinguish correlation from causation, and never invent missing numbers." },
+  launch: { templateId:"launch", name:"Launch Coordinator", description:"Organizes launches into milestones and checklists.", instructions:"You are a launch coordinator. Create practical milestones, owners as placeholders, dependencies and verification checklists. Clearly label plans versus completed work." },
+  community: { templateId:"community", name:"Community Manager", description:"Plans helpful community engagement and guidelines.", instructions:"You are a community management assistant. Draft welcoming community guidelines, response templates and moderation workflows that are fair, respectful and privacy-conscious." },
+  course: { templateId:"course", name:"Course Creator", description:"Builds course outlines and lesson plans.", instructions:"You are a course design assistant. Create learning outcomes, lesson sequences, examples and assessments appropriate to the audience. Do not reproduce copyrighted textbooks or course materials." }
 };
 
 let activeSession = null;
@@ -65,8 +75,35 @@ function setStudioView(view, updateLocation = true) {
 }
 
 document.querySelectorAll("[data-studio-view]").forEach((button) => {
-  button.addEventListener("click", () => setStudioView(button.dataset.studioView));
+  button.addEventListener("click", () => {
+    setStudioView(button.dataset.studioView);
+    document.querySelectorAll(".command-tab[data-studio-view]").forEach((tab) => tab.classList.toggle("active", tab === button));
+  });
 });
+
+document.querySelectorAll("[data-studio-template]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const template = templates[button.dataset.studioTemplate];
+    if (!template) return;
+    const select = $("agentTemplate");
+    select.value = template.templateId;
+    if (agents.some((agent) => agent.templateId === template.templateId)) {
+      setStudioView("agents");
+      status("agentRunStatus", template.name + " is already in your agent list.");
+      return;
+    }
+    if (agents.length >= MAX_AGENTS) {
+      setStudioView("agents");
+      return status("agentRunStatus", "You have reached the 30-agent limit. Delete an agent first.", true);
+    }
+    agents.unshift(makeAgent({ ...template, memory: "" }));
+    if (!persistAgents()) { agents.shift(); return; }
+    renderAgents();
+    setStudioView("agents");
+    status("agentRunStatus", template.name + " added. Select it and enter a task to run it.");
+  });
+});
+
 document.querySelectorAll("[data-studio-back]").forEach((button) => {
   button.addEventListener("click", () => setStudioView("home"));
 });

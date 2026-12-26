@@ -100,3 +100,23 @@ button.studio-launch-card:hover{transform:translateY(-3px);border-color:var(--ac
 
 .studio-launch-card p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 @media(max-width:620px){.studio-launch-card p{font-size:9.5px;line-height:1.45;-webkit-line-clamp:3}}
+
+/* BITTU Command Center visual direction */
+.command-topbar{align-items:center;gap:16px;flex-wrap:wrap;padding-bottom:14px}
+.command-tabs{display:flex;align-items:center;gap:7px;flex:1;justify-content:center;flex-wrap:wrap}
+.command-tab{border:1px solid #29334c;border-radius:10px;padding:9px 12px;background:#151d31;color:#dce4fa;font-size:11px;font-weight:800;white-space:nowrap;cursor:pointer}
+.command-tab.active{background:linear-gradient(120deg,#a23ce9,#6d4cf0);border-color:transparent;color:white}
+.command-tab-disabled{opacity:.52;cursor:not-allowed}
+.studio-shell{max-width:1240px}
+.studio-hero{padding:34px 0 24px}
+.studio-hero h1{font-size:clamp(30px,5vw,44px)}
+.studio-launch-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.studio-launch-card{background:linear-gradient(145deg,#19233b,#121a2e);border-color:#29334c;border-radius:15px;aspect-ratio:1.08/1}
+.studio-launch-card:hover{border-color:#a45af0;transform:translateY(-2px)}
+.studio-launch-card .studio-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#d14bc7,#784be8);color:white;font-size:19px;margin-bottom:13px}
+.role-card:nth-child(2n) .studio-icon{background:linear-gradient(135deg,#12b8d8,#2774dc)}
+.role-card:nth-child(3n) .studio-icon{background:linear-gradient(135deg,#fa4b8c,#db3b69)}
+.role-card:nth-child(4n) .studio-icon{background:linear-gradient(135deg,#ff9b24,#e66d18)}
+.role-heading{margin-top:28px}
+@media(max-width:900px){.studio-launch-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:620px){.command-tabs{justify-content:flex-start;order:3;width:100%;overflow-x:auto;flex-wrap:nowrap;padding:2px 0 5px}.command-tab{flex:0 0 auto}.command-topbar{align-items:flex-start}.studio-launch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.studio-launch-card{aspect-ratio:1/1;padding:14px}.studio-hero{padding-top:25px}}

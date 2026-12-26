@@ -11,20 +11,27 @@
 </head>
 <body>
   <main class="shell studio-shell">
-    <header class="topbar">
-      <a class="brand" href="./" aria-label="BITTU AI home"><span class="mark" aria-hidden="true">✦</span><span>BITTU <small>STUDIO</small></span></a>
-      <div class="studio-user"><span id="studioIdentity" class="status">Checking account…</span><a class="secondary compact studio-back" href="./">Back to chat</a></div>
+    <header class="topbar command-topbar">
+      <a class="brand" href="./" aria-label="BITTU AI home"><span class="mark" aria-hidden="true">✦</span><span>BITTU <small>COMMAND CENTER</small></span></a>
+      <nav class="command-tabs" aria-label="Studio sections">
+        <button type="button" class="command-tab active" data-studio-view="agents">✦ AI Agents</button>
+        <button type="button" class="command-tab" data-studio-view="home">▦ All Features</button>
+        <button type="button" class="command-tab" data-studio-view="website-builder">▣ Content</button>
+        <button type="button" class="command-tab" data-studio-view="agents">♧ Agent Prompts</button>
+        <span class="command-tab command-tab-disabled" aria-disabled="true">◷ Scheduler · Soon</span>
+      </nav>
+      <div class="studio-user"><span id="studioIdentity" class="status">Checking account…</span><a class="secondary compact studio-back" href="./">Chat</a></div>
     </header>
 
     <section id="studioHome" class="studio-home">
       <div class="studio-hero">
         <p class="eyebrow">ONE BRAIN · MANY WORKSPACES</p>
-        <h1>Welcome to <span>BITTU Studio</span></h1>
-        <p class="muted">Choose a square workspace. Each tool opens in its own focused screen, while your BITTU account and assistant remain shared.</p>
+        <h1>Welcome back to <span>BITTU Command Center</span></h1>
+        <p class="muted">Your AI team is ready. Choose a specialist or open a workspace below.</p>
       </div>
       <div class="studio-section-heading studio-launch-heading">
         <div><p class="eyebrow">YOUR WORKSPACE</p><h2>Explore Studio</h2></div>
-        <span class="studio-count">4 tools available · more planned</span>
+        <span class="studio-count">10 AI agents · 4 workspaces</span>
       </div>
       <div class="studio-grid studio-launch-grid">
         <button class="studio-card studio-launch-card studio-card-live" type="button" data-studio-view="agents">
@@ -60,6 +67,19 @@
           <h3>HAPI-1 Model Lab</h3><p>Model training, checkpoint evaluation and managed deployment after readiness.</p><span class="studio-action">Not connected yet</span>
         </article>
       </div>
+      <div class="studio-section-heading role-heading"><div><p class="eyebrow">YOUR AI TEAM</p><h2>Specialist agents</h2></div><span class="studio-count">Tap a role to add it</span></div>
+      <div class="studio-grid studio-launch-grid role-grid">
+        <button class="studio-card studio-launch-card studio-card-live role-card" type="button" data-studio-template="brand"><span class="studio-icon">◎</span><h3>Brand Strategist</h3><p>Positioning, identity and brand plans</p><span class="studio-action">Create agent ↗</span></button>
+        <button class="studio-card studio-launch-card studio-card-live role-card" type="button" data-studio-template="content"><span class="studio-icon">✎</span><h3>Content Creator</h3><p>Ideas, scripts and content calendars</p><span class="studio-action">Create agent ↗</span></button>
+        <button class="studio-card studio-launch-card studio-card-live role-card" type="button" data-studio-template="social"><span class="studio-icon">⌘</span><h3>Social Media Manager</h3><p>Platform plans and post drafts</p><span class="studio-action">Create agent ↗</span></button>
+        <button class="studio-card studio-launch-card studio-card-live role-card" type="button" data-studio-template="etsy"><span class="studio-icon">▣</span><h3>E-commerce Optimizer</h3><p>Product listings and store copy</p><span class="studio-action">Create agent ↗</span></button>
+        <button class="studio-card studio-launch-card studio-card-live role-card" type="button" data-studio-template="email"><span class="studio-icon">✉</span><h3>Email Marketing</h3><p>Campaign outlines and email drafts</p><span class="studio-action">Create agent ↗</span></button>
+        <button class="studio-card studio-launch-card studio-card-live role-card" type="button" data-studio-template="visual"><span class="studio-icon">◉</span><h3>Visual Designer</h3><p>Design briefs and visual direction</p><span class="studio-action">Create agent ↗</span></button>
+        <button class="studio-card studio-launch-card studio-card-live role-card" type="button" data-studio-template="analytics"><span class="studio-icon">▥</span><h3>Analytics Assistant</h3><p>Understand metrics and trends</p><span class="studio-action">Create agent ↗</span></button>
+        <button class="studio-card studio-launch-card studio-card-live" type="button" data-studio-template="launch"><span class="studio-icon">➤</span><h3>Launch Coordinator</h3><p>Launch checklists and milestones</p><span class="studio-action">Create agent ↗</span></button>
+        <button class="studio-card studio-launch-card studio-card-live" type="button" data-studio-template="community"><span class="studio-icon">♧</span><h3>Community Manager</h3><p>Community plans and moderation guides</p><span class="studio-action">Create agent ↗</span></button>
+        <button class="studio-card studio-launch-card studio-card-live" type="button" data-studio-template="course"><span class="studio-icon">▱</span><h3>Course Creator</h3><p>Course outlines and lesson plans</p><span class="studio-action">Create agent ↗</span></button>
+      </div>
       <section class="studio-note"><strong>One account · clear boundaries</strong><p>Agent profiles and notes are saved in this browser on this device. Agent runs and website generation send your task and selected instructions to the signed-in BITTU API and its configured provider. Website previews are sandboxed and export does not publish a site. BhashaX uses external OCR and translation services; avoid confidential files.</p></section>
     </section>
 
@@ -81,7 +101,7 @@
         <div class="studio-panel">
           <div class="studio-panel-heading"><h3>Your agents</h3><span id="agentCount" class="studio-count">0 / 30</span></div>
           <div id="agentList" class="agent-list" aria-live="polite"></div>
-          <div class="template-row"><label for="agentTemplate">Quick-start template</label><select id="agentTemplate"><option value="">Choose a template</option><option value="study">Hindi Study Coach</option><option value="research">Research Analyst</option><option value="writing">Writing Assistant</option><option value="code">Code Reviewer</option><option value="planner">Project Planner</option></select><button class="secondary" id="addTemplate" type="button">Add template</button></div>
+          <div class="template-row"><label for="agentTemplate">Quick-start template</label><select id="agentTemplate"><option value="">Choose a template</option><option value="study">Hindi Study Coach</option><option value="research">Research Analyst</option><option value="writing">Writing Assistant</option><option value="code">Code Reviewer</option><option value="planner">Project Planner</option><option value="brand">Brand Strategist</option><option value="content">Content Creator</option><option value="social">Social Media Manager</option><option value="etsy">E-commerce Optimizer</option><option value="email">Email Marketing</option><option value="visual">Visual Designer</option><option value="analytics">Analytics Assistant</option><option value="launch">Launch Coordinator</option><option value="community">Community Manager</option><option value="course">Course Creator</option></select><button class="secondary" id="addTemplate" type="button">Add template</button></div>
         </div>
       </div>
       <div class="studio-panel agent-run-panel">
