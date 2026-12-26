@@ -20,7 +20,7 @@ internal object BittuMemoryCommandParser {
     fun normalize(value: String): String = value
         .lowercase(Locale.ROOT)
         .replace(Regex("[,.!?।:;]"), " ")
-        .replace(Regex("\s+"), " ")
+        .replace(Regex("\\s+"), " ")
         .trim()
 
     fun isSaveCommand(value: String): Boolean {
