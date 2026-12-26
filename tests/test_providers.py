@@ -169,6 +169,54 @@ class TestBITTUProviders(unittest.TestCase):
 
         self.assertEqual(provider.generate("hello"), "Namaste\nBITTU")
 
+
+    def test_custom_provider_vision_is_explicitly_opt_in(self):
+        from brain.providers.custom import CustomProvider
+
+        response = MagicMock()
+        response.choices = [MagicMock()]
+        response.choices[0].message.content = "यह आम की तस्वीर है।"
+        response.model = "bittu-free-vision"
+
+        with patch.dict("os.environ", {"BITTU_MODEL_VISION_ENABLED": "true"}):
+            with patch("openai.OpenAI") as openai_client:
+                client = openai_client.return_value
+                client.chat.completions.create.return_value = response
+                provider = CustomProvider(
+                    base_url="https://models.example.com/v1",
+                    api_key="test-key",
+                    model="bittu-free-vision",
+                )
+                image_data_url = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/"
+                answer = provider.generate_image(
+                    "Is photo mein kya hai?",
+                    image_data_url,
+                    system_prompt="You are BITTU.",
+                )
+
+        self.assertEqual(answer, "यह आम की तस्वीर है।")
+        self.assertTrue(provider.get_status()["vision_available"])
+        call = client.chat.completions.create.call_args.kwargs
+        self.assertEqual(call["model"], "bittu-free-vision")
+        self.assertEqual(call["messages"][-1]["content"][1]["image_url"]["url"], image_data_url)
+
+    def test_custom_provider_does_not_claim_vision_by_default(self):
+        from brain.providers.custom import CustomProvider
+
+        with patch.dict("os.environ", {"BITTU_MODEL_VISION_ENABLED": "false"}):
+            with patch("openai.OpenAI"):
+                provider = CustomProvider(
+                    base_url="https://models.example.com/v1",
+                    api_key="test-key",
+                    model="text-only-model",
+                )
+        self.assertFalse(provider.get_status()["vision_available"])
+        with self.assertRaisesRegex(RuntimeError, "vision is not enabled"):
+            provider.generate_image(
+                "Describe it",
+                "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/",
+            )
+
     def test_openrouter_vision_uses_free_router_with_image_input(self):
         from brain.providers.openrouter import OpenRouterProvider
 
