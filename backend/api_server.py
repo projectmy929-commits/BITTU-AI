@@ -1162,6 +1162,27 @@ def clear_memory(
         raise HTTPException(status_code=503, detail="BITTU could not delete cloud memory.") from exc
 
 
+@app.delete("/chat/session")
+def delete_chat_session(
+    session_id: str,
+    authorization: Optional[str] = Header(default=None),
+):
+    """Delete one signed-in user's complete chat session across all BITTU tables."""
+    if not security.validate_session_id(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID.")
+    user_id, access_token = authenticate_supabase_user(authorization)
+    try:
+        deleted = cloud_memory.delete_chat_session(user_id, session_id, access_token)
+        logger.info("chat_session_delete_success")
+        return {"success": True, "session_id": session_id, "deleted": deleted}
+    except requests.RequestException as exc:
+        logger.exception("Chat session deletion failed")
+        raise HTTPException(
+            status_code=503,
+            detail="BITTU could not completely delete this chat. The local copy was kept.",
+        ) from exc
+
+
 @app.get("/status")
 def status(authorization: Optional[str] = Header(default=None)):
     authenticate_supabase_user(authorization)
