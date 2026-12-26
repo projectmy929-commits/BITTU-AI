@@ -27,7 +27,7 @@ jobs:
       - name: Verify config and private access guard
         run: |
           docker run --rm \
-            --entrypoint python \
+            --entrypoint /usr/local/searxng/searx-pyenv/bin/python \
             -e PYTHONPATH=/etc/searxng \
             -e SEARXNG_API_TOKEN=ci-test-secret \
             bittu-searxng -c '
