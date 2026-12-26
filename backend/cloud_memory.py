@@ -289,7 +289,7 @@ class CloudMemoryStore:
             session_id,
             access_token,
             {
-                "status": "completed",
+                "status": "completed" if success else "failed",
                 "answer": answer[:10000],
                 "provider": provider[:50],
                 "success": bool(success),
@@ -336,3 +336,23 @@ class CloudMemoryStore:
         self._request(
             "DELETE", path, user_id, session_id, access_token, prefer="return=minimal"
         )
+
+
+    def delete_chat_session(
+        self, user_id: str, session_id: str, access_token: str
+    ) -> Dict[str, Any]:
+        """Atomically remove one session's transcript, profile snapshot and request copies.
+
+        The SQL RPC is SECURITY INVOKER; authenticated grants and RLS still apply.
+        """
+        response = self._request(
+            "POST",
+            "rpc/delete_bittu_chat_session",
+            user_id,
+            session_id,
+            access_token,
+            {"p_session_id": session_id},
+            "return=representation",
+        )
+        payload = response.json()
+        return payload if isinstance(payload, dict) else {"deleted": payload}
