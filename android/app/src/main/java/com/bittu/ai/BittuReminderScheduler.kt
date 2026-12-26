@@ -17,7 +17,9 @@ internal data class BittuScheduledReminder(
     val id: String,
     val title: String,
     val triggerAtMillis: Long,
-    val repeatEveryDays: Int
+    val repeatEveryDays: Int,
+    val aiPrompt: String? = null,
+    val executionAttempts: Int = 0
 )
 
 internal object BittuReminderScheduleMath {
@@ -53,22 +55,83 @@ internal object BittuReminderScheduler {
                     val title = item.optString("title").trim()
                     val at = item.optLong("at", 0L)
                     val repeat = item.optInt("repeat", 0)
+                    val prompt = item.optString("aiPrompt").takeIf { it.isNotBlank() }?.take(4000)
+                    val attempts = item.optInt("executionAttempts", 0).coerceIn(0, 3)
                     if (id.isNotBlank() && title.isNotBlank() && at > 0L && repeat in listOf(0, 1, 7)) {
-                        add(BittuScheduledReminder(id, title, at, repeat))
+                        add(BittuScheduledReminder(id, title, at, repeat, prompt, attempts))
                     }
                 }
             }
         }.getOrDefault(emptyList())
     }
 
-    fun add(context: Context, title: String, triggerAtMillis: Long, repeatEveryDays: Int): BittuScheduledReminder? {
+    fun add(
+        context: Context,
+        title: String,
+        triggerAtMillis: Long,
+        repeatEveryDays: Int,
+        aiPrompt: String? = null
+    ): BittuScheduledReminder? {
         val cleanTitle = title.trim().take(120)
+        val cleanPrompt = aiPrompt?.trim()?.take(4000)?.takeIf { it.isNotBlank() }
         if (cleanTitle.isBlank() || triggerAtMillis <= System.currentTimeMillis()) return null
         if (repeatEveryDays !in listOf(0, 1, 7)) return null
-        val reminder = BittuScheduledReminder(UUID.randomUUID().toString(), cleanTitle, triggerAtMillis, repeatEveryDays)
+        val reminder = BittuScheduledReminder(
+            UUID.randomUUID().toString(), cleanTitle, triggerAtMillis, repeatEveryDays, cleanPrompt
+        )
         persist(context, all(context) + reminder)
         schedule(context, reminder)
         return reminder
+    }
+
+    fun find(context: Context, id: String): BittuScheduledReminder? =
+        all(context).firstOrNull { it.id == id }
+
+    @Synchronized
+    fun beginAiExecution(context: Context, id: String): BittuScheduledReminder? {
+        val current = all(context)
+        val reminder = current.firstOrNull { it.id == id } ?: return null
+        if (reminder.aiPrompt.isNullOrBlank() || reminder.executionAttempts >= 3) return null
+        val updated = reminder.copy(executionAttempts = reminder.executionAttempts + 1)
+        persist(context, current.map { if (it.id == id) updated else it })
+        return updated
+    }
+
+    @Synchronized
+    fun completeAiExecution(context: Context, id: String, succeeded: Boolean): BittuScheduledReminder? {
+        val current = all(context)
+        val reminder = current.firstOrNull { it.id == id } ?: return null
+        if (succeeded || reminder.executionAttempts >= 3) {
+            if (reminder.repeatEveryDays == 0) {
+                cancelAlarm(context, id)
+                persist(context, current.filterNot { it.id == id })
+            } else {
+                val nextAt = BittuReminderScheduleMath.nextOccurrenceAfter(
+                    reminder.triggerAtMillis, reminder.repeatEveryDays, System.currentTimeMillis()
+                )
+                val updated = reminder.copy(triggerAtMillis = nextAt, executionAttempts = 0)
+                persist(context, current.map { if (it.id == id) updated else it })
+                schedule(context, updated)
+            }
+        }
+        return reminder
+    }
+
+    @Synchronized
+    fun queueAiExecution(context: Context, reminder: BittuScheduledReminder): Boolean {
+        val component = android.content.ComponentName(context, BittuScheduledTaskJobService::class.java)
+        val extras = android.os.PersistableBundle().apply {
+            putString(BittuScheduledTaskJobService.EXTRA_REMINDER_ID, reminder.id)
+        }
+        val info = android.app.job.JobInfo.Builder(
+            BittuScheduledTaskJobService.jobIdFor(reminder.id), component
+        )
+            .setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY)
+            .setBackoffCriteria(30_000L, android.app.job.JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+            .setExtras(extras)
+            .build()
+        val manager = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler
+        return manager.schedule(info) == android.app.job.JobScheduler.RESULT_SUCCESS
     }
 
     fun cancel(context: Context, id: String): Boolean {
@@ -115,7 +178,9 @@ internal object BittuReminderScheduler {
                 .put("id", reminder.id)
                 .put("title", reminder.title)
                 .put("at", reminder.triggerAtMillis)
-                .put("repeat", reminder.repeatEveryDays))
+                .put("repeat", reminder.repeatEveryDays)
+                .put("aiPrompt", reminder.aiPrompt ?: "")
+                .put("executionAttempts", reminder.executionAttempts))
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(KEY, json.toString()).apply()
@@ -158,8 +223,18 @@ internal class BittuReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != BittuReminderScheduler.ACTION_FIRE) return
         val id = intent.getStringExtra(BittuReminderScheduler.EXTRA_ID) ?: return
-        val reminder = BittuReminderScheduler.consumeDue(context, id) ?: return
-        BittuReminderNotifications.show(context, reminder)
+        val reminder = BittuReminderScheduler.find(context, id) ?: return
+        if (reminder.aiPrompt.isNullOrBlank()) {
+            val due = BittuReminderScheduler.consumeDue(context, id) ?: return
+            BittuReminderNotifications.show(context, due)
+            return
+        }
+        if (!BittuReminderScheduler.queueAiExecution(context, reminder)) {
+            BittuReminderNotifications.show(
+                context, reminder.title,
+                "BITTU task queue nahi ho paaya. App kholkar reminder dobara schedule karein."
+            )
+        }
     }
 }
 
@@ -174,10 +249,18 @@ internal class BittuReminderBootReceiver : BroadcastReceiver() {
     }
 }
 
-private object BittuReminderNotifications {
+internal object BittuReminderNotifications {
     private const val CHANNEL_ID = "bittu_local_reminders"
 
     fun show(context: Context, reminder: BittuScheduledReminder) {
+        show(context, reminder.title, if (reminder.aiPrompt.isNullOrBlank()) {
+            "BITTU reminder"
+        } else {
+            "BITTU task scheduled"
+        })
+    }
+
+    fun show(context: Context, title: String, body: String) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
@@ -203,8 +286,9 @@ private object BittuReminderNotifications {
         }
         val notification = builder
             .setSmallIcon(R.drawable.ic_bittu_logo)
-            .setContentTitle(reminder.title)
-            .setContentText("BITTU reminder")
+            .setContentTitle(title)
+            .setContentText(body.take(180))
+            .setStyle(Notification.BigTextStyle().bigText(body.take(3500)))
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)
