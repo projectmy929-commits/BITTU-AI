@@ -512,5 +512,7 @@ class WebSearch:
             "configured": bool(self.searxng_base_url or (self.api_key and self.allow_tavily_fallback)),
             "available": bool(self.searxng_base_url or (self.api_key and self.allow_tavily_fallback)),
             "timeout": self.timeout,
+            "auth_configured": bool(self.searxng_api_token),
+            "cache_ttl_seconds": int(self._cache_ttl_seconds),
             "availability_is_configuration_only": True,
         }
