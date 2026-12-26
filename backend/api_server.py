@@ -51,6 +51,31 @@ if _allowed_origins:
         max_age=600,
     )
 
+@app.middleware("http")
+async def add_security_response_headers(request: Request, call_next):
+    """Apply baseline browser protections and prevent caching of private API data."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault(
+        "Permissions-Policy",
+        "camera=(self), microphone=(self), geolocation=()",
+    )
+    if request.url.scheme == "https":
+        response.headers.setdefault(
+            "Strict-Transport-Security",
+            "max-age=31536000; includeSubDomains",
+        )
+    if (
+        request.url.path.startswith("/memory")
+        or request.url.path.startswith("/chat")
+        or request.url.path.startswith("/v1/admin")
+    ):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 security = SecurityManager()
 # BITTU routes only through registered providers enabled by verified admin policy.
 ai_brain = AIBrain(
@@ -307,6 +332,17 @@ def get_client_id(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def enforce_user_rate_limit(user_id: str) -> None:
+    """Apply the shared per-account API limit to every authenticated data route."""
+    is_limited, retry_after = security.check_rate_limit(user_id)
+    if is_limited:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many requests. Please try again shortly.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
 def _merge_memory(existing: str, incoming: str) -> str:
     """Merge profile notes case-insensitively without dropping existing cloud facts."""
     lines: list[str] = []
@@ -374,7 +410,8 @@ async def health():
 
 @app.get("/providers")
 def providers(authorization: Optional[str] = Header(default=None)):
-    authenticate_supabase_user(authorization)
+    user_id, _ = authenticate_supabase_user(authorization)
+    enforce_user_rate_limit(user_id)
     return {"providers": ai_brain.router.get_provider_status()}
 
 
@@ -1119,6 +1156,7 @@ def get_memory(
     if not security.validate_session_id(session_id):
         raise HTTPException(status_code=400, detail="Invalid session ID.")
     user_id, access_token = authenticate_supabase_user(authorization)
+    enforce_user_rate_limit(user_id)
     try:
         content = cloud_memory.get_memory(user_id, session_id, access_token)
         return {"content": content, "session_id": session_id}
@@ -1135,6 +1173,7 @@ def update_memory(
     if not security.validate_session_id(request.session_id):
         raise HTTPException(status_code=400, detail="Invalid session ID.")
     user_id, access_token = authenticate_supabase_user(authorization)
+    enforce_user_rate_limit(user_id)
     content = request.content.strip()
     action = "upsert" if content else "delete"
     logger.info("cloud_memory_update_start action=%s content_chars=%d", action, len(content))
@@ -1159,6 +1198,7 @@ def clear_memory(
     if not security.validate_session_id(session_id):
         raise HTTPException(status_code=400, detail="Invalid session ID.")
     user_id, access_token = authenticate_supabase_user(authorization)
+    enforce_user_rate_limit(user_id)
     try:
         cloud_memory.delete_memory(user_id, session_id, access_token)
         return {"success": True, "session_id": session_id}
@@ -1176,6 +1216,7 @@ def delete_chat_session(
     if not security.validate_session_id(session_id):
         raise HTTPException(status_code=400, detail="Invalid session ID.")
     user_id, access_token = authenticate_supabase_user(authorization)
+    enforce_user_rate_limit(user_id)
     try:
         deleted = cloud_memory.delete_chat_session(user_id, session_id, access_token)
         logger.info("chat_session_delete_success")
@@ -1190,7 +1231,8 @@ def delete_chat_session(
 
 @app.get("/status")
 def status(authorization: Optional[str] = Header(default=None)):
-    authenticate_supabase_user(authorization)
+    user_id, _ = authenticate_supabase_user(authorization)
+    enforce_user_rate_limit(user_id)
     ai_status = ai_brain.get_status()
     ai_status["routing"] = ai_brain.router.get_routing_status()
     ai_status["web_search"] = ai_brain.web_search.get_status()
@@ -1221,6 +1263,7 @@ def status(authorization: Optional[str] = Header(default=None)):
 def admin_status(authorization: Optional[str] = Header(default=None)):
     """Return the authenticated account's own role; do not disclose the full admin list."""
     user_id, _ = authenticate_supabase_user(authorization)
+    enforce_user_rate_limit(user_id)
     admins = _configured_admin_user_ids()
     is_admin = user_id.lower() in admins
     return {
@@ -1235,6 +1278,7 @@ def admin_status(authorization: Optional[str] = Header(default=None)):
 def admin_overview(authorization: Optional[str] = Header(default=None)):
     """Expose non-sensitive service diagnostics only to allowlisted administrators."""
     user_id, _ = authenticate_supabase_user(authorization)
+    enforce_user_rate_limit(user_id)
     if not _is_admin_user(user_id):
         raise HTTPException(status_code=403, detail="Admin role required.")
     return {
@@ -1249,7 +1293,8 @@ def admin_overview(authorization: Optional[str] = Header(default=None)):
 @app.get("/v1/free-models")
 def free_openrouter_models(authorization: Optional[str] = Header(default=None)):
     """Return only free, text-capable models from the upstream OpenRouter catalog."""
-    authenticate_supabase_user(authorization)
+    user_id, _ = authenticate_supabase_user(authorization)
+    enforce_user_rate_limit(user_id)
     models = [{
         "id": "openrouter/free",
         "name": "OpenRouter Free Router",
@@ -1294,7 +1339,8 @@ def free_openrouter_models(authorization: Optional[str] = Header(default=None)):
 @app.get("/v1/models")
 def personal_api_models(authorization: Optional[str] = Header(default=None)):
     """List the single BITTU-managed model alias for authenticated API clients."""
-    authenticate_supabase_user(authorization)
+    user_id, _ = authenticate_supabase_user(authorization)
+    enforce_user_rate_limit(user_id)
     return {
         "object": "list",
         "data": [
