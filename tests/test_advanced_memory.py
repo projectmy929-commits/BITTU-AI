@@ -65,6 +65,41 @@ class TestAdvancedMemoryStore(unittest.TestCase):
         self.assertEqual(kwargs["headers"]["x-bittu-session"], self.session_id)
 
     @patch("backend.cloud_memory.requests.request")
+    def test_memory_search_uses_vector_hybrid_rpc_when_embedding_is_available(self, request):
+        response = MagicMock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = [{"content": "Prefers Hindi"}]
+        request.return_value = response
+
+        result = self.store.search_memory_items(
+            self.user_id, self.session_id, self.token,
+            "Hindi", "polytechnic", 8, query_embedding=[0.1] * 1536,
+        )
+
+        self.assertEqual(result[0]["content"], "Prefers Hindi")
+        args, kwargs = request.call_args
+        self.assertTrue(args[1].endswith("/rpc/search_bittu_memory_items_hybrid"))
+        self.assertTrue(kwargs["json"]["p_query_embedding"].startswith("[0.10000000,"))
+        self.assertEqual(len(kwargs["json"]["p_query_embedding"].strip("[]").split(",")), 1536)
+
+    @patch("backend.cloud_memory.requests.request")
+    def test_knowledge_chunks_can_store_matching_vectors(self, request):
+        response = MagicMock()
+        response.raise_for_status.return_value = None
+        request.return_value = response
+
+        self.store.insert_knowledge_chunks(
+            self.user_id, self.session_id, self.token,
+            "223e4567-e89b-12d3-a456-426614174000",
+            ["chunk one"],
+            embeddings=[[0.1] * 1536],
+        )
+
+        args, kwargs = request.call_args
+        self.assertIn("bittu_knowledge_chunks", args[1])
+        self.assertEqual(len(kwargs["json"][0]["embedding"].strip("[]").split(",")), 1536)
+
+    @patch("backend.cloud_memory.requests.request")
     def test_profile_upsert_is_user_scoped(self, request):
         response = MagicMock()
         response.raise_for_status.return_value = None
@@ -130,6 +165,7 @@ class TestAdvancedMemoryRoutes(unittest.TestCase):
         self.assertIn("/memory/profile", paths)
         self.assertIn("/knowledge/text", paths)
         self.assertIn("/knowledge/search", paths)
+        self.assertIn("/knowledge/upload", paths)
 
     def test_memory_search_query_uses_or_terms_and_filters_common_words(self):
         query = build_memory_search_query("Mujhe mechanical engineering notes simple Hindi mein samjhao")
