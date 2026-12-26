@@ -784,7 +784,7 @@ supabase.auth.onAuthStateChange((_event, session) => {
     savedPrompts = loadSavedPrompts();
     renderSavedPrompts();
     loadScheduledReminders();
-    await loadAgentModelOptions();
+    void loadAgentModelOptions();
   }
   $("studioIdentity").textContent = session.user?.email || "Signed in";
   $("studioIdentity").classList.add("online");
