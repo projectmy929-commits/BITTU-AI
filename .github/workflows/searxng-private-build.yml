@@ -32,14 +32,16 @@ jobs:
             -e SEARXNG_API_TOKEN=ci-test-secret \
             bittu-searxng -c '
           import os
-          import yaml
+          import re
           from flask import Flask
           from searx.plugins import PluginCfg
           from bittu_auth_plugin import BittuSearchAuthPlugin
 
-          settings = yaml.safe_load(open("/etc/searxng/settings.yml", encoding="utf-8"))
-          assert settings["server"].get("public_instance") is False
-          assert settings["plugins"]["bittu_auth_plugin.BittuSearchAuthPlugin"]["active"] is True
+          settings = open("/etc/searxng/settings.yml", encoding="utf-8").read()
+          assert re.search(r"(?m)^  public_instance: false$", settings)
+          plugin_block = settings.split("bittu_auth_plugin.BittuSearchAuthPlugin:", 1)[1]
+          plugin_block = plugin_block.split("  # Avoid", 1)[0]
+          assert re.search(r"(?m)^    active: true$", plugin_block)
 
           app = Flask("bittu-auth-plugin-ci")
           plugin = BittuSearchAuthPlugin(PluginCfg(active=True))
