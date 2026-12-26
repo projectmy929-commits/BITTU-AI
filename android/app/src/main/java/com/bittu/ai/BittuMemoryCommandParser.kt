@@ -20,7 +20,7 @@ internal object BittuMemoryCommandParser {
     fun normalize(value: String): String = value
         .lowercase(Locale.ROOT)
         .replace(Regex("[,.!?।:;]"), " ")
-        .replace(Regex("\\s+"), " ")
+        .replace(Regex("\s+"), " ")
         .trim()
 
     fun isSaveCommand(value: String): Boolean {
@@ -40,10 +40,10 @@ internal object BittuMemoryCommandParser {
             normalized == it || normalized.startsWith("$it ")
         } ?: return null
 
-        val separators = """[\\s,;:!?।.-]+"""
+        val separators = """[\s,;:!?।.-]+"""
         val pattern = prefix.split(" ").joinToString(separators) { Regex.escape(it) }
         val matcher = Regex(
-            """^\\s*$pattern(?=$|[\\s,;:!?।.-])""",
+            """^\s*$pattern(?=$|[\s,;:!?।.-])""",
             RegexOption.IGNORE_CASE
         )
         val match = matcher.find(value) ?: return value.trim()
