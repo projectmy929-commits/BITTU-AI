@@ -17,6 +17,14 @@ class BittuReminderScheduleMathTest {
     }
 
     @Test
+    fun backgroundTaskRetriesOnlyUpToThreeAttempts() {
+        assertEquals(true, BittuReminderScheduleMath.shouldRetryAiTask(1))
+        assertEquals(true, BittuReminderScheduleMath.shouldRetryAiTask(2))
+        assertEquals(false, BittuReminderScheduleMath.shouldRetryAiTask(3))
+        assertEquals(false, BittuReminderScheduleMath.shouldRetryAiTask(0))
+    }
+
+    @Test
     fun unsupportedRepeatIntervalIsRejected() {
         try {
             BittuReminderScheduleMath.nextOccurrenceAfter(0L, 2, 1L)
