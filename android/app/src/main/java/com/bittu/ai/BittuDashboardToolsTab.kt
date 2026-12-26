@@ -26,9 +26,9 @@ internal fun BittuDashboard.renderToolsTab() {
         val navItems = listOf(
             "✦ AI Agents" to { openPage("creator") },
             "▦ All Features" to { openPage("labs") },
-            "▣ Content" to { openPage("prompt_lab") },
+            "▣ Content" to { openPage("content_studio") },
             "♧ Prompts" to { openPage("prompt_lab") },
-            "◷ Scheduler" to { Toast.makeText(activity, "Scheduler abhi connected nahi hai; ise live feature ke roop mein enable nahi kiya gaya.", Toast.LENGTH_LONG).show() },
+            "◷ Scheduler" to { openPage("scheduler") },
             "Chat" to { openPage("chat") }
         )
         navItems.forEachIndexed { index, item ->
