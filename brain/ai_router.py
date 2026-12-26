@@ -247,6 +247,58 @@ class AIRouter:
             "errors": errors,
         }
 
+
+    def generate_image_with_fallback(
+        self,
+        prompt: str,
+        image_data_url: str,
+        system_prompt: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Use the first enabled provider that explicitly reports image capability."""
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("Prompt cannot be empty.")
+        errors: Dict[str, str] = {}
+        for name in self._route_order():
+            instance = self.providers.get(name)
+            if instance is None:
+                errors[name] = "Provider is not loaded."
+                continue
+            try:
+                status = instance.get_status()
+                if not status.get("available", False):
+                    errors[name] = status.get("error") or "Provider is not configured."
+                    continue
+                if not status.get("vision_available", False):
+                    errors[name] = "Provider does not have image analysis enabled."
+                    continue
+                method = getattr(instance, "generate_image", None)
+                if not callable(method):
+                    errors[name] = "Provider does not implement image analysis."
+                    continue
+                answer = method(
+                    prompt,
+                    image_data_url,
+                    system_prompt=system_prompt,
+                )
+                if not isinstance(answer, str) or not answer.strip():
+                    raise RuntimeError("Provider returned an empty image response.")
+                self.last_provider = name
+                return {
+                    "success": True,
+                    "provider": name,
+                    "answer": answer.strip(),
+                    "provider_metadata": dict(getattr(instance, "last_response_metadata", {}) or {}),
+                    "errors": errors,
+                }
+            except Exception as exc:
+                errors[name] = str(exc)[:180]
+        return {
+            "success": False,
+            "provider": None,
+            "answer": None,
+            "errors": errors,
+        }
+
     def generate_stream(
         self,
         prompt: str,
