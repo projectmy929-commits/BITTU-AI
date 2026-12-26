@@ -142,6 +142,10 @@ class WakeWordService : Service() {
         require(recorder.state == AudioRecord.STATE_INITIALIZED) { "Microphone initialization failed" }
         audioRecord = recorder
         recorder.startRecording()
+        require(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+            "Microphone did not enter recording state"
+        }
+        Log.i(TAG, "wake_audio_ready source=voice_recognition sample_rate=$SAMPLE_RATE")
         running.set(true)
         saveStatus("Hey Bittu is listening offline.", true)
         updateNotification("Listening offline for: Hey Bittu")
@@ -157,7 +161,10 @@ class WakeWordService : Service() {
         try {
             while (running.get()) {
                 val count = audioRecord?.read(buffer, 0, buffer.size) ?: break
-                if (count <= 0) continue
+                if (count < 0) {
+                    throw IllegalStateException("AudioRecord.read failed with code $count")
+                }
+                if (count == 0) continue
                 val samples = FloatArray(count) { buffer[it] / 32768.0f }
                 val activeStream = stream ?: break
                 val activeSpotter = spotter ?: break
