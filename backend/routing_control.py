@@ -166,8 +166,6 @@ def _status_answer(router: Any) -> str:
         "Enabled order: " + (", ".join(routing.get("provider_order") or []) or "none"),
     ]
     for name, status in statuses.items():
-        if name == "hapi":
-            continue
         configured = bool(status.get("available"))
         state = "ready" if configured else "not configured / unavailable"
         route = "enabled" if name in enabled else "disabled"

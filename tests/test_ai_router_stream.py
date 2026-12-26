@@ -100,15 +100,15 @@ class TestAIRouterStreaming(unittest.TestCase):
         self.assertEqual(list(router.generate_stream("hello")), ["OpenRouter reply"])
         self.assertEqual(router.get_last_provider(), "openrouter")
 
-    def test_hapi_is_excluded_even_if_explicitly_requested(self):
-        router = AIRouter(provider_order=["hapi", "custom", "openrouter"])
+    def test_unregistered_provider_is_ignored_during_initialization(self):
+        router = AIRouter(provider_order=["not-registered", "custom", "openrouter"])
         self.assertEqual(router.provider_order, ("custom", "openrouter"))
-        self.assertNotIn("hapi", router.providers)
+        self.assertNotIn("not-registered", router.providers)
 
-    def test_v1_default_order_does_not_include_hapi(self):
+    def test_default_order_contains_only_registered_providers(self):
         router = AIRouter(provider_order=[])
         self.assertEqual(router.provider_order, ("custom", "openrouter"))
-        self.assertNotIn("hapi", router.provider_order)
+        self.assertTrue(set(router.provider_order).issubset(set(router.providers)))
 
 
 if __name__ == "__main__":

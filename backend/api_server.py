@@ -52,7 +52,7 @@ if _allowed_origins:
     )
 
 security = SecurityManager()
-# BITTU V1 is independent from HAPI-1; routing uses only verified admin-enabled providers.
+# BITTU routes only through registered providers enabled by verified admin policy.
 ai_brain = AIBrain(
     default_provider=os.getenv("AI_DEFAULT_PROVIDER", "custom"),
     ai_mode=os.getenv("AI_MODE", "online"),
