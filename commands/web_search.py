@@ -500,19 +500,17 @@ class WebSearch:
         return "Sources:\n" + "\n".join(lines) if lines else ""
 
     def get_status(self):
+        searxng_ready = bool(self.searxng_base_url and self.searxng_api_token)
+        tavily_ready = bool(self.api_key and self.allow_tavily_fallback)
         return {
-            "provider": (
-                "searxng" if self.searxng_base_url
-                else "tavily" if self.api_key and self.allow_tavily_fallback
-                else "none"
-            ),
+            "provider": "searxng" if searxng_ready else "tavily" if tavily_ready else "none",
             "searxng_configured": bool(self.searxng_base_url),
+            "searxng_auth_configured": bool(self.searxng_api_token),
             "tavily_configured": bool(self.api_key),
-            "tavily_fallback_enabled": bool(self.api_key and self.allow_tavily_fallback),
-            "configured": bool(self.searxng_base_url or (self.api_key and self.allow_tavily_fallback)),
-            "available": bool(self.searxng_base_url or (self.api_key and self.allow_tavily_fallback)),
+            "tavily_fallback_enabled": tavily_ready,
+            "configured": bool(searxng_ready or tavily_ready),
+            "available": bool(searxng_ready or tavily_ready),
             "timeout": self.timeout,
-            "auth_configured": bool(self.searxng_api_token),
             "cache_ttl_seconds": int(self._cache_ttl_seconds),
             "availability_is_configuration_only": True,
         }
