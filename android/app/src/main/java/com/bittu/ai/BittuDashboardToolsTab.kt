@@ -179,7 +179,7 @@ internal fun BittuDashboard.renderToolsTab() {
             else Toast.makeText(activity, "Knowledge file picker available nahi hai.", Toast.LENGTH_LONG).show()
         }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(7) })
         pageBody.addView(label(
-            "PDF, Word, PowerPoint, Excel, CSV aur text files se readable text extract hota hai. Original file store nahi hoti; scanned PDFs ke liye pehle Bhasha-X OCR use karein. Private ya confidential documents upload na karein.",
+            "PDF, Word, PowerPoint, Excel, CSV aur text files se readable text extract hota hai. Original file store nahi hoti; extracted text Supabase mein rahega. Semantic embeddings external OpenRouter/NVIDIA free service se banti hain aur us provider ke terms ke mutabik process ho sakti hain. Passwords, private keys ya confidential documents upload na karein. Scanned PDFs ke liye pehle Bhasha-X OCR use karein.",
             10f, muted
         ))
         pageBody.addView(actionCard("▤  SHOW MY SAVED MEMORY", View.OnClickListener {
