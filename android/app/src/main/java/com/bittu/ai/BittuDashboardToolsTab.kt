@@ -27,7 +27,7 @@ internal fun BittuDashboard.renderToolsTab() {
             "✦ AI Agents" to { openPage("creator") },
             "▦ All Features" to { openPage("labs") },
             "▣ Content" to { openPage("content_studio") },
-            "♧ Prompts" to { openPage("prompt_lab") },
+            "♧ Prompts" to { openPage("prompt_library") },
             "◷ Scheduler" to { openPage("scheduler") },
             "Chat" to { openPage("chat") }
         )
