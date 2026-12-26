@@ -32,7 +32,7 @@ class TestBittuIdentityPrompt(unittest.TestCase):
         self.assertNotIn("Sample User", kwargs["system_prompt"])
         self.assertIn("Do not invent details", kwargs["system_prompt"])
         self.assertIn("natural, confident Indian Hinglish companion", kwargs["system_prompt"])
-        self.assertIn("occasional mild Hindi/Hinglish profanity", kwargs["system_prompt"])
+        self.assertIn("everyday gaali/profanity, including stronger non-hateful swear words", kwargs["system_prompt"])
         self.assertIn("Do not use slurs, hate speech", kwargs["system_prompt"])
         self.assertIn("Profanity is a style choice", kwargs["system_prompt"])
         self.assertNotIn("Nemotron", router.generate_with_fallback.call_args.args[0])
