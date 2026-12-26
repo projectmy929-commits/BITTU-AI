@@ -599,14 +599,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
         val engine = tts ?: return
         if (!ready) return
 
-        val language = if (spokenText.any { it in '\u0900'..'\u097F' }) {
-            Locale("hi", "IN")
-        } else {
-            Locale("en", "IN")
-        }
-        if (engine.isLanguageAvailable(language) >= TextToSpeech.LANG_AVAILABLE) {
-            engine.language = language
-        }
+        BittuSpeechStyle.configure(engine, spokenText)
 
         val utteranceId = "bittu_stream_" + (++speechGeneration)
         pendingStreamUtterances.add(utteranceId)
@@ -785,14 +778,7 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
             resumeAfterSpeech()
             return
         }
-        val language = if (spokenText.any { it in '\u0900'..'\u097F' }) {
-            Locale("hi", "IN")
-        } else {
-            Locale("en", "IN")
-        }
-        if (engine.isLanguageAvailable(language) >= TextToSpeech.LANG_AVAILABLE) {
-            engine.language = language
-        }
+        BittuSpeechStyle.configure(engine, spokenText)
         val utteranceId = "bittu_voice_reply_" + (++speechGeneration)
         activeUtteranceId = utteranceId
         val result = engine.speak(spokenText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
@@ -870,48 +856,61 @@ class VoiceAssistantService : Service(), TextToSpeech.OnInitListener {
     }
 
     override fun onInit(statusCode: Int) {
-        if (statusCode == TextToSpeech.SUCCESS) {
-            tts?.language = Locale("hi", "IN")
-            ready = true
-            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {
-                    if (utteranceId?.startsWith("bittu_stream_") == true &&
-                        !firstAudioStartedLogged && streamStartedAtNs > 0L
-                    ) {
-                        firstAudioStartedLogged = true
-                        val firstAudioMs = (System.nanoTime() - streamStartedAtNs) / 1_000_000L
-                        android.util.Log.i("BITTU_VOICE", "first_audio_started_ms=$firstAudioMs")
-                        if (speechEndAtNs > 0L) {
-                            val endToAudioMs = (System.nanoTime() - speechEndAtNs) / 1_000_000L
-                            android.util.Log.i("BITTU_VOICE", "speech_end_to_first_audio_ms=$endToAudioMs")
-                        }
-                    }
-                }
-                override fun onDone(utteranceId: String?) {
-                    if (utteranceId?.startsWith("bittu_stream_") == true) {
-                        finishStreamUtterance(utteranceId)
-                    } else {
-                        finishUtterance(utteranceId)
-                    }
-                }
-                override fun onStop(utteranceId: String?, interrupted: Boolean) {
-                    if (utteranceId?.startsWith("bittu_stream_") == true) {
-                        finishStreamUtterance(utteranceId)
-                    } else {
-                        finishUtterance(utteranceId)
-                    }
-                }
-                @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) {
-                    if (utteranceId?.startsWith("bittu_stream_") == true) {
-                        finishStreamUtterance(utteranceId)
-                    } else {
-                        finishUtterance(utteranceId)
-                    }
-                }
-            })
-            if (!stopping) startRecognition()
+        ready = statusCode == TextToSpeech.SUCCESS
+        if (ready) {
+            tts?.let { engine ->
+                BittuSpeechStyle.configure(engine, "नमस्ते")
+                android.util.Log.i(
+                    "BITTU_VOICE",
+                    "tts_ready engine=" + engine.defaultEngine +
+                        " voice=" + (engine.voice?.name ?: "system_default") +
+                        " locale=" + (engine.voice?.locale?.toLanguageTag() ?: "unknown")
+                )
+            }
+        } else {
+            // Recognition must still start even when the handset has no usable TTS engine.
+            android.util.Log.e("BITTU_VOICE", "tts_initialization_failed status=$statusCode")
         }
+
+        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                if (utteranceId?.startsWith("bittu_stream_") == true &&
+                    !firstAudioStartedLogged && streamStartedAtNs > 0L
+                ) {
+                    firstAudioStartedLogged = true
+                    val firstAudioMs = (System.nanoTime() - streamStartedAtNs) / 1_000_000L
+                    android.util.Log.i("BITTU_VOICE", "first_audio_started_ms=$firstAudioMs")
+                    if (speechEndAtNs > 0L) {
+                        val endToAudioMs = (System.nanoTime() - speechEndAtNs) / 1_000_000L
+                        android.util.Log.i("BITTU_VOICE", "speech_end_to_first_audio_ms=$endToAudioMs")
+                    }
+                }
+            }
+            override fun onDone(utteranceId: String?) {
+                if (utteranceId?.startsWith("bittu_stream_") == true) {
+                    finishStreamUtterance(utteranceId)
+                } else {
+                    finishUtterance(utteranceId)
+                }
+            }
+            override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                if (utteranceId?.startsWith("bittu_stream_") == true) {
+                    finishStreamUtterance(utteranceId)
+                } else {
+                    finishUtterance(utteranceId)
+                }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                if (utteranceId?.startsWith("bittu_stream_") == true) {
+                    finishStreamUtterance(utteranceId)
+                } else {
+                    finishUtterance(utteranceId)
+                }
+            }
+        })
+
+        if (!stopping) startRecognition()
     }
 
     private fun returnToWakeWord() {
