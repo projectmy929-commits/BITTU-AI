@@ -79,8 +79,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pendingSharedYoutubeUrl: String? = null
     private var pendingBhashaXFileCallback: ValueCallback<Array<Uri>>? = null
     private val networkExecutor = Executors.newSingleThreadExecutor()
-    // Health probes must never queue ahead of a real chat request on the same executor.
+    // Health probes must not queue behind startup search warm-up or real chat work.
     private val healthExecutor = Executors.newSingleThreadExecutor()
+    private val searchWakeExecutor = Executors.newSingleThreadExecutor()
     private val pendingAiMessages = ConcurrentHashMap.newKeySet<String>()
     private val serverHealthCheckInFlight = AtomicBoolean(false)
     @Volatile private var lastServerHealthCheckAt = 0L
@@ -230,7 +231,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun wakeSearchServiceOnOpen() {
         if (!SEARCH_SERVICE_WAKE_REQUESTED.compareAndSet(false, true)) return
-        healthExecutor.execute {
+        searchWakeExecutor.execute {
             var connection: HttpURLConnection? = null
             try {
                 connection = (URL("https://bittu-search.onrender.com/").openConnection() as HttpURLConnection).apply {
@@ -3401,6 +3402,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         speechRecognizer?.destroy()
         networkExecutor.shutdownNow()
         healthExecutor.shutdownNow()
+        searchWakeExecutor.shutdownNow()
         if (::tts.isInitialized) {
             tts.stop()
             tts.shutdown()
