@@ -216,10 +216,10 @@ class AIBrain:
             return False
         if AIBrain.is_explicit_search_request(text) or AIBrain.requires_verified_search(text):
             return True
+        # Keep broad concept questions on the model path. Only entity lookups,
+        # explicit definitions/comparisons and concrete live facts need web search.
         lookup_markers = (
             "who is", "who was", "who wrote", "who authored",
-            "what is", "what are", "where is",
-            "where are", "when is", "when was", "how many", "how much",
             "meaning of", "define ", "difference between", "compare ",
             "official website", "official site", "price of", "cost of",
             "capital of", "population of", "kaun hai", "kaun hain",
