@@ -75,6 +75,22 @@ class TestSearchFailurePolicy(unittest.TestCase):
 
         self.search.search.assert_not_called()
 
+    def test_broad_concept_questions_do_not_trigger_web_search(self):
+        brain = AIBrain(
+            memory=self.memory,
+            ai_router=self.router,
+            web_search=self.search,
+            ai_mode="online",
+        )
+        for prompt in (
+            "What is Newton's second law?",
+            "What are vectors in mechanics?",
+            "Where is force applied in Pascal's law?",
+        ):
+            self.assertFalse(brain.needs_web_search(prompt), prompt)
+        self.assertTrue(brain.needs_web_search("Who is William Shakespeare?"))
+        self.assertTrue(brain.needs_web_search("Search the web for the latest Android version"))
+
 
 class TestSearXNGProvenance(unittest.TestCase):
     def test_engine_names_are_preserved_and_duplicate_urls_removed(self):
@@ -102,7 +118,7 @@ class TestSearXNGProvenance(unittest.TestCase):
         }
         with patch.dict(os.environ, {"TAVILY_API_KEY": ""}, clear=False):
             with patch("commands.web_search.requests.get", return_value=response):
-                search = WebSearch(searxng_base_url="https://search.example.com")
+                search = WebSearch(searxng_base_url="https://search.example.com", searxng_api_key="test-search-secret")
                 result = search.search("FastAPI", max_results=5)
 
         self.assertTrue(result["success"])
@@ -112,9 +128,20 @@ class TestSearXNGProvenance(unittest.TestCase):
         self.assertIn("via google cse", search.format_sources(result))
         self.assertIn("Engine: google cse", search.format_results(result))
 
+    def test_search_fails_closed_when_shared_key_is_missing(self):
+        search = WebSearch(
+            searxng_base_url="https://search.example.com",
+            searxng_api_key="",
+        )
+        with patch("commands.web_search.requests.get") as get:
+            result = search.search("ordinary search")
+        self.assertFalse(result["success"])
+        self.assertIn("authentication is not configured", result["error"])
+        get.assert_not_called()
+
     def test_paid_tavily_fallback_is_disabled_without_explicit_opt_in(self):
         with patch.dict(os.environ, {"TAVILY_API_KEY": "test-only-key", "BITTU_ALLOW_PAID_SEARCH_FALLBACK": "false"}, clear=False):
-            search = WebSearch(searxng_base_url="https://search.example.com")
+            search = WebSearch(searxng_base_url="https://search.example.com", searxng_api_key="test-search-secret")
             with patch.object(search, "_search_searxng", return_value={
                 "success": False, "provider": "searxng", "status_code": 503
             }), patch.object(search, "_search_tavily") as paid:
@@ -124,18 +151,18 @@ class TestSearXNGProvenance(unittest.TestCase):
         paid.assert_not_called()
 
     def test_search_status_does_not_claim_a_live_probe(self):
-        search = WebSearch(searxng_base_url="https://search.example.com")
+        search = WebSearch(searxng_base_url="https://search.example.com", searxng_api_key="test-search-secret")
         status = search.get_status()
 
         self.assertTrue(status["configured"])
         self.assertTrue(status["availability_is_configuration_only"])
-        self.assertGreaterEqual(status["timeout"], 5.0)
-        self.assertLessEqual(status["timeout"], 20.0)
+        self.assertGreaterEqual(status["timeout"], 3.0)
+        self.assertLessEqual(status["timeout"], 8.0)
 
     def test_search_timeout_is_bounded_for_free_host_cold_starts(self):
         with patch.dict(os.environ, {"BITTU_SEARCH_TIMEOUT": "12"}, clear=False):
-            search = WebSearch(searxng_base_url="https://search.example.com")
-        self.assertEqual(search.get_status()["timeout"], 12.0)
+            search = WebSearch(searxng_base_url="https://search.example.com", searxng_api_key="test-search-secret")
+        self.assertEqual(search.get_status()["timeout"], 8.0)
 
     def test_searxng_http_503_is_logged_and_returned(self):
         response = MagicMock()
@@ -144,7 +171,7 @@ class TestSearXNGProvenance(unittest.TestCase):
             "503 Service Unavailable", response=response
         )
         with patch("commands.web_search.requests.get", return_value=response):
-            search = WebSearch(searxng_base_url="https://search.example.com")
+            search = WebSearch(searxng_base_url="https://search.example.com", searxng_api_key="test-search-secret")
             with self.assertLogs("BITTU.WEB_SEARCH", level="WARNING") as captured:
                 result = search.search("ordinary knowledge question")
 
@@ -187,7 +214,7 @@ class TestSearXNGProvenance(unittest.TestCase):
             }]
         }
         with patch("commands.web_search.requests.get", return_value=response) as get:
-            search = WebSearch(searxng_base_url="https://search.example.com")
+            search = WebSearch(searxng_base_url="https://search.example.com", searxng_api_key="test-search-secret")
             result = search.search("latest news today", max_results=5)
 
         self.assertTrue(result["success"])
@@ -196,10 +223,15 @@ class TestSearXNGProvenance(unittest.TestCase):
             "general,news",
         )
         self.assertEqual(result["categories"], "general,news")
+        self.assertEqual(
+            get.call_args.kwargs["headers"]["X-BITTU-SEARCH-KEY"],
+            "test-search-secret",
+        )
+        self.assertEqual(get.call_args.kwargs["timeout"], (2.5, 6.0))
 
 
     def test_news_search_falls_back_to_free_google_news_rss(self):
-        search = WebSearch(searxng_base_url="https://search.example.com")
+        search = WebSearch(searxng_base_url="https://search.example.com", searxng_api_key="test-search-secret")
         rss = {
             "success": True,
             "provider": "google_news_rss",
@@ -235,7 +267,7 @@ class TestSearXNGProvenance(unittest.TestCase):
         response.content = xml
         response.raise_for_status.return_value = None
         with patch("commands.web_search.requests.get", return_value=response) as get:
-            search = WebSearch(searxng_base_url="https://search.example.com")
+            search = WebSearch(searxng_base_url="https://search.example.com", searxng_api_key="test-search-secret")
             result = search._search_google_news_rss("aaj ki khabar", 5)
 
         self.assertTrue(result["success"])
@@ -247,7 +279,7 @@ class TestSearXNGProvenance(unittest.TestCase):
         self.assertEqual(get.call_args.kwargs["timeout"], (3.0, 8.0))
 
     def test_non_news_search_does_not_use_news_rss_as_a_general_search(self):
-        search = WebSearch(searxng_base_url="https://search.example.com")
+        search = WebSearch(searxng_base_url="https://search.example.com", searxng_api_key="test-search-secret")
         with patch.object(search, "_search_searxng", return_value={
             "success": False, "provider": "searxng", "status_code": 503
         }), patch.object(search, "_search_google_news_rss") as fallback:

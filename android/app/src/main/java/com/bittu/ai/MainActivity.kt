@@ -153,6 +153,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         private const val CAMERA_CAPTURE_REQUEST = 109
         private const val GALLERY_ATTACHMENT_REQUEST = 110
         private const val PDF_ANALYZE_REQUEST = 111
+        private const val KNOWLEDGE_UPLOAD_REQUEST = 112
         private const val API_BASE_URL = "https://bittu-ai.onrender.com"
         private const val API_URL = "$API_BASE_URL/chat"
         private const val PRIVACY_POLICY_URL = "https://bittu-ai-web.onrender.com/privacy.html"
@@ -512,6 +513,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             },
             onSearchAdvancedMemory = { query, projectTag, callback ->
                 searchAdvancedMemoryItems(query, projectTag, callback)
+            },
+            onUploadKnowledgeFile = { launchKnowledgeFilePicker() },
+            onLoadKnowledgeDocuments = { callback -> loadKnowledgeDocuments(callback) },
+            onSearchKnowledge = { query, projectTag, callback ->
+                searchKnowledgeDocuments(query, projectTag, callback)
+            },
+            onDeleteKnowledgeDocument = { documentId, callback ->
+                deleteKnowledgeDocument(documentId, callback)
             }
         )
         bittuCore.saveChatTranscript(conversation.text.toString())
@@ -685,6 +694,188 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+
+    private fun uploadKnowledgeDocument(uri: Uri) {
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            showAuthScreen("Sign in to upload documents to your private Knowledge Vault.")
+            return
+        }
+        statusOrNull("Reading selected document…")
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                val fileName = contentResolver.query(
+                    uri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val column = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        if (column >= 0) cursor.getString(column) else null
+                    } else null
+                }?.takeIf { it.isNotBlank() } ?: "knowledge-upload"
+
+                val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 10 * 1024 * 1024) {
+                            throw IllegalArgumentException("File 10 MB se chhoti honi chahiye.")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                } ?: throw java.io.IOException("Selected document could not be opened.")
+
+                if (bytes.isEmpty()) throw IllegalArgumentException("Selected document empty hai.")
+                val safeName = fileName.replace("\"", "_").replace("\r", "_").replace("\n", "_")
+                val boundary = "BITTU-" + UUID.randomUUID().toString()
+                val token = authRepository.validAccessToken()
+                connection = (URL(API_BASE_URL + "/knowledge/upload").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 10000
+                    readTimeout = 120000
+                    doOutput = true
+                    useCaches = false
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                    setRequestProperty("Connection", "close")
+                }
+                connection.outputStream.use { raw ->
+                    val output = java.io.BufferedOutputStream(raw)
+                    fun writeText(value: String) {
+                        output.write(value.toByteArray(Charsets.UTF_8))
+                    }
+                    writeText("--$boundary\r\n")
+                    writeText("Content-Disposition: form-data; name=\"project_tag\"\r\n\r\n")
+                    writeText("default\r\n")
+                    writeText("--$boundary\r\n")
+                    writeText("Content-Disposition: form-data; name=\"file\"; filename=\"$safeName\"\r\n")
+                    writeText("Content-Type: application/octet-stream\r\n\r\n")
+                    output.write(bytes)
+                    writeText("\r\n--$boundary--\r\n")
+                    output.flush()
+                }
+                val code = connection.responseCode
+                val responseText = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code !in 200..299) {
+                    val detail = runCatching { JSONObject(responseText).optString("detail") }
+                        .getOrDefault("")
+                    throw IllegalStateException(detail.ifBlank { "Knowledge upload failed (HTTP $code)." })
+                }
+                val response = JSONObject(responseText)
+                val title = response.optJSONObject("document")?.optString("title").orEmpty()
+                val chunks = response.optInt("chunks_created", 0)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        statusOrNull("Knowledge Vault updated: $title")
+                        Toast.makeText(
+                            this,
+                            "Document saved. $chunks text chunks indexed.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            } catch (error: Exception) {
+                val message = error.message?.take(180) ?: "Knowledge upload failed. Retry karein."
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        statusOrNull(message)
+                        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                    }
+                }
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    private fun loadKnowledgeDocuments(callback: KnowledgeDocumentsLoadCallback) {
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            callback(emptyList(), "Knowledge Vault ke liye sign in karein.")
+            return
+        }
+        networkExecutor.execute {
+            try {
+                val response = advancedMemoryRequest("GET", "/knowledge/documents?limit=30")
+                val rows = response.optJSONArray("documents") ?: JSONArray()
+                val documents = (0 until rows.length()).mapNotNull { index ->
+                    val row = rows.optJSONObject(index) ?: return@mapNotNull null
+                    val id = row.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    BittuKnowledgeDocument(
+                        id = id,
+                        title = row.optString("title", "Saved document"),
+                        sourceType = row.optString("source_type", "text"),
+                        status = row.optString("status", "unknown"),
+                        createdAt = row.optString("created_at", "")
+                    )
+                }
+                runOnUiThread { callback(documents, null) }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    callback(emptyList(), error.message ?: "Knowledge documents load nahi hue.")
+                }
+            }
+        }
+    }
+
+    private fun searchKnowledgeDocuments(
+        query: String,
+        projectTag: String,
+        callback: KnowledgeSearchCallback
+    ) {
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            callback(emptyList(), "Knowledge search ke liye sign in karein.")
+            return
+        }
+        networkExecutor.execute {
+            try {
+                val payload = JSONObject()
+                    .put("query", query.take(500))
+                    .put("project_tag", projectTag.take(80).ifBlank { "default" })
+                    .put("limit", 10)
+                val response = advancedMemoryRequest("POST", "/knowledge/search", payload)
+                val rows = response.optJSONArray("results") ?: JSONArray()
+                val results = (0 until rows.length()).mapNotNull { index ->
+                    val row = rows.optJSONObject(index) ?: return@mapNotNull null
+                    val content = row.optString("content").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    BittuKnowledgeSearchResult(
+                        documentTitle = row.optString("document_title", "Saved knowledge"),
+                        projectTag = row.optString("project_tag", "default"),
+                        chunkIndex = row.optInt("chunk_index", 0),
+                        content = content.take(1800)
+                    )
+                }
+                runOnUiThread { callback(results, null) }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    callback(emptyList(), error.message ?: "Knowledge search nahi ho paayi.")
+                }
+            }
+        }
+    }
+
+    private fun deleteKnowledgeDocument(documentId: String, callback: (Boolean) -> Unit) {
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            callback(false)
+            return
+        }
+        networkExecutor.execute {
+            val deleted = runCatching {
+                advancedMemoryRequest("DELETE", "/knowledge/documents/\${Uri.encode(documentId)}")
+                true
+            }.getOrDefault(false)
+            runOnUiThread { callback(deleted) }
+        }
+    }
 
     private fun advancedMemoryRequest(
         method: String,
@@ -1429,6 +1620,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             startActivityForResult(picker, GALLERY_ATTACHMENT_REQUEST)
         } catch (_: Exception) {
             Toast.makeText(this, "Gallery picker open nahi hua.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun launchKnowledgeFilePicker() {
+        if (bittuCore.isGuestAccount() || authRepository.currentUserId().isNullOrBlank()) {
+            showAuthScreen("Sign in to upload documents to your private Knowledge Vault.")
+            return
+        }
+        try {
+            val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(
+                    Intent.EXTRA_MIME_TYPES,
+                    arrayOf(
+                        "application/pdf",
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                        "text/plain",
+                        "text/markdown",
+                        "text/csv"
+                    )
+                )
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivityForResult(picker, KNOWLEDGE_UPLOAD_REQUEST)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Knowledge document picker open nahi hua.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -3011,6 +3231,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 showImageAttachmentActions(selected)
             } else {
                 statusOrNull("Photo selection cancel kar di gayi.")
+            }
+            return
+        }
+        if (requestCode == KNOWLEDGE_UPLOAD_REQUEST) {
+            val selected = if (resultCode == RESULT_OK) data?.data else null
+            if (selected != null) {
+                keepPickedUriPermission(selected, data)
+                uploadKnowledgeDocument(selected)
+            } else {
+                statusOrNull("Knowledge document selection cancel kar di gayi.")
             }
             return
         }

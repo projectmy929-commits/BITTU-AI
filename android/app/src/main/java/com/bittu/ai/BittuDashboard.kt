@@ -82,7 +82,14 @@ class BittuDashboard(
     private val onDeleteAdvancedMemoryItem: (String, (Boolean) -> Unit) -> Unit =
         { _, callback -> callback(false) },
     private val onSearchAdvancedMemory: (String, String, AdvancedMemoryLoadCallback) -> Unit =
-        { _, _, callback -> callback(emptyList(), "Advanced memory search is not connected.") }
+        { _, _, callback -> callback(emptyList(), "Advanced memory search is not connected.") },
+    private val onUploadKnowledgeFile: () -> Unit = {},
+    private val onLoadKnowledgeDocuments: (KnowledgeDocumentsLoadCallback) -> Unit =
+        { callback -> callback(emptyList(), null) },
+    private val onSearchKnowledge: (String, String, KnowledgeSearchCallback) -> Unit =
+        { _, _, callback -> callback(emptyList(), "Knowledge search is not connected.") },
+    private val onDeleteKnowledgeDocument: (String, (Boolean) -> Unit) -> Unit =
+        { _, callback -> callback(false) }
 ) {
     // BITTU Premium Dark design tokens.
     internal val blue = BittuDesignSystem.Accent
@@ -1632,6 +1639,136 @@ class BittuDashboard(
                 onSignIn()
             }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
         } else {
+            pageBody.addView(label("KNOWLEDGE VAULT", 11f, cyan, true).apply {
+                setPadding(0, dp(13), 0, dp(5))
+            })
+            pageBody.addView(statePanel(
+                "PRIVATE DOCUMENT LIBRARY",
+                "PDF, DOCX, XLSX, PPTX, TXT, MD aur CSV upload karein. BITTU document ka text extract karke account-scoped chunks save karega; original binary file store nahi hoti.",
+                cyan,
+                "▤"
+            ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(7) })
+            pageBody.addView(actionCard("＋  UPLOAD DOCUMENT TO KNOWLEDGE VAULT", View.OnClickListener {
+                onUploadKnowledgeFile()
+            }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
+            val knowledgeDocsContainer = column()
+            pageBody.addView(knowledgeDocsContainer, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
+                topMargin = dp(7)
+            })
+            fun renderKnowledgeDocuments(items: List<BittuKnowledgeDocument>, error: String? = null) {
+                knowledgeDocsContainer.removeAllViews()
+                if (!error.isNullOrBlank()) {
+                    knowledgeDocsContainer.addView(statePanel(
+                        "KNOWLEDGE LIBRARY", error, BittuDesignSystem.Warning, "!"
+                    ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2))
+                    return
+                }
+                if (items.isEmpty()) {
+                    knowledgeDocsContainer.addView(label(
+                        "No documents saved yet.", 10f, muted
+                    ).apply { setPadding(dp(2), dp(5), 0, dp(3)) })
+                    return
+                }
+                knowledgeDocsContainer.addView(sectionHeader("SAVED DOCUMENTS · ${items.size}"),
+                    lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply { bottomMargin = dp(5) })
+                items.forEach { document ->
+                    val card = LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        background = rounded(BittuDesignSystem.Surface, 15).apply {
+                            setStroke(dp(1), BittuDesignSystem.Border)
+                        }
+                        setPadding(dp(11), dp(9), dp(8), dp(9))
+                    }
+                    val details = column().apply {
+                        addView(label(document.title, 11f, primaryText, true).apply { maxLines = 2 })
+                        addView(label(
+                            "${document.sourceType.uppercase()} · ${document.status.uppercase()}",
+                            9f, muted
+                        ).apply { setPadding(0, dp(3), 0, 0) })
+                    }
+                    card.addView(details, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                        rightMargin = dp(5)
+                    })
+                    card.addView(compactButton("DELETE").apply {
+                        setOnClickListener {
+                            AlertDialog.Builder(activity)
+                                .setTitle("Delete saved document?")
+                                .setMessage("Document ke extracted text chunks aur metadata delete honge.")
+                                .setNegativeButton("CANCEL", null)
+                                .setPositiveButton("DELETE") { _, _ ->
+                                    onDeleteKnowledgeDocument(document.id) { deleted ->
+                                        activity.runOnUiThread {
+                                            if (activePage != "memory") return@runOnUiThread
+                                            if (deleted) openPage("memory")
+                                            else Toast.makeText(activity, "Document delete nahi hua.", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }
+                                .show()
+                        }
+                    }, lp(dp(66), dp(36)))
+                    knowledgeDocsContainer.addView(card, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
+                        bottomMargin = dp(6)
+                    })
+                }
+            }
+            onLoadKnowledgeDocuments { items, error ->
+                activity.runOnUiThread {
+                    if (activePage == "memory") renderKnowledgeDocuments(items, error)
+                }
+            }
+
+            pageBody.addView(label("SEARCH SAVED KNOWLEDGE", 11f, cyan, true).apply {
+                setPadding(0, dp(16), 0, dp(5))
+            })
+            val knowledgeSearchInput = EditText(activity).apply {
+                hint = "Document ke andar semantic / keyword search..."
+                setHintTextColor(muted)
+                setTextColor(primaryText)
+                textSize = 13f
+                setSingleLine(true)
+                background = rounded(BittuDesignSystem.Field, 14)
+                setPadding(dp(13), dp(8), dp(13), dp(8))
+            }
+            pageBody.addView(knowledgeSearchInput, lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)))
+            val knowledgeResultsContainer = column()
+            pageBody.addView(knowledgeResultsContainer, lp(LinearLayout.LayoutParams.MATCH_PARENT, -2))
+            pageBody.addView(actionCard("⌕  SEARCH KNOWLEDGE", View.OnClickListener {
+                val query = knowledgeSearchInput.text.toString().trim()
+                if (query.length < 2) {
+                    Toast.makeText(activity, "Kam se kam 2 characters likhein.", Toast.LENGTH_SHORT).show()
+                } else {
+                    onSearchKnowledge(query, "default") { results, error ->
+                        activity.runOnUiThread {
+                            if (activePage != "memory") return@runOnUiThread
+                            knowledgeResultsContainer.removeAllViews()
+                            if (!error.isNullOrBlank()) {
+                                knowledgeResultsContainer.addView(statePanel(
+                                    "KNOWLEDGE SEARCH", error, BittuDesignSystem.Warning, "!"
+                                ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2))
+                            } else if (results.isEmpty()) {
+                                knowledgeResultsContainer.addView(statePanel(
+                                    "NO MATCHING CHUNKS", "Saved documents mein matching text nahi mila.",
+                                    muted, "○"
+                                ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2))
+                            } else {
+                                results.forEach { result ->
+                                    knowledgeResultsContainer.addView(statePanel(
+                                        result.documentTitle,
+                                        result.content,
+                                        cyan,
+                                        "▤"
+                                    ), lp(LinearLayout.LayoutParams.MATCH_PARENT, -2).apply {
+                                        bottomMargin = dp(6)
+                                    })
+                                }
+                            }
+                        }
+                    }
+                }
+            }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(6) })
+
             pageBody.addView(label("SAVE A LONG-TERM MEMORY", 11f, cyan, true).apply {
                 setPadding(0, dp(13), 0, dp(5))
             })

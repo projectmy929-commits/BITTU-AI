@@ -413,7 +413,19 @@ class CloudMemoryStore:
             },
         )
         rows = response.json()
-        return rows[0] if isinstance(rows, list) and rows else {}
+        saved = rows[0] if isinstance(rows, list) and rows else {}
+        embedding = item.get("embedding")
+        memory_id = saved.get("id")
+        if embedding and memory_id:
+            self._request(
+                "PATCH",
+                "bittu_memory_items?id=eq." + quote(str(memory_id), safe="")
+                + "&user_id=eq." + quote(user_id, safe=""),
+                user_id, session_id, access_token,
+                {"embedding": embedding},
+                "return=minimal",
+            )
+        return saved
 
     def list_memory_items(
         self, user_id: str, session_id: str, access_token: str,
@@ -435,15 +447,27 @@ class CloudMemoryStore:
     def search_memory_items(
         self, user_id: str, session_id: str, access_token: str,
         query: str, project_tag: Optional[str] = None, limit: int = 20,
+        query_embedding: Optional[List[float]] = None,
     ) -> List[Dict[str, Any]]:
-        response = self._request(
-            "POST", "rpc/search_bittu_memory_items", user_id, session_id, access_token,
-            {
-                "p_query": query[:500],
-                "p_project_tag": project_tag,
-                "p_limit": max(1, min(int(limit), 50)),
-            },
-        )
+        if query_embedding:
+            response = self._request(
+                "POST", "rpc/search_bittu_memory_items_hybrid", user_id, session_id, access_token,
+                {
+                    "p_query": query[:500],
+                    "p_query_embedding": query_embedding,
+                    "p_project_tag": project_tag,
+                    "p_limit": max(1, min(int(limit), 50)),
+                },
+            )
+        else:
+            response = self._request(
+                "POST", "rpc/search_bittu_memory_items", user_id, session_id, access_token,
+                {
+                    "p_query": query[:500],
+                    "p_project_tag": project_tag,
+                    "p_limit": max(1, min(int(limit), 50)),
+                },
+            )
         return response.json()
 
     def delete_memory_item(
@@ -493,12 +517,13 @@ class CloudMemoryStore:
     def create_knowledge_document(
         self, user_id: str, session_id: str, access_token: str,
         title: str, project_tag: str, source_type: str = "text",
-        source_uri: Optional[str] = None,
+        source_uri: Optional[str] = None, metadata: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         response = self._request(
             "POST", "bittu_knowledge_documents", user_id, session_id, access_token,
             {"user_id": user_id, "title": title[:300], "project_tag": project_tag,
-             "source_type": source_type, "source_uri": source_uri, "status": "processing"},
+             "source_type": source_type, "source_uri": source_uri, "status": "processing",
+             "metadata": metadata or {}},
             "return=representation",
         )
         rows = response.json()
@@ -506,13 +531,31 @@ class CloudMemoryStore:
 
     def insert_knowledge_chunks(
         self, user_id: str, session_id: str, access_token: str,
-        document_id: str, chunks: List[str],
+        document_id: str, chunks: List[Any],
     ) -> None:
-        payload = [
-            {"document_id": document_id, "user_id": user_id,
-             "chunk_index": index, "content": chunk}
-            for index, chunk in enumerate(chunks) if chunk.strip()
-        ]
+        payload = []
+        for index, chunk in enumerate(chunks):
+            if isinstance(chunk, dict):
+                content = str(chunk.get("content") or "").strip()
+                row = {
+                    "document_id": document_id,
+                    "user_id": user_id,
+                    "chunk_index": index,
+                    "content": content,
+                    "metadata": chunk.get("metadata") or {},
+                }
+                if chunk.get("embedding"):
+                    row["embedding"] = chunk["embedding"]
+            else:
+                content = str(chunk or "").strip()
+                row = {
+                    "document_id": document_id,
+                    "user_id": user_id,
+                    "chunk_index": index,
+                    "content": content,
+                }
+            if content:
+                payload.append(row)
         if payload:
             self._request(
                 "POST", "bittu_knowledge_chunks", user_id, session_id, access_token,
@@ -521,15 +564,21 @@ class CloudMemoryStore:
 
     def set_knowledge_document_status(
         self, user_id: str, session_id: str, access_token: str,
-        document_id: str, status: str,
+        document_id: str, status: str, metadata: Optional[Dict[str, Any]] = None,
     ) -> None:
         path = (
             "bittu_knowledge_documents?user_id=eq." + quote(user_id, safe="")
             + "&id=eq." + quote(document_id, safe="")
         )
+        payload: Dict[str, Any] = {
+            "status": status,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        if metadata is not None:
+            payload["metadata"] = metadata
         self._request(
             "PATCH", path, user_id, session_id, access_token,
-            {"status": status, "updated_at": datetime.now(timezone.utc).isoformat()},
+            payload,
             "return=minimal",
         )
 
@@ -550,12 +599,20 @@ class CloudMemoryStore:
     def search_knowledge_chunks(
         self, user_id: str, session_id: str, access_token: str,
         query: str, project_tag: Optional[str] = None, limit: int = 10,
+        query_embedding: Optional[List[float]] = None,
     ) -> List[Dict[str, Any]]:
-        response = self._request(
-            "POST", "rpc/search_bittu_knowledge_chunks", user_id, session_id, access_token,
-            {"p_query": query[:500], "p_project_tag": project_tag,
-             "p_limit": max(1, min(int(limit), 30))},
-        )
+        if query_embedding:
+            response = self._request(
+                "POST", "rpc/search_bittu_knowledge_chunks_hybrid", user_id, session_id, access_token,
+                {"p_query": query[:500], "p_query_embedding": query_embedding,
+                 "p_project_tag": project_tag, "p_limit": max(1, min(int(limit), 30))},
+            )
+        else:
+            response = self._request(
+                "POST", "rpc/search_bittu_knowledge_chunks", user_id, session_id, access_token,
+                {"p_query": query[:500], "p_project_tag": project_tag,
+                 "p_limit": max(1, min(int(limit), 30))},
+            )
         return response.json()
 
     def delete_knowledge_document(

@@ -1,8 +1,8 @@
 """
 BITTU AI - Web Search
 
-Supports a self-hosted SearXNG JSON endpoint (no per-request search API key)
-and Tavily as an optional managed fallback.
+Supports a self-hosted SearXNG JSON endpoint protected by a server-to-server
+shared secret, and Tavily as an optional managed fallback.
 """
 import logging
 import os
@@ -23,6 +23,7 @@ class WebSearch:
         self,
         api_key: Optional[str] = None,
         searxng_base_url: Optional[str] = None,
+        searxng_api_key: Optional[str] = None,
     ):
         self.api_key = api_key or os.getenv("TAVILY_API_KEY")
         self.allow_tavily_fallback = os.getenv(
@@ -31,12 +32,16 @@ class WebSearch:
         self.searxng_base_url = (
             searxng_base_url or os.getenv("SEARXNG_BASE_URL", "")
         ).strip().rstrip("/")
+        self.searxng_api_key = (
+            searxng_api_key if searxng_api_key is not None
+            else os.getenv("SEARXNG_API_KEY", "")
+        ).strip()
         self.tavily_url = "https://api.tavily.com/search"
-        # Bound primary-search latency; news requests have a free RSS fallback.
+        # Search calls fail quickly; unstable upstreams must not stall voice/chat.
         try:
-            self.timeout = max(5.0, min(20.0, float(os.getenv("BITTU_SEARCH_TIMEOUT", "12"))))
+            self.timeout = max(3.0, min(8.0, float(os.getenv("BITTU_SEARCH_TIMEOUT", "6"))))
         except (TypeError, ValueError):
-            self.timeout = 12.0
+            self.timeout = 6.0
 
     @staticmethod
     def _safe_result_url(value: Any) -> bool:
@@ -109,8 +114,11 @@ class WebSearch:
                     "language": "auto",
                     "safesearch": 1,
                 },
-                headers={"Accept": "application/json"},
-                timeout=(5.0, self.timeout),
+                headers={
+                    "Accept": "application/json",
+                    "X-BITTU-SEARCH-KEY": self.searxng_api_key,
+                },
+                timeout=(2.5, self.timeout),
             )
             logger.info(
                 "searxng_http_response status_code=%d elapsed_ms=%d",
@@ -351,6 +359,13 @@ class WebSearch:
                 logger.info("search_primary=google_news_rss")
                 return rss_result
         if self.searxng_base_url:
+            if not self.searxng_api_key:
+                return {
+                    "success": False,
+                    "provider": "searxng",
+                    "error": "BITTU search authentication is not configured.",
+                    "results": [],
+                }
             result = self._search_searxng(query, max_results, categories=categories)
             if result.get("success"):
                 return result
@@ -372,11 +387,11 @@ class WebSearch:
         """Search SearXNG's image category and return only HTTPS image previews."""
         if not isinstance(query, str) or not query.strip():
             return {"success": False, "provider": "searxng", "error": "Image query cannot be empty."}
-        if not self.searxng_base_url:
+        if not self.searxng_base_url or not self.searxng_api_key:
             return {
                 "success": False,
                 "provider": "none",
-                "error": "Image search requires the configured SearXNG service.",
+                "error": "Image search requires the authenticated SearXNG service.",
                 "results": [],
             }
         try:
@@ -457,17 +472,16 @@ class WebSearch:
         return "Sources:\n" + "\n".join(lines) if lines else ""
 
     def get_status(self):
+        searxng_ready = bool(self.searxng_base_url and self.searxng_api_key)
+        tavily_ready = bool(self.api_key and self.allow_tavily_fallback)
         return {
-            "provider": (
-                "searxng" if self.searxng_base_url
-                else "tavily" if self.api_key and self.allow_tavily_fallback
-                else "none"
-            ),
+            "provider": "searxng" if searxng_ready else "tavily" if tavily_ready else "none",
             "searxng_configured": bool(self.searxng_base_url),
+            "searxng_authenticated": bool(self.searxng_api_key),
             "tavily_configured": bool(self.api_key),
-            "tavily_fallback_enabled": bool(self.api_key and self.allow_tavily_fallback),
-            "configured": bool(self.searxng_base_url or (self.api_key and self.allow_tavily_fallback)),
-            "available": bool(self.searxng_base_url or (self.api_key and self.allow_tavily_fallback)),
+            "tavily_fallback_enabled": tavily_ready,
+            "configured": searxng_ready or tavily_ready,
+            "available": searxng_ready or tavily_ready,
             "timeout": self.timeout,
             "availability_is_configuration_only": True,
         }

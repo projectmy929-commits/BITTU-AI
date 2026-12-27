@@ -21,6 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from backend.cloud_memory import CloudMemoryStore
+from backend.embeddings import EmbeddingService
 from backend.advanced_memory import (
     build_memory_search_query,
     create_advanced_memory_router,
@@ -89,6 +90,7 @@ ai_brain = AIBrain(
     ai_mode=os.getenv("AI_MODE", "online"),
 )
 cloud_memory = CloudMemoryStore()
+embedding_service = EmbeddingService()
 
 
 def _routing_store_client():
@@ -355,6 +357,7 @@ app.include_router(
         cloud_memory,
         authenticate_supabase_user,
         enforce_user_rate_limit,
+        embedding_service=embedding_service,
     )
 )
 
@@ -369,14 +372,24 @@ def _retrieve_long_term_memory_context(
 
     memory_items = []
     knowledge_chunks = []
+    query_embedding = None
+    if embedding_service.available:
+        try:
+            query_embedding = embedding_service.embed_one(
+                message, task_type="RETRIEVAL_QUERY"
+            )
+        except Exception as exc:
+            logger.warning("chat_semantic_retrieval_fallback type=%s", type(exc).__name__)
     with ThreadPoolExecutor(max_workers=2) as retrieval_pool:
         memory_task = retrieval_pool.submit(
             cloud_memory.search_memory_items,
             user_id, session_id, access_token, query, None, 4,
+            query_embedding=query_embedding,
         )
         knowledge_task = retrieval_pool.submit(
             cloud_memory.search_knowledge_chunks,
             user_id, session_id, access_token, query, None, 3,
+            query_embedding=query_embedding,
         )
         try:
             memory_items = memory_task.result()
@@ -452,6 +465,7 @@ async def health():
         "provider_order": configured_order,
         "provider_check": "configuration_and_readiness",
         "rate_limiter": rate_limiter or security_status.get("rate_limiter_store", "unknown"),
+        "semantic_embeddings": embedding_service.status(),
     }
 
 
