@@ -1,5 +1,15 @@
 # BITTU AI
 
+## Download BITTU AI (Free Beta)
+
+**Android APK:** [Download BITTU AI v1.0.292](https://github.com/projectmy929-commits/BITTU-AI/releases/download/v1.0.292/app-release.apk)
+
+**Play Store bundle (AAB):** [Download AAB](https://github.com/projectmy929-commits/BITTU-AI/releases/download/v1.0.292/app-release.aab)
+
+[Release notes and checks](https://github.com/projectmy929-commits/BITTU-AI/releases/tag/v1.0.292) · [Project website](https://bittu-ai-web.onrender.com/)
+
+This is a free beta. Internet-based AI, voice, OCR and translation features depend on service availability. Real-device testing is still in progress. Before updating an older installation, confirm signing compatibility; do not uninstall or clear app data as a troubleshooting step.
+
 BITTU AI is a Hindi/Hinglish personal Android assistant with its own authenticated API, cloud memory, configurable online model routing, offline commands, voice integration, and automated APK and signed Play Store AAB builds.
 
 ## Architecture
