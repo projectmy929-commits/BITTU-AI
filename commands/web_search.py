@@ -23,6 +23,7 @@ class WebSearch:
         self,
         api_key: Optional[str] = None,
         searxng_base_url: Optional[str] = None,
+        searxng_api_key: Optional[str] = None,
     ):
         self.api_key = api_key or os.getenv("TAVILY_API_KEY")
         self.allow_tavily_fallback = os.getenv(
@@ -31,7 +32,10 @@ class WebSearch:
         self.searxng_base_url = (
             searxng_base_url or os.getenv("SEARXNG_BASE_URL", "")
         ).strip().rstrip("/")
-        self.searxng_api_key = os.getenv("SEARXNG_API_KEY", "").strip()
+        self.searxng_api_key = (
+            searxng_api_key if searxng_api_key is not None
+            else os.getenv("SEARXNG_API_KEY", "")
+        ).strip()
         self.tavily_url = "https://api.tavily.com/search"
         # Search calls fail quickly; unstable upstreams must not stall voice/chat.
         try:
