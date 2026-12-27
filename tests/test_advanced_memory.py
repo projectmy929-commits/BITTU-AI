@@ -189,6 +189,18 @@ class TestAdvancedMemoryRoutes(unittest.TestCase):
         self.assertTrue(all(0 < len(chunk) <= 1000 for chunk in chunks))
         self.assertTrue(set(chunks[0].split()[-5:]) & set(chunks[1].split()[:5]))
 
+    def test_default_chunks_fit_more_of_the_512_token_embedding_window(self):
+        text = "word " * 24000
+        chunks = _split_text(text)
+        self.assertEqual(len(chunks), 100)
+        self.assertTrue(all(0 < len(chunk) <= 1400 for chunk in chunks))
+        self.assertTrue(chunks[-1].endswith(text.strip()[-20:]))
+
+    def test_splitter_caps_chunks_for_bounded_embedding_batches(self):
+        text = "word " * 30000
+        chunks = _split_text(text)
+        self.assertEqual(len(chunks), 100)
+
 
 if __name__ == "__main__":
     unittest.main()
