@@ -150,9 +150,15 @@ Keep the same `session_id` for a conversation to restore its Supabase chat histo
 
 ## Search setup
 
-SearXNG is the self-hosted search service. It does not require a per-request Tavily key, but it must be deployed separately, reachable over HTTPS, configured to expose the `json` response format, and protected against public abuse. Set its base URL in Render as `SEARXNG_BASE_URL`. If SearXNG is not configured, the backend can use `TAVILY_API_KEY` as an optional managed fallback.
+SearXNG is the self-hosted search service. It must be deployed separately, reachable over HTTPS and expose the `json` response format. Search requests are protected by a shared server-side key: set the same random value in Render on the SearXNG service as `BITTU_SEARCH_API_KEY` and on the BITTU API as `SEARXNG_API_KEY`. Direct search requests without the header are rejected. Keep the key out of Android, websites, GitHub and logs. The API also bounds request timeouts and disables repeatedly failing upstream engines. Tavily remains an optional managed fallback only when explicitly enabled; paid fallback stays off by default.
 
 BITTU searches the web for explicit search requests, freshness-sensitive questions, and common factual lookups (for example, Who is ... or PM name). If an explicit/current search fails, BITTU says so instead of inventing live facts. A stable lookup may still receive a clearly labelled, unverified general-knowledge answer. Search status means configured, not that every upstream engine is currently healthy. Free Render services can sleep and cause a cold-start delay; this is a hosting limitation, not an Android microphone fault.
+
+## Knowledge Vault and semantic retrieval
+
+The authenticated Knowledge Vault imports PDF, DOCX, XLSX, PPTX, TXT, MD and CSV. Original binaries are processed in memory and are not stored; only extracted text chunks and safe file metadata are persisted under the signed-in user. Uploads are capped at 10 MB, PDF at 100 pages, and Office archives have decompression limits. Scanned PDFs need OCR first; legacy DOC, image, audio and video ingestion are not included in this importer.
+
+Hybrid memory/knowledge retrieval combines PostgreSQL full-text ranking with pgvector cosine similarity. Gemini embeddings use `gemini-embedding-001` at 1536 dimensions. Embedding generation is disabled by default (`BITTU_EMBEDDINGS_ENABLED=false`) to prevent unintended provider usage. Existing keyword search continues while disabled. Enable embeddings only after confirming the existing Gemini key's applicable quota and billing settings. No HAPI tables or schemas are part of this feature.
 
 ## Chat reliability diagnostics
 
