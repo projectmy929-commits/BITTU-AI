@@ -1,8 +1,13 @@
 """Tests for bounded Knowledge Vault document extraction."""
 import io
 import unittest
+import zipfile
 
-from backend.document_ingestion import DocumentIngestionError, extract_document
+from backend.document_ingestion import (
+    MAX_EXTRACTED_CHARS,
+    DocumentIngestionError,
+    extract_document,
+)
 
 
 class TestDocumentIngestion(unittest.TestCase):
@@ -11,6 +16,11 @@ class TestDocumentIngestion(unittest.TestCase):
         self.assertIn("Pascal law", text)
         self.assertFalse(metadata["binary_stored"])
         self.assertEqual(metadata["format"], "txt")
+
+    def test_markdown_utf8_text_is_extracted(self):
+        text, metadata = extract_document("notes.md", "नमस्ते BITTU\nMechanical notes".encode("utf-8"))
+        self.assertIn("नमस्ते BITTU", text)
+        self.assertEqual(metadata["format"], "md")
 
     def test_csv_rows_are_normalized_into_searchable_text(self):
         text, metadata = extract_document("table.csv", b"Name,Value\nPressure,Force/Area\n")
@@ -58,17 +68,41 @@ class TestDocumentIngestion(unittest.TestCase):
         self.assertIn("Workshop safety notes", text)
         self.assertEqual(metadata["slide_count"], 1)
 
-    def test_unsupported_binary_formats_are_rejected(self):
+    def test_scanned_or_image_only_pdf_is_rejected_with_ocr_guidance(self):
+        from pypdf import PdfWriter
+        writer = PdfWriter()
+        writer.add_blank_page(width=612, height=792)
+        output = io.BytesIO()
+        writer.write(output)
+        with self.assertRaisesRegex(DocumentIngestionError, "need OCR"):
+            extract_document("scan.pdf", output.getvalue())
+
+    def test_unsupported_binary_and_legacy_doc_formats_are_rejected(self):
+        with self.assertRaisesRegex(DocumentIngestionError, "legacy DOC"):
+            extract_document("old-notes.doc", b"legacy office binary")
         with self.assertRaises(DocumentIngestionError):
             extract_document("photo.png", b"not really a png")
+        with self.assertRaises(DocumentIngestionError):
+            extract_document("voice.mp3", b"not really audio")
 
     def test_file_size_is_bounded_before_parsing(self):
-        with self.assertRaises(DocumentIngestionError):
+        with self.assertRaisesRegex(DocumentIngestionError, "10 MB or smaller"):
             extract_document("notes.txt", b"x" * (10 * 1024 * 1024 + 1))
 
+    def test_extracted_text_is_capped(self):
+        text, _ = extract_document("large.txt", b"x" * (MAX_EXTRACTED_CHARS + 100))
+        self.assertEqual(len(text), MAX_EXTRACTED_CHARS)
+
     def test_invalid_office_zip_is_rejected(self):
-        with self.assertRaises(DocumentIngestionError):
+        with self.assertRaisesRegex(DocumentIngestionError, "valid ZIP-based"):
             extract_document("fake.docx", b"PK-not-a-real-office-zip")
+
+    def test_zip_bomb_ratio_is_rejected_before_docx_extraction(self):
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("word/document.xml", "A" * 20_000)
+        with self.assertRaisesRegex(DocumentIngestionError, "too large after decompression"):
+            extract_document("compressed.docx", output.getvalue())
 
 
 if __name__ == "__main__":
