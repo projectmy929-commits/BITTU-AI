@@ -62,7 +62,8 @@ valkey:
   url: false
 
 plugins:
-  searx.plugins.bittu_api_guard.BittuAPIGuard:
+  # External module is installed at /usr/local/searxng by the Dockerfile.
+  bittu_api_guard.BittuAPIGuard:
     active: true
   # Avoid location-lookup failures on ordinary non-location queries.
   searx.plugins.time_zone.SXNGPlugin:
