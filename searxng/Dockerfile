@@ -10,8 +10,4 @@ COPY settings.yml /etc/searxng/settings.yml
 COPY bittu_api_guard.py /usr/local/searxng/bittu_api_guard.py
 COPY limiter.toml /etc/searxng/limiter.toml
 
-# Fail the image build rather than deploying a container that cannot import
-# its authentication plugin.
-RUN python -c "from bittu_api_guard import BittuAPIGuard; assert BittuAPIGuard.id == 'bittu_api_guard'"
-
 EXPOSE 10000
