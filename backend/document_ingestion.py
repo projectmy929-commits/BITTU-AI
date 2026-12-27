@@ -8,7 +8,9 @@ from __future__ import annotations
 import csv
 import io
 import os
+import posixpath
 import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import PurePath
 from typing import Any
 
@@ -139,24 +141,89 @@ def extract_document(filename: str, data: bytes) -> tuple[str, dict[str, Any]]:
 
     if extension == ".pptx":
         archive = _check_office_archive(data, "ppt/presentation.xml")
-        archive.close()
-        from pptx import Presentation
-        presentation = Presentation(io.BytesIO(data))
         parts = []
-        for index, slide in enumerate(presentation.slides, start=1):
-            if index > 100:
-                break
-            parts.append(f"[Slide {index}]")
-            for shape in slide.shapes:
-                if getattr(shape, "has_text_frame", False):
-                    value = shape.text.strip()
-                    if value:
-                        parts.append(value)
-                if getattr(shape, "has_table", False):
-                    for row in shape.table.rows:
-                        parts.append(" | ".join(cell.text.strip() for cell in row.cells))
+        presentation_ns = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+        drawing_ns = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+        relationship_ns = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+        package_relationship_ns = "{http://schemas.openxmlformats.org/package/2006/relationships}"
+        try:
+            names = set(archive.namelist())
+            if "ppt/_rels/presentation.xml.rels" not in names:
+                raise DocumentIngestionError("The PowerPoint relationship file is missing.")
+            presentation_xml = archive.read("ppt/presentation.xml")
+            relationships_xml = archive.read("ppt/_rels/presentation.xml.rels")
+            if b"<!DOCTYPE" in presentation_xml.upper() or b"<!ENTITY" in presentation_xml.upper():
+                raise DocumentIngestionError("PowerPoint XML declarations are not supported.")
+            if b"<!DOCTYPE" in relationships_xml.upper() or b"<!ENTITY" in relationships_xml.upper():
+                raise DocumentIngestionError("PowerPoint XML declarations are not supported.")
+            presentation = ET.fromstring(presentation_xml)
+            relationships = ET.fromstring(relationships_xml)
+            targets = {
+                relationship.attrib.get("Id", ""): relationship.attrib.get("Target", "")
+                for relationship in relationships.findall(f"{package_relationship_ns}Relationship")
+                if relationship.attrib.get("TargetMode") != "External"
+            }
+            slide_ids = presentation.findall(f".//{presentation_ns}sldId")
+            if not slide_ids:
+                raise DocumentIngestionError("The PowerPoint presentation contains no slides.")
+            slide_paths = []
+            for slide_id in slide_ids:
+                rel_id = slide_id.attrib.get(f"{relationship_ns}id", "")
+                target = targets.get(rel_id, "")
+                if not target:
+                    continue
+                slide_path = (
+                    target.lstrip("/")
+                    if target.startswith("/")
+                    else posixpath.normpath(posixpath.join("ppt", target))
+                )
+                if (
+                    not slide_path.startswith("ppt/slides/")
+                    or slide_path not in names
+                ):
+                    raise DocumentIngestionError("The PowerPoint slide reference is invalid.")
+                slide_paths.append(slide_path)
+
+            for index, slide_path in enumerate(slide_paths[:100], start=1):
+                slide_xml = archive.read(slide_path)
+                if b"<!DOCTYPE" in slide_xml.upper() or b"<!ENTITY" in slide_xml.upper():
+                    raise DocumentIngestionError("PowerPoint XML declarations are not supported.")
+                slide = ET.fromstring(slide_xml)
+                shape_tree = slide.find(f".//{presentation_ns}spTree")
+                if shape_tree is None:
+                    continue
+                parts.append(f"[Slide {index}]")
+                for shape in shape_tree.iter():
+                    if shape.tag == f"{presentation_ns}sp":
+                        text_body = shape.find(f"{presentation_ns}txBody")
+                        if text_body is None:
+                            continue
+                        for paragraph in text_body.findall(f"{drawing_ns}p"):
+                            value = "".join(
+                                node.text or ""
+                                for node in paragraph.findall(f".//{drawing_ns}t")
+                            ).strip()
+                            if value:
+                                parts.append(value)
+                    elif shape.tag == f"{presentation_ns}graphicFrame":
+                        table = shape.find(f".//{drawing_ns}tbl")
+                        if table is None:
+                            continue
+                        for row in table.findall(f"{drawing_ns}tr"):
+                            cells = []
+                            for cell in row.findall(f"{drawing_ns}tc"):
+                                cell_text = " ".join(
+                                    "".join(node.text or "" for node in paragraph.findall(f".//{drawing_ns}t"))
+                                    for paragraph in cell.findall(f"{drawing_ns}p")
+                                ).strip()
+                                cells.append(cell_text)
+                            parts.append(" | ".join(cells))
+        except (KeyError, ET.ParseError, zipfile.BadZipFile) as exc:
+            raise DocumentIngestionError("The PowerPoint document is malformed.") from exc
+        finally:
+            archive.close()
         metadata["format"] = "pptx"
-        metadata["slide_count"] = len(presentation.slides)
+        metadata["slide_count"] = len(slide_ids) if "slide_ids" in locals() else 0
         return _clean("\n".join(parts)), metadata
 
     try:
