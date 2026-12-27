@@ -3,7 +3,7 @@
 ## Included in this rollout
 
 - Additive hybrid retrieval for public BITTU memory and knowledge tables. Existing lexical full-text search remains the fallback.
-- Semantic embedding generation is off by default (BITTU_EMBEDDINGS_ENABLED=false). It uses the existing Gemini API key and gemini-embedding-001 with 1536-dimensional normalized vectors. Confirm the key's free-tier/quota eligibility before enabling it; no paid usage is activated by this rollout.
+- Semantic embedding generation uses local FastEmbed CPU inference with the Apache-2.0 multilingual MiniLM-L12 model (384-d normalized vectors). The normalized vectors are zero-padded to 1536 dimensions to keep the existing pgvector(1536) schema/RPCs intact; cosine distance is unchanged by the added zero dimensions. No paid embedding API is called. Model loading is lazy and the Render free service's RAM/first-request latency must be monitored.
 - Knowledge Vault imports PDF, DOCX, XLSX, PPTX, TXT, MD and CSV. Uploaded binaries are processed in memory and are not stored; extracted text, chunks and safe metadata are saved. File size is limited to 10 MB; PDF is limited to 100 pages; Office ZIP archives have entry and decompression limits.
 - SearXNG search requires a server-to-server shared secret, engine timeouts are reduced, and unstable upstream engines are disabled.
 - Generic concept questions stay on the model path; explicit and freshness-sensitive searches keep the verified-search policy.
@@ -15,7 +15,7 @@ PDF, DOCX, XLSX, PPTX, TXT, MD and CSV. Scanned PDFs, old binary DOC, images, au
 ## Required configuration
 
 - Set the same random value in Render SearXNG BITTU_SEARCH_API_KEY and Render BITTU API SEARXNG_API_KEY.
-- Keep BITTU_EMBEDDINGS_ENABLED=false until the existing GEMINI_API_KEY is confirmed to be on a suitable free quota/billing configuration. Enabling embeddings makes API calls to Gemini.
+- Local embeddings are enabled by default; set BITTU_EMBEDDINGS_ENABLED=false only to roll back to lexical-only retrieval. This setting does not enable Gemini or any paid API.
 - No HAPI Render service, HAPI environment variables, hapi schema, or HAPI tables are modified.
 
 ## Release verification still required
