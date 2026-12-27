@@ -756,7 +756,7 @@ async function saveHtmlPdf(element, filename, scale) {
 }
 
 $("pdf").addEventListener("click", async () => {
-  if (!allPagesTranslated() || busy) return;
+  if (!hasAnyTranslation() || busy) return;
   busy = true;
   buttons();
   const box = document.createElement("div");
@@ -765,7 +765,8 @@ $("pdf").addEventListener("click", async () => {
   pagesWithTranslation.forEach(item => {
     const section = addText(box, "section", "pdf-page");
     addText(section, "h2", "", "पेज " + (activeRangeStart + item.index) + " · हिंदी अनुवाद");
-    addText(section, "div", "pdfText", item.text);
+    addText(section, "div", "pdfText", item.text ||
+      "[अनुवाद उपलब्ध नहीं: " + (pageErrors[item.index] || "इस पेज का अनुवाद पूरा नहीं हुआ।") + "]");
   });
   box.style.position = "fixed";
   box.style.left = "-20000px";
