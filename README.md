@@ -69,7 +69,8 @@ Configure these on the existing `BITTU-AI` web service. Keep all credentials in 
 | `BITTU_OPENROUTER_TIMEOUT` | Optional fallback | OpenRouter request timeout in seconds; defaults to 18. |
 | `OPENROUTER_API_KEY` | Optional fallback | Server-side OpenRouter key. |
 | `OPENROUTER_MODEL` | Optional fallback | Defaults to `tencent/hy4-flash:free`. The provider rejects paid model IDs. |
-| `SEARXNG_BASE_URL` | For self-hosted search | HTTPS base URL of a private SearXNG instance with JSON format enabled. |
+| `SEARXNG_BASE_URL` | For self-hosted search | HTTPS base URL of the BITTU SearXNG service with JSON format enabled. |
+| `SEARXNG_API_KEY` | Required for SearXNG | Server-side shared key. Must match `BITTU_SEARCH_API_KEY` on the SearXNG service. Never put it in Android or public web code. |
 | `TAVILY_API_KEY` | Optional search fallback | Used only if SearXNG is unavailable or not configured. |
 | `BITTU_SUPABASE_URL` | Required | Dedicated BITTU Supabase project URL. |
 | `BITTU_SUPABASE_PUBLISHABLE_KEY` | Required | Supabase publishable key for Auth/PostgREST. |
