@@ -1,6 +1,13 @@
 name: BITTU Local Semantic Embedding Smoke
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/embeddings.py"
+      - "requirements.txt"
+      - "tests/semantic_embedding_smoke.py"
+      - ".github/workflows/semantic-embedding-smoke.yml"
   pull_request:
     paths:
       - "backend/embeddings.py"
