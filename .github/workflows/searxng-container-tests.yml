@@ -1,0 +1,66 @@
+name: BITTU SearXNG Container Tests
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "searxng/**"
+      - ".github/workflows/searxng-container-tests.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "searxng/**"
+      - ".github/workflows/searxng-container-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  container:
+    name: Build and verify guarded SearXNG
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build container (includes plugin import smoke test)
+        run: docker build --pull -f searxng/Dockerfile -t bittu-searxng-check ./searxng
+
+      - name: Start container
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name bittu-searxng-check \
+            -p 10000:10000 \
+            -e BITTU_SEARCH_API_KEY=test-only-search-key \
+            -e SEARXNG_SECRET=ci-only-searxng-secret-change-me \
+            -e SEARXNG_BIND_ADDRESS=0.0.0.0 \
+            -e SEARXNG_PORT=10000 \
+            -e SEARXNG_LIMITER=false \
+            bittu-searxng-check
+
+      - name: Verify health and reject unauthenticated search
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 30); do
+            if curl --silent --show-error --fail http://127.0.0.1:10000/ >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl --silent --show-error --fail http://127.0.0.1:10000/ >/dev/null
+          status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            'http://127.0.0.1:10000/search?q=BITTU+smoke+test&format=json')"
+          test "$status" = "401"
+
+      - name: Show logs if container stopped
+        if: failure()
+        run: docker logs bittu-searxng-check || true
+
+      - name: Cleanup
+        if: always()
+        run: docker rm -f bittu-searxng-check || true
