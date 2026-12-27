@@ -65,6 +65,34 @@ class TestAdvancedMemoryStore(unittest.TestCase):
         self.assertEqual(kwargs["headers"]["x-bittu-session"], self.session_id)
 
     @patch("backend.cloud_memory.requests.request")
+    def test_memory_hybrid_search_uses_vector_rpc(self, request):
+        response = MagicMock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = [{"content": "related memory"}]
+        request.return_value = response
+        self.store.search_memory_items(
+            self.user_id, self.session_id, self.token,
+            "engine", "mechanical", 8, query_embedding=[0.0] * 1536,
+        )
+        args, kwargs = request.call_args
+        self.assertIn("search_bittu_memory_items_hybrid", args[1])
+        self.assertEqual(len(kwargs["json"]["p_query_embedding"]), 1536)
+
+    @patch("backend.cloud_memory.requests.request")
+    def test_knowledge_chunks_store_optional_embeddings(self, request):
+        response = MagicMock()
+        response.raise_for_status.return_value = None
+        request.return_value = response
+        self.store.insert_knowledge_chunks(
+            self.user_id, self.session_id, self.token,
+            "223e4567-e89b-12d3-a456-426614174000",
+            [{"content": "vector chunk", "embedding": [0.1] * 1536}],
+        )
+        args, kwargs = request.call_args
+        self.assertEqual(kwargs["json"][0]["content"], "vector chunk")
+        self.assertEqual(len(kwargs["json"][0]["embedding"]), 1536)
+
+    @patch("backend.cloud_memory.requests.request")
     def test_profile_upsert_is_user_scoped(self, request):
         response = MagicMock()
         response.raise_for_status.return_value = None
@@ -129,6 +157,7 @@ class TestAdvancedMemoryRoutes(unittest.TestCase):
         self.assertIn("/memory/search", paths)
         self.assertIn("/memory/profile", paths)
         self.assertIn("/knowledge/text", paths)
+        self.assertIn("/knowledge/upload", paths)
         self.assertIn("/knowledge/search", paths)
 
     def test_memory_search_query_uses_or_terms_and_filters_common_words(self):
