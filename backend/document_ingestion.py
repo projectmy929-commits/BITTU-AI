@@ -143,7 +143,9 @@ def extract_document(filename: str, data: bytes) -> tuple[str, dict[str, Any]]:
         from pptx import Presentation
         presentation = Presentation(io.BytesIO(data))
         parts = []
-        for index, slide in enumerate(presentation.slides[:100], start=1):
+        for index, slide in enumerate(presentation.slides, start=1):
+            if index > 100:
+                break
             parts.append(f"[Slide {index}]")
             for shape in slide.shapes:
                 if getattr(shape, "has_text_frame", False):
