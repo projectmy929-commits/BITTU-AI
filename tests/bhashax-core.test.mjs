@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { extractPdfText, splitUtf8, utf8Length } from "../web/bhashax/bhashax-core.mjs";
+import { extractPdfText, splitUtf8, utf8Length, resolvePageRange, formatPdfError } from "../web/bhashax/bhashax-core.mjs";
 
 function item(str, x, y, width, hasEOL = false) {
   return {
@@ -84,4 +84,53 @@ test("the browser module embedded in index.html is valid JavaScript", () => {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+
+test("PDF page ranges support documents over 100 pages in small batches", () => {
+  assert.deepEqual(resolvePageRange(101, 120, 350, 20), {
+    startPage: 101,
+    endPage: 120,
+    pageCount: 20
+  });
+});
+
+test("PDF page range enforces only the selected batch limit", () => {
+  assert.throws(() => resolvePageRange(1, 21, 350, 20), /अधिकतम 20 पेज/u);
+});
+
+test("PDF page range reports actual total when requested range is out of bounds", () => {
+  assert.throws(() => resolvePageRange(101, 120, 115, 20), /कुल 115 पेज/u);
+});
+
+test("PDF page range rejects zero, reversed and non-integer values", () => {
+  assert.throws(() => resolvePageRange(0, 10, 300, 20), RangeError);
+  assert.throws(() => resolvePageRange(10, 9, 300, 20), RangeError);
+  assert.throws(() => resolvePageRange(1.5, 10, 300, 20), RangeError);
+});
+
+test("PDF errors distinguish password and malformed documents", () => {
+  assert.match(formatPdfError({ name: "PasswordException" }), /password-protected/u);
+  assert.match(formatPdfError({ name: "InvalidPDFException" }), /damaged या malformed/u);
+});
+
+
+test("BhashaX browser entry has large-PDF batch controls and bilingual OCR", () => {
+  const html = readFileSync(new URL("../web/bhashax/index.html", import.meta.url), "utf8");
+  assert.match(html, /MAX_BATCH_PAGES = 20/u);
+  assert.ok(html.includes("createWorker([\"eng\", \"hin\"], 1"), "bilingual OCR must be configured");
+  assert.match(html, /id="startPage"/u);
+  assert.match(html, /id="endPage"/u);
+  assert.match(html, /id="checkServices"/u);
+  assert.doesNotMatch(html, /MAX_PAGES = 100/u);
+  assert.ok(html.includes("Browser का network flag online है। इससे OCR/CDN या translation API की availability साबित नहीं होती"));
+});
+
+
+test("BhashaX exports partial translated batches and labels failed pages", () => {
+  const html = readFileSync(new URL("../web/bhashax/index.html", import.meta.url), "utf8");
+  assert.match(html, /function hasAnyTranslation\(\)/u);
+  assert.ok(html.includes('if (!hasAnyTranslation() || busy) return;'));
+  assert.ok(html.includes('[अनुवाद उपलब्ध नहीं: '));
+  assert.ok(html.includes('if (!sourceFile || !hasAnyTranslation() || busy) return;'));
 });
