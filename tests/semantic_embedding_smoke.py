@@ -1,7 +1,7 @@
-"""Network-enabled smoke test for the local multilingual model.
+"""Network-enabled smoke test for the local multilingual E5 model.
 
-Run in the dedicated GitHub Actions workflow. This test downloads only the
-Apache-2.0 ONNX model via FastEmbed; it never calls an embedding API.
+This test downloads the MIT-licensed ONNX model via FastEmbed; it never calls
+an external embedding API or any paid inference provider.
 """
 import math
 
@@ -17,30 +17,35 @@ def main():
     if not service.available:
         raise SystemExit("Local embeddings unexpectedly disabled.")
 
-    hindi = "मुझे अपना पासवर्ड बदलना है"
-    english_translation = "I need to change my password"
-    unrelated = "आज आसमान साफ है और धूप निकली है"
+    hindi_query = "मुझे अपना पासवर्ड बदलना है"
+    english_passage = "I need to change my password"
+    unrelated_hindi_passage = "आज आसमान साफ है और धूप निकली है"
 
-    vectors = service.embed_many([hindi, english_translation, unrelated])
-    if vectors is None or len(vectors) != 3:
-        raise SystemExit("Expected three semantic vectors.")
-    if any(len(vector) != 1536 for vector in vectors):
+    query_vector = service.embed_one(hindi_query, task_type="RETRIEVAL_QUERY")
+    passage_vectors = service.embed_many(
+        [english_passage, unrelated_hindi_passage],
+        task_type="RETRIEVAL_DOCUMENT",
+    )
+    vectors = [query_vector, *passage_vectors]
+    if query_vector is None or len(passage_vectors) != 2:
+        raise SystemExit("Expected one query vector and two passage vectors.")
+    if any(vector is None or len(vector) != 1536 for vector in vectors):
         raise SystemExit("Expected 1536-dimensional vectors for existing pgvector columns.")
     if any(not math.isfinite(value) for vector in vectors for value in vector):
         raise SystemExit("Embedding output contains non-finite values.")
 
-    cross_lingual_score = cosine(vectors[0], vectors[1])
-    unrelated_score = cosine(vectors[0], vectors[2])
+    cross_lingual_score = cosine(query_vector, passage_vectors[0])
+    unrelated_score = cosine(query_vector, passage_vectors[1])
     if cross_lingual_score <= unrelated_score:
         raise SystemExit(
-            "Hindi/English equivalent phrases were not ranked above an unrelated Hindi sentence."
+            "Hindi query did not rank its English equivalent above an unrelated Hindi passage."
         )
 
     print({
         "status": "passed",
         "backend": "local_fastembed",
         "model": service.model_name,
-        "vector_dimensions": len(vectors[0]),
+        "vector_dimensions": len(query_vector),
         "cross_lingual_similarity": round(cross_lingual_score, 4),
         "unrelated_similarity": round(unrelated_score, 4),
         "paid_embedding_api_calls": 0,
