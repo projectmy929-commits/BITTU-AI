@@ -48,20 +48,30 @@ jobs:
           set -euo pipefail
           healthy=false
           for attempt in $(seq 1 30); do
-            if curl --silent --show-error --fail http://127.0.0.1:10000/ >/dev/null; then
+            if curl --silent --show-error --fail http://127.0.0.1:10000/ >/dev/null 2>&1; then
               healthy=true
               break
             fi
+            running="$(docker inspect --format='{{.State.Running}}' bittu-searxng-check)"
+            if [[ "$running" != "true" ]]; then
+              echo "SearXNG container exited before becoming healthy."
+              docker logs bittu-searxng-check
+              exit 1
+            fi
             sleep 2
           done
-          test "$healthy" = "true"
+          if [[ "$healthy" != "true" ]]; then
+            echo "SearXNG did not become healthy within 60 seconds."
+            docker logs bittu-searxng-check
+            exit 1
+          fi
           status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
-            'http://127.0.0.1:10000/search?q=BITTU+smoke+test&format=json')"
-          test "$status" = "401"
-
-      - name: Show logs if container stopped
-        if: failure()
-        run: docker logs bittu-searxng-check || true
+            'http://127.0.0.1:10000/search?q=BITTU+smoke+test&format=json' || true)"
+          if [[ "$status" != "401" ]]; then
+            echo "Unauthenticated /search should return HTTP 401, got: $status"
+            docker logs bittu-searxng-check
+            exit 1
+          fi
 
       - name: Cleanup
         if: always()
