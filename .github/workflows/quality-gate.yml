@@ -19,8 +19,6 @@ jobs:
     name: Python tests and dependency check
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      FASTEMBED_CACHE_PATH: ${{ runner.temp }}/fastembed-cache
     steps:
       - name: Checkout
         uses: actions/checkout@v4
