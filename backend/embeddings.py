@@ -25,11 +25,10 @@ class EmbeddingService:
         self.enabled = os.getenv("BITTU_EMBEDDINGS_ENABLED", "true").strip().lower() in {
             "1", "true", "yes", "on"
         }
-        self.model_name = (
-            os.getenv("BITTU_EMBEDDING_MODEL") or self.MODEL
-        ).strip()
+        self.model_name = self.MODEL
         self.cache_dir = os.getenv("FASTEMBED_CACHE_PATH", "").strip() or None
         self._model = None
+        self._model_loaded = False
         self._model_lock = Lock()
         self.last_error: Optional[str] = None
 
@@ -101,6 +100,7 @@ class EmbeddingService:
             # passage prefixes. Keep batches small for the Render free instance.
             with self._model_lock:
                 raw_vectors = list(model.embed(clean, batch_size=min(4, len(clean))))
+                self._model_loaded = True
             if len(raw_vectors) != len(clean):
                 raise ValueError("Local embedding model returned an incomplete batch.")
             vectors = [self._normalize(values) for values in raw_vectors]
@@ -136,6 +136,6 @@ class EmbeddingService:
             "model": self.model_name,
             "dimensions": self.DIMENSIONS,
             "model_dimensions": self.MODEL_DIMENSIONS,
-            "loaded": self._model is not None,
+            "loaded": self._model_loaded,
             "last_error": self.last_error,
         }
