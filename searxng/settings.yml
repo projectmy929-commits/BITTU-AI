@@ -3,12 +3,6 @@ use_default_settings:
     remove:
       - ahmia
       - torch
-      - baidu
-      - sogou
-      - quark
-      - reloado
-      - wikidata
-      - ddg definitions
 
 # Keep upstream definitions registered (some share named network configs),
 # but disable engines that repeatedly returned 403s, empty results or timeouts.
