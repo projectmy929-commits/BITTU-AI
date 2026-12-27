@@ -1,0 +1,78 @@
+name: BITTU SearXNG Container Tests
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "searxng/**"
+      - ".github/workflows/searxng-container-tests.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "searxng/**"
+      - ".github/workflows/searxng-container-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  container:
+    name: Build and verify guarded SearXNG
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build container
+        run: docker build --pull -f searxng/Dockerfile -t bittu-searxng-check ./searxng
+
+      - name: Start container (loads configured plugin)
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name bittu-searxng-check \
+            -p 10000:10000 \
+            -e BITTU_SEARCH_API_KEY=test-only-search-key \
+            -e SEARXNG_SECRET=ci-only-searxng-secret-change-me \
+            -e SEARXNG_BIND_ADDRESS=0.0.0.0 \
+            -e SEARXNG_PORT=10000 \
+            -e SEARXNG_LIMITER=false \
+            bittu-searxng-check
+
+      - name: Verify startup and reject unauthenticated search
+        shell: bash
+        run: |
+          set -euo pipefail
+          healthy=false
+          for attempt in $(seq 1 30); do
+            if curl --silent --show-error --fail http://127.0.0.1:10000/ >/dev/null 2>&1; then
+              healthy=true
+              break
+            fi
+            running="$(docker inspect --format='{{.State.Running}}' bittu-searxng-check)"
+            if [[ "$running" != "true" ]]; then
+              echo "SearXNG container exited before becoming healthy."
+              docker logs bittu-searxng-check
+              exit 1
+            fi
+            sleep 2
+          done
+          if [[ "$healthy" != "true" ]]; then
+            echo "SearXNG did not become healthy within 60 seconds."
+            docker logs bittu-searxng-check
+            exit 1
+          fi
+          status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            'http://127.0.0.1:10000/search?q=BITTU+smoke+test&format=json' || true)"
+          if [[ "$status" != "401" ]]; then
+            echo "Unauthenticated /search should return HTTP 401, got: $status"
+            docker logs bittu-searxng-check
+            exit 1
+          fi
+
+      - name: Cleanup
+        if: always()
+        run: docker rm -f bittu-searxng-check || true
