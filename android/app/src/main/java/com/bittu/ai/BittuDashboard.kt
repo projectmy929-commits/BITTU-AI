@@ -215,7 +215,7 @@ class BittuDashboard(
             background = rounded(surface, 22)
             setPadding(dp(4), dp(5), dp(4), dp(5))
         }
-        val items = listOf("▤\nChat", "◉\nVoice", "⌘\nTools", "⋯\nMore")
+        val items = listOf("✦\nTiny Bot", "▤\nChat", "⋯\nMore")
         items.forEachIndexed { index, title ->
             val item = TextView(activity).apply {
                 text = title
@@ -236,9 +236,8 @@ class BittuDashboard(
     private fun showTab(tab: Int) {
         openPage(
             when (tab) {
-                0 -> "chat"
-                1 -> "voice"
-                2 -> "tools"
+                0 -> "tiny_bot"
+                1 -> "chat"
                 else -> "more"
             }
         )
@@ -248,16 +247,15 @@ class BittuDashboard(
         activePage = destination
         pageBody.gravity = Gravity.NO_GRAVITY
         chatComposerHost.removeAllViews()
-        chatComposerHost.visibility = if (destination == "chat" || destination == "home") View.VISIBLE else View.GONE
+        chatComposerHost.visibility = if (destination == "chat") View.VISIBLE else View.GONE
         activeTab = when (destination) {
-            "home", "chat" -> 0
-            "voice" -> 1
-            "tools" -> 2
-            else -> 3
+            "chat" -> 1
+            "more", "settings", "privacy", "admin" -> 2
+            else -> 0
         }
         pageBody.removeAllViews()
         when (destination) {
-            "home" -> homeScreen()
+            "tiny_bot", "home" -> tinyBotScreen()
             "chat" -> chatScreen()
             "voice" -> voiceScreen()
             "tools" -> toolsScreen()
@@ -280,7 +278,7 @@ class BittuDashboard(
             "privacy" -> privacyScreen()
             "settings" -> settingsScreen()
             "memory" -> memoryScreen()
-            else -> homeScreen()
+            else -> tinyBotScreen()
         }
         if (page.childCount > 0) page.removeViewAt(page.childCount - 1)
         page.addView(bottomNav(), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(66)))
@@ -288,9 +286,8 @@ class BittuDashboard(
     internal fun pageHeader(title: String, subtitle: String) {
         val backTab = if (activeTab == 1) 0 else activeTab
         val backLabel = when (backTab) {
-            0 -> "CHAT"
-            1 -> "VOICE"
-            2 -> "TOOLS"
+            0 -> "TINY BOT"
+            1 -> "CHAT"
             else -> "MORE"
         }
         pageBody.addView(actionCard("‹  BACK TO $backLabel", View.OnClickListener {
@@ -378,13 +375,15 @@ class BittuDashboard(
         }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(4) })
     }
 
-    private fun homeScreen() = chatScreen()
+    private fun homeScreen() = tinyBotScreen()
+
+    private fun tinyBotScreen() = renderTinyBotTab()
 
     private fun homeStudioScreen() {
         pageHeader("Home Studio", "WhatsApp Bot Builder aur AI Employee Studio.")
         pageBody.addView(
             HomeStudioPage(activity) { prompt ->
-                showTab(0)
+                showTab(1)
                 onSend(prompt)
             }.create(),
             lp(LinearLayout.LayoutParams.MATCH_PARENT, -2)
@@ -1140,8 +1139,8 @@ class BittuDashboard(
                 if (task.isBlank()) {
                     Toast.makeText(activity, "Pehle task likhein.", Toast.LENGTH_SHORT).show()
                 } else {
+                    showTab(1)
                     onSendWithModel(BittuAgentPrompt.compose(profile, task), profile.selectedModelId.takeIf { it != "auto" })
-                    showTab(0)
                 }
             }
             .show()
@@ -1306,7 +1305,7 @@ class BittuDashboard(
         )
         routes.forEach { (title, destination) ->
             pageBody.addView(actionCard(title, View.OnClickListener {
-                if (destination == "chat") showTab(0)
+                if (destination == "chat") showTab(1)
                 else openPage(destination)
             }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply {
                 topMargin = dp(7)
@@ -1367,8 +1366,8 @@ class BittuDashboard(
                 Toast.makeText(activity, "Search query likhein.", Toast.LENGTH_SHORT).show()
             } else {
                 queryInput.setText("")
+                showTab(1)
                 onSend("Search the web for $query")
-                showTab(0)
             }
         }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
         pageBody.addView(label("QUICK SEARCHES", 11f, cyan, true).apply {
@@ -1380,8 +1379,8 @@ class BittuDashboard(
             "Official documentation" to "Search the web for official documentation about Android development"
         ).forEach { (title, prompt) ->
             pageBody.addView(actionCard(title, View.OnClickListener {
+                showTab(1)
                 onSend(prompt)
-                showTab(0)
             }), lp(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(7) })
         }
         pageBody.addView(label(
