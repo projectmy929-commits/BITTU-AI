@@ -8,11 +8,16 @@ from backend.embeddings import EmbeddingService
 
 
 class TestEmbeddingService(unittest.TestCase):
+    def test_embeddings_are_disabled_by_default(self):
+        with patch.dict(os.environ, {}, clear=True):
+            service = EmbeddingService()
+        self.assertFalse(service.available)
+        self.assertIsNone(service.embed_one("query"))
+
     def test_embeddings_can_be_disabled_by_configuration(self):
         with patch.dict(os.environ, {"BITTU_EMBEDDINGS_ENABLED": "false"}, clear=False):
             service = EmbeddingService()
         self.assertFalse(service.available)
-        self.assertIsNone(service.embed_one("query"))
 
     def test_vectors_are_normalized_and_padded_for_existing_schema(self):
         values = [0.0] * 384
@@ -35,7 +40,7 @@ class TestEmbeddingService(unittest.TestCase):
         with self.assertRaises(ValueError):
             EmbeddingService._normalize(values)
 
-    def test_local_embedding_batch_uses_the_same_vector_format(self):
+    def test_document_batch_uses_passage_prefix(self):
         with patch.dict(os.environ, {"BITTU_EMBEDDINGS_ENABLED": "true"}, clear=False):
             service = EmbeddingService()
         fake_model = MagicMock()
@@ -45,11 +50,26 @@ class TestEmbeddingService(unittest.TestCase):
         second[1] = 1.0
         fake_model.embed.return_value = iter([first, second])
         with patch.object(service, "_get_model", return_value=fake_model):
-            vectors = service.embed_many(["Hindi query", "English passage"])
+            vectors = service.embed_many(["Hindi content", "English content"])
         self.assertEqual(len(vectors), 2)
-        self.assertEqual(len(vectors[0]), 1536)
-        self.assertEqual(len(vectors[1]), 1536)
-        fake_model.embed.assert_called_once()
+        self.assertEqual([len(vector) for vector in vectors], [1536, 1536])
+        self.assertEqual(
+            fake_model.embed.call_args.args[0],
+            ["passage: Hindi content", "passage: English content"],
+        )
+        self.assertEqual(fake_model.embed.call_args.kwargs["batch_size"], 2)
+
+    def test_query_uses_query_prefix(self):
+        with patch.dict(os.environ, {"BITTU_EMBEDDINGS_ENABLED": "true"}, clear=False):
+            service = EmbeddingService()
+        fake_model = MagicMock()
+        vector = [0.0] * 384
+        vector[0] = 1.0
+        fake_model.embed.return_value = iter([vector])
+        with patch.object(service, "_get_model", return_value=fake_model):
+            result = service.embed_one("Hindi question", task_type="RETRIEVAL_QUERY")
+        self.assertEqual(len(result), 1536)
+        self.assertEqual(fake_model.embed.call_args.args[0], ["query: Hindi question"])
 
 
 if __name__ == "__main__":
