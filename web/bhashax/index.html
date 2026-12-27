@@ -579,7 +579,7 @@ async function runTranslation(indices) {
   try {
     for (const index of queue) {
       try {
-        status("Hindi अनुवाद: पेज " + (index + 1) + " · " + (finished + 1) + "/" + queue.length,
+        status("Hindi अनुवाद: पेज " + (activeRangeStart + index) + " · " + (finished + 1) + "/" + queue.length,
           finished / queue.length * 100);
         await translateOnePage(index);
       } catch (error) {
@@ -635,53 +635,57 @@ $("checkServices").addEventListener("click", async () => {
   button.disabled = true;
   const results = [];
   output.textContent = "PDF.js, OCR language models, export library और MyMemory की वास्तविक जाँच चल रही है…";
-  try {
-    if (typeof pdfjsLib !== "undefined" && typeof pdfjsLib.getDocument === "function") {
-      results.push("PDF.js: library loaded");
-    } else {
-      results.push("PDF.js: FAILED — library/CDN not loaded");
-    }
-    if (typeof html2pdf === "function") {
-      results.push("PDF export: html2pdf library loaded (actual file export still needs a document test)");
-    } else {
-      results.push("PDF export: FAILED — html2pdf CDN not loaded");
-    }
-    if (typeof Tesseract === "undefined" || typeof Tesseract.createWorker !== "function") {
-      results.push("OCR: FAILED — Tesseract.js library not loaded");
-    } else {
-      let worker = null;
-      try {
-        worker = await Tesseract.createWorker(["eng", "hin"], 1, {
-          langPath: "https://tessdata.projectnaptha.com/4.0.0"
-        });
-        results.push("OCR: VERIFIED PASS — English + Hindi traineddata loaded");
-      } finally {
-        if (worker) await worker.terminate();
-      }
-    }
-    const params = new URLSearchParams({ q: "Hello", langpair: "en|hi" });
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
+
+  results.push(
+    typeof pdfjsLib !== "undefined" && typeof pdfjsLib.getDocument === "function"
+      ? "PDF.js: library loaded; actual file parsing is verified when PDF पढ़ें runs"
+      : "PDF.js: FAILED — library/CDN not loaded"
+  );
+  results.push(
+    typeof html2pdf === "function"
+      ? "PDF export: html2pdf library loaded; actual file export still needs a document test"
+      : "PDF export: FAILED — html2pdf CDN not loaded"
+  );
+
+  if (typeof Tesseract === "undefined" || typeof Tesseract.createWorker !== "function") {
+    results.push("OCR: FAILED — Tesseract.js library not loaded");
+  } else {
+    let worker = null;
     try {
-      const response = await fetch("https://api.mymemory.translated.net/get?" + params.toString(), {
-        headers: { "Accept": "application/json" },
-        signal: controller.signal,
-        cache: "no-store"
+      worker = await Tesseract.createWorker(["eng", "hin"], 1, {
+        langPath: "https://tessdata.projectnaptha.com/4.0.0"
       });
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      const data = await response.json();
-      if (data?.quotaFinished) throw new Error("MyMemory daily free quota is exhausted");
-      if (Number(data?.responseStatus) !== 200 ||
-          !String(data?.responseData?.translatedText || "").trim()) {
-        throw new Error(String(data?.responseDetails || "No valid translation response"));
-      }
-      results.push("Translation: VERIFIED PASS — MyMemory returned a sample English→Hindi result");
+      results.push("OCR: VERIFIED PASS — English + Hindi traineddata loaded");
+    } catch (error) {
+      results.push("OCR: FAILED — " + (error?.message || "traineddata could not load"));
     } finally {
-      clearTimeout(timeout);
+      if (worker) {
+        try { await worker.terminate(); } catch (_) {}
+      }
     }
+  }
+
+  const params = new URLSearchParams({ q: "Hello", langpair: "en|hi" });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch("https://api.mymemory.translated.net/get?" + params.toString(), {
+      headers: { "Accept": "application/json" },
+      signal: controller.signal,
+      cache: "no-store"
+    });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const data = await response.json();
+    if (data?.quotaFinished) throw new Error("MyMemory daily free quota is exhausted");
+    if (Number(data?.responseStatus) !== 200 ||
+        !String(data?.responseData?.translatedText || "").trim()) {
+      throw new Error(String(data?.responseDetails || "No valid translation response"));
+    }
+    results.push("Translation: VERIFIED PASS — MyMemory returned a sample English→Hindi result");
   } catch (error) {
-    results.push("Service check: FAILED/PARTIAL — " + (error?.message || "unknown error"));
+    results.push("Translation: FAILED — " + (error?.message || "unknown error"));
   } finally {
+    clearTimeout(timeout);
     output.textContent = results.join("\n") +
       "\nNote: service check sends the short sample “Hello” to MyMemory. Actual OCR/export still needs testing with the selected PDF.";
     button.disabled = false;
