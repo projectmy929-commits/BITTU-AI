@@ -3,6 +3,12 @@ use_default_settings:
     remove:
       - ahmia
       - torch
+      - baidu
+      - sogou
+      - quark
+      - reloado
+      - wikidata
+      - ddg definitions
 
 # Keep upstream definitions registered (some share named network configs),
 # but disable engines that repeatedly returned 403s, empty results or timeouts.
@@ -23,6 +29,18 @@ engines:
     disabled: true
   - name: wolframalpha
     disabled: true
+  - name: baidu
+    disabled: true
+  - name: sogou
+    disabled: true
+  - name: quark
+    disabled: true
+  - name: reloado
+    disabled: true
+  - name: wikidata
+    disabled: true
+  - name: ddg definitions
+    disabled: true
 
 general:
   debug: false
@@ -33,6 +51,10 @@ search:
   formats:
     - html
     - json
+
+outgoing:
+  request_timeout: 2.5
+  max_request_timeout: 5.0
 
 server:
   # Overridden by the Render environment variable SEARXNG_SECRET.
@@ -46,6 +68,8 @@ valkey:
   url: false
 
 plugins:
+  searx.plugins.bittu_api_guard.BittuAPIGuard:
+    active: true
   # Avoid location-lookup failures on ordinary non-location queries.
   searx.plugins.time_zone.SXNGPlugin:
     active: false
