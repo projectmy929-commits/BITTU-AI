@@ -26,10 +26,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build container (includes plugin import smoke test)
+      - name: Build container
         run: docker build --pull -f searxng/Dockerfile -t bittu-searxng-check ./searxng
 
-      - name: Start container
+      - name: Start container (loads configured plugin)
         shell: bash
         run: |
           set -euo pipefail
@@ -42,17 +42,19 @@ jobs:
             -e SEARXNG_LIMITER=false \
             bittu-searxng-check
 
-      - name: Verify health and reject unauthenticated search
+      - name: Verify startup and reject unauthenticated search
         shell: bash
         run: |
           set -euo pipefail
+          healthy=false
           for attempt in $(seq 1 30); do
             if curl --silent --show-error --fail http://127.0.0.1:10000/ >/dev/null; then
+              healthy=true
               break
             fi
             sleep 2
           done
-          curl --silent --show-error --fail http://127.0.0.1:10000/ >/dev/null
+          test "$healthy" = "true"
           status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
             'http://127.0.0.1:10000/search?q=BITTU+smoke+test&format=json')"
           test "$status" = "401"
