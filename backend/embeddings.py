@@ -22,7 +22,7 @@ class EmbeddingService:
     MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
     def __init__(self) -> None:
-        self.enabled = os.getenv("BITTU_EMBEDDINGS_ENABLED", "true").strip().lower() in {
+        self.enabled = os.getenv("BITTU_EMBEDDINGS_ENABLED", "false").strip().lower() in {
             "1", "true", "yes", "on"
         }
         self.model_name = self.MODEL
