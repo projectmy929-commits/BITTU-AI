@@ -3,7 +3,7 @@
 ## Included in this rollout
 
 - Additive hybrid retrieval for public BITTU memory and knowledge tables. Existing lexical full-text search remains the fallback.
-- Semantic embedding generation uses local FastEmbed CPU inference with the Apache-2.0 multilingual MiniLM-L12 model (384-d normalized vectors). The normalized vectors are zero-padded to 1536 dimensions to keep the existing pgvector(1536) schema/RPCs intact; cosine distance is unchanged by the added zero dimensions. No paid embedding API is called. Model loading is lazy and the Render free service's RAM/first-request latency must be monitored.
+- Semantic embedding generation uses local FastEmbed CPU inference with the MIT-licensed multilingual E5-small ONNX model (384-d normalized vectors, 512-token maximum, query/passage prefixes). The normalized vectors are zero-padded to 1536 dimensions to keep the existing pgvector(1536) schema/RPCs intact; cosine distance is unchanged by the added zero dimensions. No paid embedding API is called. E5 query and passage prefixes are applied separately; model loading is lazy and the Render free service's RAM/first-request latency must be monitored.
 - Knowledge Vault imports PDF, DOCX, XLSX, PPTX, TXT, MD and CSV. Uploaded binaries are processed in memory and are not stored; extracted text, chunks and safe metadata are saved. File size is limited to 10 MB; PDF is limited to 100 pages; Office ZIP archives have entry and decompression limits.
 - SearXNG search requires a server-to-server shared secret, engine timeouts are reduced, and unstable upstream engines are disabled.
 - Generic concept questions stay on the model path; explicit and freshness-sensitive searches keep the verified-search policy.
