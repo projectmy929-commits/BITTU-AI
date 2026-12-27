@@ -125,3 +125,12 @@ test("BhashaX browser entry has large-PDF batch controls and bilingual OCR", () 
   assert.doesNotMatch(html, /MAX_PAGES = 100/u);
   assert.ok(html.includes("Browser का network flag online है। इससे OCR/CDN या translation API की availability साबित नहीं होती"));
 });
+
+
+test("BhashaX exports partial translated batches and labels failed pages", () => {
+  const html = readFileSync(new URL("../web/bhashax/index.html", import.meta.url), "utf8");
+  assert.match(html, /function hasAnyTranslation\(\)/u);
+  assert.ok(html.includes('if (!hasAnyTranslation() || busy) return;'));
+  assert.ok(html.includes('[अनुवाद उपलब्ध नहीं: '));
+  assert.ok(html.includes('if (!sourceFile || !hasAnyTranslation() || busy) return;'));
+});
