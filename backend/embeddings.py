@@ -1,8 +1,8 @@
 """Local multilingual embeddings for BITTU memory and Knowledge Vault.
 
-The ONNX model runs on the API host; no external embedding API or paid key is used.
-The current database columns are vector(1536), so the normalized 384-d model
-output is zero-padded to 1536. Appending zeros preserves cosine similarity.
+The MIT-licensed multilingual E5-small ONNX model runs locally on the API host.
+Its normalized 384-d vectors are zero-padded to the existing Supabase vector(1536)
+columns. No external embedding API or paid embedding key is used.
 """
 from __future__ import annotations
 
@@ -19,7 +19,8 @@ class EmbeddingService:
     # Keep in sync with the existing Supabase vector(1536) columns and RPCs.
     DIMENSIONS = 1536
     MODEL_DIMENSIONS = 384
-    MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    MODEL = "intfloat/multilingual-e5-small"
+    MODEL_FILE = "onnx/model_O4.onnx"
 
     def __init__(self) -> None:
         self.enabled = os.getenv("BITTU_EMBEDDINGS_ENABLED", "false").strip().lower() in {
@@ -34,7 +35,7 @@ class EmbeddingService:
 
     @property
     def available(self) -> bool:
-        # Model download/initialization is lazy; this reports configured capability.
+        # Model download/initialization is opt-in and lazy.
         return bool(self.enabled)
 
     def _get_model(self):
@@ -44,6 +45,28 @@ class EmbeddingService:
             if self._model is None:
                 try:
                     from fastembed import TextEmbedding
+                    from fastembed.common.model_description import ModelSource, PoolingType
+
+                    # FastEmbed exposes this ONNX model as a custom model. Pin the
+                    # optimized O4 graph to keep its download around 235 MB rather
+                    # than using the 470 MB full-precision graph on Render Free.
+                    try:
+                        TextEmbedding.add_custom_model(
+                            model=self.MODEL,
+                            pooling=PoolingType.MEAN,
+                            normalization=True,
+                            sources=ModelSource(hf=self.MODEL),
+                            dim=self.MODEL_DIMENSIONS,
+                            model_file=self.MODEL_FILE,
+                            description="Multilingual E5 small, 512-token retrieval embeddings",
+                            license="mit",
+                            size_in_gb=0.24,
+                        )
+                    except ValueError as exc:
+                        # Repeated warmup/model construction in the same process
+                        # must not fail when FastEmbed already registered the model.
+                        if "already registered" not in str(exc).lower():
+                            raise
 
                     self._model = TextEmbedding(
                         model_name=self.model_name,
@@ -76,8 +99,7 @@ class EmbeddingService:
         if norm <= 0:
             raise ValueError("Local embedding model returned an empty vector.")
         normalized = [value / norm for value in vector]
-        # Existing Supabase columns are vector(1536). Zero padding keeps cosine
-        # distances unchanged, while avoiding a destructive schema migration.
+        # Zero padding preserves cosine similarity and avoids a schema migration.
         return normalized + ([0.0] * (cls.DIMENSIONS - cls.MODEL_DIMENSIONS))
 
     def embed_many(
@@ -96,10 +118,18 @@ class EmbeddingService:
             raise ValueError("Embedding input is empty or too long.")
         try:
             model = self._get_model()
-            # This multilingual sentence-transformer does not require E5 query/
-            # passage prefixes. Keep batches small for the Render free instance.
+            prefix = (
+                "query: "
+                if str(task_type).upper() == "RETRIEVAL_QUERY"
+                else "passage: "
+            )
+            model_inputs = [prefix + text for text in clean]
+            # E5 requires role prefixes for retrieval. Keep CPU use bounded on Render.
             with self._model_lock:
-                raw_vectors = list(model.embed(clean, batch_size=min(2, len(clean))))
+                raw_vectors = list(model.embed(
+                    model_inputs,
+                    batch_size=min(2, len(model_inputs)),
+                ))
                 self._model_loaded = True
             if len(raw_vectors) != len(clean):
                 raise ValueError("Local embedding model returned an incomplete batch.")
@@ -136,6 +166,7 @@ class EmbeddingService:
             "model": self.model_name,
             "dimensions": self.DIMENSIONS,
             "model_dimensions": self.MODEL_DIMENSIONS,
+            "max_tokens": 512,
             "loaded": self._model_loaded,
             "last_error": self.last_error,
         }
