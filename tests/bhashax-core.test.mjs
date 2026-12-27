@@ -113,3 +113,15 @@ test("PDF errors distinguish password and malformed documents", () => {
   assert.match(formatPdfError({ name: "PasswordException" }), /password-protected/u);
   assert.match(formatPdfError({ name: "InvalidPDFException" }), /damaged या malformed/u);
 });
+
+
+test("BhashaX browser entry has large-PDF batch controls and bilingual OCR", () => {
+  const html = readFileSync(new URL("../web/bhashax/index.html", import.meta.url), "utf8");
+  assert.match(html, /MAX_BATCH_PAGES = 20/u);
+  assert.match(html, /createWorker\\(\\["eng", "hin"\\]/u);
+  assert.match(html, /id="startPage"/u);
+  assert.match(html, /id="endPage"/u);
+  assert.match(html, /id="checkServices"/u);
+  assert.doesNotMatch(html, /MAX_PAGES = 100/u);
+  assert.match(html, /Browser का network flag online है। इससे OCR\\/CDN या translation API की availability साबित नहीं होती/u);
+});
