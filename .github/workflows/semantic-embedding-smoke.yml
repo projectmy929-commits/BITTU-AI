@@ -44,4 +44,8 @@ jobs:
       - name: Install local CPU embedding runtime
         run: python -m pip install --disable-pip-version-check "fastembed==0.10.0"
       - name: Verify Hindi-English semantic ranking
+        env:
+          BITTU_EMBEDDINGS_ENABLED: "true"
+          FASTEMBED_CACHE_PATH: ${{ runner.temp }}/fastembed-cache
+          PYTHONPATH: .
         run: python tests/semantic_embedding_smoke.py
