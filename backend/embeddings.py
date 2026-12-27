@@ -48,7 +48,7 @@ class EmbeddingService:
                     self._model = TextEmbedding(
                         model_name=self.model_name,
                         cache_dir=self.cache_dir,
-                        threads=2,
+                        threads=1,
                         cuda=False,
                         lazy_load=True,
                         enable_cpu_mem_arena=False,
@@ -99,7 +99,7 @@ class EmbeddingService:
             # This multilingual sentence-transformer does not require E5 query/
             # passage prefixes. Keep batches small for the Render free instance.
             with self._model_lock:
-                raw_vectors = list(model.embed(clean, batch_size=min(4, len(clean))))
+                raw_vectors = list(model.embed(clean, batch_size=min(2, len(clean))))
                 self._model_loaded = True
             if len(raw_vectors) != len(clean):
                 raise ValueError("Local embedding model returned an incomplete batch.")
