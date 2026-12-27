@@ -15,7 +15,7 @@ PDF, DOCX, XLSX, PPTX, TXT, MD and CSV. Scanned PDFs, old binary DOC, images, au
 ## Required configuration
 
 - Set the same random value in Render SearXNG BITTU_SEARCH_API_KEY and Render BITTU API SEARXNG_API_KEY.
-- Local embeddings are enabled by default; set BITTU_EMBEDDINGS_ENABLED=false only to roll back to lexical-only retrieval. This setting does not enable Gemini or any paid API.
+- Keep BITTU_EMBEDDINGS_ENABLED=false until the dedicated Hindi/English model smoke test passes and Render free-instance RAM/latency are checked. Then enable BITTU_EMBEDDINGS_ENABLED=true on the BITTU API service. Roll back to false to use lexical-only retrieval. This setting does not enable Gemini or any paid API.
 - No HAPI Render service, HAPI environment variables, hapi schema, or HAPI tables are modified.
 
 ## Release verification still required
