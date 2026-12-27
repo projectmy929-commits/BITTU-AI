@@ -174,7 +174,7 @@ class TestSearXNGSearch(unittest.TestCase):
             ]
         }
         with patch("commands.web_search.requests.get", return_value=response) as get:
-            search = WebSearch(searxng_base_url="https://search.example.com")
+            search = WebSearch(searxng_base_url="https://search.example.com", searxng_api_key="test-search-secret")
             result = search.search_images("Interstellar movie poster", max_results=8)
 
         self.assertTrue(result["success"])
@@ -201,7 +201,7 @@ class TestSearXNGSearch(unittest.TestCase):
             ]
         }
         with patch("commands.web_search.requests.get", return_value=response) as get:
-            search = WebSearch(searxng_base_url="https://search.example.com")
+            search = WebSearch(searxng_base_url="https://search.example.com", searxng_api_key="test-search-secret")
             result = search.search("BITTU AI", max_results=5)
 
         self.assertTrue(result["success"])
