@@ -95,7 +95,7 @@ def _uuid_or_422(value: str, label: str) -> str:
         raise HTTPException(status_code=422, detail=f"Invalid {label}.") from exc
 
 
-def _split_text(text: str, chunk_size: int = 3500, overlap: int = 250) -> list[str]:
+def _split_text(text: str, chunk_size: int = 1400, overlap: int = 200) -> list[str]:
     clean = " ".join((text or "").split())
     if not clean:
         return []
@@ -107,7 +107,7 @@ def _split_text(text: str, chunk_size: int = 3500, overlap: int = 250) -> list[s
         if piece:
             chunks.append(piece)
         start += step
-    return chunks[:40]
+    return chunks[:100]
 
 
 def create_advanced_memory_router(store, authenticate_user, enforce_rate_limit, embedding_service=None):

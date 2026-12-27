@@ -13,6 +13,7 @@ import re
 import uuid
 from typing import Literal, Optional
 import time
+from threading import Thread
 
 import requests
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -91,6 +92,17 @@ ai_brain = AIBrain(
 )
 cloud_memory = CloudMemoryStore()
 embedding_service = EmbeddingService()
+
+
+@app.on_event("startup")
+def start_local_embedding_warmup():
+    """Preload local embeddings without blocking API startup/readiness."""
+    if embedding_service.available:
+        Thread(
+            target=embedding_service.warmup,
+            name="bittu-embedding-warmup",
+            daemon=True,
+        ).start()
 
 
 def _routing_store_client():

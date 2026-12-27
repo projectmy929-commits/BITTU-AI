@@ -18,7 +18,7 @@ jobs:
   python-quality:
     name: Python tests and dependency check
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -27,6 +27,11 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
+      - name: Cache local E5 ONNX model
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/fastembed-cache
+          key: bittu-e5-small-o4-onnx-v1
       - name: Install project dependencies
         run: |
           python -m pip install --upgrade pip
@@ -39,6 +44,12 @@ jobs:
         env:
           PYTHONPATH: .
         run: python -m unittest discover -s tests -v
+      - name: Verify real Hindi-English semantic retrieval
+        env:
+          BITTU_EMBEDDINGS_ENABLED: "true"
+          FASTEMBED_CACHE_PATH: ${{ runner.temp }}/fastembed-cache
+          PYTHONPATH: .
+        run: python tests/semantic_embedding_smoke.py
 
   android-build:
     name: Android APK build verification

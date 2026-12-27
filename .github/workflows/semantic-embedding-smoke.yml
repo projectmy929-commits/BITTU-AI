@@ -1,0 +1,51 @@
+name: BITTU Local Semantic Embedding Smoke
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/embeddings.py"
+      - "requirements.txt"
+      - "tests/semantic_embedding_smoke.py"
+      - ".github/workflows/semantic-embedding-smoke.yml"
+  pull_request:
+    paths:
+      - "backend/embeddings.py"
+      - "requirements.txt"
+      - "tests/semantic_embedding_smoke.py"
+      - ".github/workflows/semantic-embedding-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bittu-semantic-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local-multilingual-model:
+    name: Hindi + English local embedding check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Cache ONNX model
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/fastembed-cache
+          key: bittu-multilingual-e5-small-o4-v1
+      - name: Install local CPU embedding runtime
+        run: python -m pip install --disable-pip-version-check "fastembed==0.10.0"
+      - name: Verify Hindi-English semantic ranking
+        env:
+          BITTU_EMBEDDINGS_ENABLED: "true"
+          FASTEMBED_CACHE_PATH: ${{ runner.temp }}/fastembed-cache
+          PYTHONPATH: .
+        run: python tests/semantic_embedding_smoke.py
