@@ -28,9 +28,6 @@ jobs:
     name: Hindi + English local embedding check
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      BITTU_EMBEDDINGS_ENABLED: "true"
-      FASTEMBED_CACHE_PATH: ${{ runner.temp }}/fastembed-cache
     steps:
       - name: Checkout
         uses: actions/checkout@v4
