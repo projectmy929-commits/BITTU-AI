@@ -16,7 +16,7 @@ on:
       - ".github/workflows/android-apk.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -153,6 +153,35 @@ jobs:
           echo "Verified package: $PACKAGE_ID"
           echo "Verified versionCode: $VERSION_CODE"
           echo "APK and AAB share the same signing certificate."
+
+      - name: Publish permanent GitHub Release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="v1.0.292"
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          AAB="android/app/build/outputs/bundle/release/app-release.aab"
+          NOTES="$(mktemp)"
+          cat > "$NOTES" <<'EOF'
+          BITTU AI v1.0.292
+
+          Free Android beta release. Package: com.bittu.ai.
+          Includes BhashaX 20-page PDF batches, English/Hindi OCR configuration,
+          service readiness checks and partial-page export recovery.
+
+          This build passed GitHub build and signature verification. Some online
+          AI, voice, OCR, translation and device features depend on server/provider
+          availability and still require real-device testing. Do not uninstall an
+          existing BITTU installation before confirming update compatibility.
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" "$AAB" --clobber
+          else
+            gh release create "$TAG" "$APK" "$AAB" --title "BITTU AI v1.0.292" --notes-file "$NOTES"
+          fi
 
       - name: Upload Play Store AAB
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
