@@ -8,7 +8,8 @@ import uuid
 from typing import Literal, Optional
 
 import requests
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
+from backend.document_ingestion import DocumentIngestionError, extract_document
 from pydantic import BaseModel, Field
 
 
@@ -109,9 +110,18 @@ def _split_text(text: str, chunk_size: int = 3500, overlap: int = 250) -> list[s
     return chunks[:40]
 
 
-def create_advanced_memory_router(store, authenticate_user, enforce_rate_limit):
+def create_advanced_memory_router(store, authenticate_user, enforce_rate_limit, embedding_service=None):
     """Build routes using BITTU's existing Supabase identity and shared limiter."""
     router = APIRouter()
+
+    def make_embeddings(texts: list[str], task_type: str):
+        if embedding_service is None or not embedding_service.available:
+            return None
+        try:
+            return embedding_service.embed_many(texts, task_type=task_type)
+        except Exception as exc:
+            logger.warning("semantic_embedding_fallback type=%s", type(exc).__name__)
+            return None
 
     def context(authorization: Optional[str]):
         user_id, access_token = authenticate_user(authorization)
@@ -141,6 +151,7 @@ def create_advanced_memory_router(store, authenticate_user, enforce_rate_limit):
                 if str(item.get("content", "")).strip().casefold() == request.content.strip().casefold():
                     return {"success": True, "duplicate": True, "item": item}
 
+            vectors = make_embeddings([request.content.strip()], "RETRIEVAL_DOCUMENT")
             item = store.create_memory_item(
                 user_id, session_id, token,
                 {
@@ -152,6 +163,7 @@ def create_advanced_memory_router(store, authenticate_user, enforce_rate_limit):
                     "tags": [tag.strip()[:40] for tag in request.tags if tag.strip()][:20],
                     "supersedes_id": supersedes_id,
                     "is_latest": True,
+                    "embedding": vectors[0] if vectors else None,
                 },
             )
             if not item:
@@ -184,9 +196,11 @@ def create_advanced_memory_router(store, authenticate_user, enforce_rate_limit):
         if not request.query.strip():
             raise HTTPException(status_code=422, detail="Search query cannot be empty.")
         try:
+            vectors = make_embeddings([request.query.strip()], "RETRIEVAL_QUERY")
             items = store.search_memory_items(
                 user_id, session_id, token, request.query,
                 request.project_tag, request.limit,
+                query_embedding=vectors[0] if vectors else None,
             )
             return {"success": True, "query": request.query, "items": items}
         except Exception as exc:
@@ -240,12 +254,19 @@ def create_advanced_memory_router(store, authenticate_user, enforce_rate_limit):
         document = None
         try:
             document = store.create_knowledge_document(
-                user_id, session_id, token, request.title, request.project_tag, "text"
+                user_id, session_id, token, request.title, request.project_tag, "text",
+                metadata={"format": "text", "binary_stored": False},
             )
             document_id = _uuid_or_422(str(document.get("id", "")), "document ID")
-            store.insert_knowledge_chunks(user_id, session_id, token, document_id, chunks)
+            vectors = make_embeddings(chunks, "RETRIEVAL_DOCUMENT")
+            chunk_rows = [
+                {"content": chunk, "embedding": vectors[index] if vectors else None}
+                for index, chunk in enumerate(chunks)
+            ]
+            store.insert_knowledge_chunks(user_id, session_id, token, document_id, chunk_rows)
             store.set_knowledge_document_status(
-                user_id, session_id, token, document_id, "ready"
+                user_id, session_id, token, document_id, "ready",
+                metadata={"format": "text", "binary_stored": False, "chunks": len(chunks)},
             )
             return {
                 "success": True,
@@ -263,6 +284,72 @@ def create_advanced_memory_router(store, authenticate_user, enforce_rate_limit):
                 except Exception:
                     logger.warning("knowledge_document_failure_status_update_failed")
             unavailable("BITTU could not index this knowledge text.", exc)
+
+    @router.post("/knowledge/upload")
+    async def upload_knowledge_document(
+        file: UploadFile = File(...),
+        project_tag: str = Form(default="default", min_length=1, max_length=80),
+        authorization: Optional[str] = Header(default=None),
+    ):
+        """Extract a supported document in memory and persist only text chunks."""
+        user_id, token, session_id = context(authorization)
+        filename = (file.filename or "upload").replace("\\", "/").split("/")[-1][:240]
+        try:
+            data = await file.read(10 * 1024 * 1024 + 1)
+            extracted, metadata = extract_document(filename, data)
+            chunks = _split_text(extracted)
+            if not chunks:
+                raise HTTPException(status_code=422, detail="No readable text was found in the document.")
+        except DocumentIngestionError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.warning("knowledge_document_parse_failed type=%s", type(exc).__name__)
+            raise HTTPException(status_code=422, detail="BITTU could not read this document.") from exc
+        finally:
+            await file.close()
+
+        document = None
+        try:
+            document = store.create_knowledge_document(
+                user_id, session_id, token, filename, project_tag,
+                str(metadata.get("format") or "text"), metadata=metadata,
+            )
+            document_id = _uuid_or_422(str(document.get("id", "")), "document ID")
+            vectors = make_embeddings(chunks, "RETRIEVAL_DOCUMENT")
+            chunk_rows = [
+                {"content": chunk, "embedding": vectors[index] if vectors else None}
+                for index, chunk in enumerate(chunks)
+            ]
+            store.insert_knowledge_chunks(user_id, session_id, token, document_id, chunk_rows)
+            completed_metadata = {**metadata, "chunks": len(chunks), "extracted_chars": len(extracted)}
+            store.set_knowledge_document_status(
+                user_id, session_id, token, document_id, "ready",
+                metadata=completed_metadata,
+            )
+            return {
+                "success": True,
+                "document": {
+                    **document,
+                    "id": document_id,
+                    "status": "ready",
+                    "metadata": completed_metadata,
+                },
+                "chunks_created": len(chunks),
+                "binary_stored": False,
+            }
+        except HTTPException:
+            raise
+        except Exception as exc:
+            if document and document.get("id"):
+                try:
+                    store.set_knowledge_document_status(
+                        user_id, session_id, token, str(document["id"]), "failed"
+                    )
+                except Exception:
+                    logger.warning("knowledge_document_failure_status_update_failed")
+            unavailable("BITTU could not save the extracted knowledge.", exc)
 
     @router.get("/knowledge/documents")
     def list_knowledge_documents(
@@ -286,9 +373,11 @@ def create_advanced_memory_router(store, authenticate_user, enforce_rate_limit):
     ):
         user_id, token, session_id = context(authorization)
         try:
+            vectors = make_embeddings([request.query.strip()], "RETRIEVAL_QUERY")
             results = store.search_knowledge_chunks(
                 user_id, session_id, token, request.query,
                 request.project_tag, request.limit,
+                query_embedding=vectors[0] if vectors else None,
             )
             return {"success": True, "query": request.query, "results": results}
         except Exception as exc:
