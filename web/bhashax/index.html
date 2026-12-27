@@ -152,6 +152,7 @@ const CHUNK_BYTES = 420;
 
 let sourceFile = null;
 let pdfNumPages = null;
+let batchLoaded = false;
 let activeRangeStart = 1;
 let activeRangeEnd = MAX_BATCH_PAGES;
 let pages = [];
@@ -174,17 +175,21 @@ function allPagesTranslated() {
     failed.size === 0;
 }
 
+function hasAnyTranslation() {
+  return translated.some(text => Boolean(String(text || "").trim()));
+}
+
 function buttons() {
   const hasPages = pages.length > 0;
   $("read").disabled = !sourceFile || busy;
   $("translate").disabled = !hasPages || busy ||
     pages.every((text, index) => Boolean(translated[index]) || !text || text.startsWith("["));
   $("retry").disabled = !failed.size || busy;
-  $("txt").disabled = !allPagesTranslated() || busy;
-  $("pdf").disabled = !allPagesTranslated() || busy;
-  $("layoutPdf").disabled = !sourceFile || !allPagesTranslated() || busy;
+  $("txt").disabled = !hasAnyTranslation() || busy;
+  $("pdf").disabled = !hasAnyTranslation() || busy;
+  $("layoutPdf").disabled = !sourceFile || !hasAnyTranslation() || busy;
   $("reset").disabled = !sourceFile || busy;
-  $("nextBatch").disabled = !pdfNumPages || activeRangeEnd >= pdfNumPages || busy;
+  $("nextBatch").disabled = !batchLoaded || !pdfNumPages || activeRangeEnd >= pdfNumPages || busy;
 }
 
 function networkStatus() {
@@ -271,6 +276,7 @@ $("fontSize").addEventListener("change", render);
 function clearState() {
   sourceFile = null;
   pdfNumPages = null;
+  batchLoaded = false;
   activeRangeStart = 1;
   activeRangeEnd = MAX_BATCH_PAGES;
   $("startPage").value = "1";
@@ -357,6 +363,7 @@ async function recognizePage(page) {
 }
 
 function clearBatchResults() {
+  batchLoaded = false;
   pages = [];
   translated = [];
   failed = new Set();
@@ -455,6 +462,7 @@ $("read").addEventListener("click", async () => {
     }
 
     const readable = pages.filter(text => text && !text.startsWith("[")).length;
+    batchLoaded = true;
     status("PDF पढ़ना पूरा हुआ: कुल " + pdfNumPages + " पेज। वर्तमान batch " +
       activeRangeStart + "–" + activeRangeEnd + "; पढ़ने योग्य " + readable +
       "/" + pages.length + ". अब इस batch का हिंदी अनुवाद करें।", 100);
@@ -776,7 +784,7 @@ $("pdf").addEventListener("click", async () => {
 });
 
 $("layoutPdf").addEventListener("click", async () => {
-  if (!sourceFile || !allPagesTranslated() || busy) return;
+  if (!sourceFile || !hasAnyTranslation() || busy) return;
   busy = true;
   buttons();
   const holder = document.createElement("div");
@@ -816,7 +824,8 @@ $("layoutPdf").addEventListener("click", async () => {
 
         const translatedSection = addText(holder, "section", "pdf-page");
         addText(translatedSection, "h2", "", "हिंदी अनुवाद · पेज " + number);
-        addText(translatedSection, "div", "pdfText", translated[index]);
+        addText(translatedSection, "div", "pdfText", translated[index] ||
+          "[अनुवाद उपलब्ध नहीं: " + (pageErrors[index] || "इस पेज का अनुवाद पूरा नहीं हुआ।") + "]");
       } finally {
         canvas.width = 0;
         canvas.height = 0;
