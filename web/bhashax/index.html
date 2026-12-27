@@ -113,7 +113,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 20px 28p
   <b>नया Layout विकल्प:</b> हर PDF पेज की original तस्वीर सुरक्षित रखी जाएगी और उसके बाद उसी पेज का पूरा Hindi अनुवाद अलग readable page पर आएगा। इससे लंबे Hindi वाक्य काटे या छोटे अक्षरों में दबाए नहीं जाएँगे।
 </div>
 <div class="notice">
-  <b>अनुवाद और privacy:</b> Hindi translation के लिए MyMemory की public free service उपयोग होती है। उसकी daily limit और availability बदल सकती है; limit खत्म होने पर कोई हिस्सा चुपचाप पूरा हुआ नहीं दिखाया जाएगा। Translation text बाहरी सेवा को भेजा जाता है—पासवर्ड, बैंक विवरण या निजी दस्तावेज़ अपलोड न करें।
+  <b>अनुवाद और privacy:</b> Hindi translation के लिए MyMemory की public free service उपयोग होती है। Anonymous उपयोग की documented सीमा 5,000 characters/day है; बड़ी PDF कई batches में भी quota पर रुक सकती है। हर page की असफलता दिखाई जाएगी। Translation text बाहरी सेवा को भेजा जाता है—पासवर्ड, बैंक विवरण या निजी दस्तावेज़ अपलोड न करें।
 </div>
 </section>
 
@@ -127,7 +127,8 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:10px 20px 28p
 <ul>
   <li>PDF में हर text item के बीच बेवजह space डालना बंद; वास्तविक word gaps और line breaks रखे जाते हैं।</li>
   <li>UTF-8 chunking ठीक; लंबे पेज छोटे सुरक्षित हिस्सों में translate होंगे और कोई अक्षर कटेगा नहीं।</li>
-  <li>Scanned PDF के OCR worker का reuse; हर पेज पर नया worker बनाने की जरूरत नहीं।</li>
+  <li>Scanned PDF के लिए English + Hindi traineddata एक worker में load; CDN/model failure पर selectable-text extraction जारी रहता है।</li>
+  <li>बड़ी PDF को 20-पेज batches में पढ़ना, translate करना और अलग-अलग export करना।
   <li>Hindi के लिए Noto Sans Devanagari font, normal letter/word spacing और सही line-height।</li>
   <li>हर पेज का English original और Hindi translation साथ-साथ देखना/कॉपी करना।</li>
   <li>Original + complete Hindi PDF export; पुराने OCR line-overlay में Hindi शब्द कटने की समस्या हटाई गई।</li>
@@ -176,9 +177,9 @@ function allPagesTranslated() {
 function buttons() {
   const hasPages = pages.length > 0;
   $("read").disabled = !sourceFile || busy;
-  $("translate").disabled = !hasPages || busy || !navigator.onLine ||
+  $("translate").disabled = !hasPages || busy ||
     pages.every((text, index) => Boolean(translated[index]) || !text || text.startsWith("["));
-  $("retry").disabled = !failed.size || busy || !navigator.onLine;
+  $("retry").disabled = !failed.size || busy;
   $("txt").disabled = !allPagesTranslated() || busy;
   $("pdf").disabled = !allPagesTranslated() || busy;
   $("layoutPdf").disabled = !sourceFile || !allPagesTranslated() || busy;
@@ -322,7 +323,6 @@ $("file").addEventListener("change", event => {
 });
 
 async function getOcrWorker() {
-  if (!navigator.onLine) throw new Error("Scanned PDF के OCR model डाउनलोड करने के लिए internet चाहिए।");
   if (typeof Tesseract === "undefined" || typeof Tesseract.createWorker !== "function") {
     throw new Error("Tesseract OCR library load नहीं हुई। Browser refresh करके फिर कोशिश करें।");
   }
@@ -570,11 +570,6 @@ async function translateOnePage(index) {
 
 async function runTranslation(indices) {
   if (busy || !indices.length) return;
-  if (!navigator.onLine) {
-    status("Hindi अनुवाद के लिए internet connect करें।");
-    return;
-  }
-
   busy = true;
   buttons();
   const queue = [...new Set(indices)];
