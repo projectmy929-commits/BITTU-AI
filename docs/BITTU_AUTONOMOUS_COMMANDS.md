@@ -18,7 +18,11 @@ The backend command registry is implemented in `commands/autonomous_commands.py`
 
 **Brain-delegated commands** build a bounded task prompt and send it through the already configured BITTU Brain:
 
-`/bittu-beast`, `/beast-mode`, `/brain-evolve`, `/github-hunter`, `/deep-research`, `/coding-agent`, `/self-improve`, `/compact`, `/plan`, `/goal`, and `/review`.
+`/bittu-beast`, `/beast-mode`, `/brain-evolve`, `/github-hunter`, `/deep-research`, `/coding-agent`, `/self-improve`, `/compact`, `/plan`, `/goal`, `/review`, `/full-test`, `/auto-fix`, and `/verify`.
+
+- `/full-test` is read-only: it runs only checks supported by the connected runtime and labels every check PASS, FAIL or NOT RUN.
+- `/auto-fix` uses the bounded five-cycle repair protocol and never claims code changes or tests without actual tool evidence.
+- `/verify` is read-only and reports NOT VERIFIED when evidence is unavailable.
 
 Delegation uses the providers and tools available to the Brain at request time. A prompt is not proof that an external tool ran. These commands require the answer to distinguish evidence, uncertainty, completed actions and blocked actions.
 
