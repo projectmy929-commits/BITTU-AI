@@ -17,9 +17,9 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
     def test_help_text_uses_real_line_breaks_for_repair_commands(self):
         self.assertNotIn("\\n", HELP_TEXT)
         lines = HELP_TEXT.splitlines()
-        repair_index = next(i for i, line in enumerate(lines) if line.startswith("Repair/testing:"))
-        workflow_index = next(i for i, line in enumerate(lines) if line.startswith("Workflow helpers:"))
-        self.assertLess(repair_index, workflow_index)
+        engineering_index = next(i for i, line in enumerate(lines) if line.startswith("Engineering:"))
+        backend_index = next(i for i, line in enumerate(lines) if line.startswith("Other backend commands:"))
+        self.assertLess(engineering_index, backend_index)
 
     def test_requested_beast_commands_are_registered(self):
         expected = {
