@@ -75,7 +75,8 @@ HELP_TEXT = """BITTU backend commands:
 /agent-swarm /tool-master /vision-studio /voice-master /security-shield
 /performance-boost /memory-manager /quality-gate /github-release /status-report
 
-Repair/testing: /solution /beast-mode /full-test /auto-fix /verify\nWorkflow helpers: /status /compact /plan /goal /review
+Repair/testing: /solution /beast-mode /full-test /auto-fix /verify
+Workflow helpers: /status /compact /plan /goal /review
 Unknown commands are rejected with this list. GitHub writes/releases are unavailable
 unless a server-side GitHub executor is explicitly configured and approved.
 """
