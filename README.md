@@ -25,7 +25,7 @@ BITTU AI is a Hindi/Hinglish personal Android assistant with its own authenticat
 
 ## Autonomous slash commands
 
-BITTU's authenticated chat and Live Talk backend include a bounded slash-command registry for runtime status, provider routing, memory, security, performance, vision, voice, specialist profiles and Brain-delegated tasks. Execution classes and current limitations are documented in [BITTU Autonomous Slash Commands](docs/BITTU_AUTONOMOUS_COMMANDS.md). GitHub repository writes and releases are deliberately unavailable from the API runtime until an approved server-side GitHub executor is configured.
+BITTU's authenticated chat and Live Talk backend include a bounded slash-command registry for runtime status, provider routing, memory, security, performance, vision, voice, specialist profiles and Brain-delegated tasks. The `/solution` and `/beast-mode` commands add a bounded five-cycle diagnose/reproduce/fix/test/re-check protocol; they report blockers instead of spinning or fabricating tool execution. Execution classes and current limitations are documented in [BITTU Autonomous Slash Commands](docs/BITTU_AUTONOMOUS_COMMANDS.md). GitHub repository writes and releases are deliberately unavailable from the API runtime until an approved server-side GitHub executor is configured.
 
 ## Online model routing
 
