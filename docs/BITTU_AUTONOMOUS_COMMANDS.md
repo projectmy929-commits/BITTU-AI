@@ -39,6 +39,16 @@ It returns only the requesting user's record, filtered by verified Supabase user
 
 This is request-state reporting, not a durable background job system. The current Brain/provider interface is synchronous and has no cancellation contract; cancelling an in-flight provider call is not implemented. The endpoint does not invent step-level progress.
 
+## Iterative repair commands
+
+- `/solution [problem]` (aliases: `/solution-loop`, `/repair-loop`, `/fix-loop`) delegates a bounded diagnose → reproduce → root-cause → smallest-safe-fix → focused-test → full-check → re-inspect cycle to the configured Brain.
+- `/beast-mode [problem]` and `/bittu-beast [problem]` use the same iterative repair protocol for broader tasks.
+- Each invocation has a maximum of 5 repair cycles. It also stops after 2 identical no-progress failures, or immediately when required credentials, permissions, tools, external infrastructure or a destructive-action approval are missing.
+- A cycle may be called **SOLVED** only when the original failure is reproduced, the patch is evidenced, the original failing check passes again, relevant regression/security/build checks pass, and the result is verifiable.
+- Otherwise the task must be reported as **BLOCKED** or **INCOMPLETE**, with the exact blocker and the next safe action. A failed test must never be hidden or waived just to force a green status.
+
+**Current runtime limitation:** this command is a structured Brain prompt loop, not yet a durable worker/job engine. The current synchronous Brain/provider interface cannot repeatedly invoke GitHub writes, shell commands, CI workflows or background tasks by itself. BITTU may perform only actions exposed by its connected runtime tools. When code-write or test tools are unavailable, it must return a proposed patch and unexecuted verification steps rather than claiming a code repair happened. Each new invocation starts another bounded run; no infinite background loop is created.
+
 ## Context helpers
 
 - `/status` reports backend runtime status. It does not expose provider context-window token consumption.
