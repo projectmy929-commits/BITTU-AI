@@ -3,6 +3,7 @@ import unittest
 
 from commands.autonomous_commands import (
     COMMAND_SPECS,
+    HELP_TEXT,
     dispatch_autonomous_command,
     parse_command,
 )
@@ -12,6 +13,13 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
     def test_plain_chat_is_not_treated_as_a_command(self):
         self.assertIsNone(parse_command("Please explain this"))
         self.assertIsNone(dispatch_autonomous_command("hello BITTU"))
+
+    def test_help_text_uses_real_line_breaks_for_repair_commands(self):
+        self.assertNotIn("\\n", HELP_TEXT)
+        lines = HELP_TEXT.splitlines()
+        repair_index = next(i for i, line in enumerate(lines) if line.startswith("Repair/testing:"))
+        workflow_index = next(i for i, line in enumerate(lines) if line.startswith("Workflow helpers:"))
+        self.assertLess(repair_index, workflow_index)
 
     def test_requested_beast_commands_are_registered(self):
         expected = {
