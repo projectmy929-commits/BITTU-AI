@@ -16,7 +16,7 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
     def test_requested_beast_commands_are_registered(self):
         expected = {
             "bittu-beast", "beast-mode", "brain-evolve", "github-hunter",
-            "repo-integrator", "multi-ai", "infinite-memory", "deep-research",
+            "repo-integrator", "solution-loop", "multi-ai", "infinite-memory", "deep-research",
             "coding-agent", "self-improve", "agent-swarm", "tool-master",
             "vision-studio", "voice-master", "security-shield",
             "performance-boost", "memory-manager", "quality-gate",
@@ -31,6 +31,8 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
 
     def test_aliases_are_normalized(self):
         self.assertEqual(parse_command("/beastmode build")[ "name"], "beast-mode")
+        self.assertEqual(parse_command("/solution fix login")[ "name"], "solution-loop")
+        self.assertEqual(parse_command("/repair-loop fix login")[ "name"], "solution-loop")
         self.assertEqual(parse_command("/githubhunter audit")[ "name"], "github-hunter")
         self.assertEqual(parse_command("/statusreport")[ "name"], "status-report")
 
@@ -117,6 +119,34 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
         self.assertIn("Never invent tests", result["prompt"])
         self.assertIn("fix a parser bug", result["prompt"])
         self.assertIn("repository files were changed", result["prompt"])
+
+
+    def test_solution_loop_has_bounded_repair_test_and_recheck_cycle(self):
+        result = dispatch_autonomous_command(
+            "/solution fix the current failing CI check",
+        )
+        self.assertEqual(result["kind"], "brain")
+        prompt = result["prompt"]
+        for expected in (
+            "reproduce the failure",
+            "Trace the root cause",
+            "Apply the smallest safe change",
+            "focused regression test",
+            "re-run the original failing check",
+            "repeat from step 3",
+            "at most 5 repair cycles",
+            "BLOCKED/INCOMPLETE",
+            "Never spin indefinitely",
+        ):
+            with self.subTest(expected=expected):
+                self.assertIn(expected.lower(), prompt.lower())
+
+    def test_beast_mode_uses_the_same_repair_loop(self):
+        result = dispatch_autonomous_command("/beast-mode repair all failing checks")
+        self.assertEqual(result["kind"], "brain")
+        self.assertIn("ITERATIVE SOLUTION LOOP (mandatory)", result["prompt"])
+        self.assertIn("maximum 5 repair cycles", result["prompt"])
+        self.assertIn("Do not merge", result["prompt"])
 
     def test_workflow_helpers_are_recognized_without_claiming_context_compaction(self):
         status = dispatch_autonomous_command("/status")
