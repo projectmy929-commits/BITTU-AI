@@ -309,24 +309,24 @@ def _brain_prompt(name: str, task: str) -> str:
     command_protocol = ""
     if name == "audit":
         command_protocol = (
-            "READ-ONLY ENGINEERING AUDIT (no modifications):\\n"
-            "- Inspect repository architecture, Python backend, Android/Kotlin app, web UI, Bhasha-X, database migrations/RLS, AI routing, voice, search and integrations.\\n"
-            "- Review the exact branch and diff, dependencies, imports, manifests, permissions, authentication/authorization, secret-handling and CI configuration.\\n"
-            "- Use existing tests and GitHub Actions evidence only when available; never infer PASS from configuration alone.\\n"
-            "- Classify each finding as confirmed, suspected or NOT VERIFIED; include file/path and evidence where available.\\n"
-            "- Record test/build/security outcomes as PASS, FAIL or NOT RUN with the reason.\\n"
-            "- Do not edit files, create branches/commits/PRs, change production data/policies/secrets, deploy or release.\\n"
+            "READ-ONLY ENGINEERING AUDIT (no modifications):\n"
+            "- Inspect repository architecture, Python backend, Android/Kotlin app, web UI, Bhasha-X, database migrations/RLS, AI routing, voice, search and integrations.\n"
+            "- Review the exact branch and diff, dependencies, imports, manifests, permissions, authentication/authorization, secret-handling and CI configuration.\n"
+            "- Use existing tests and GitHub Actions evidence only when available; never infer PASS from configuration alone.\n"
+            "- Classify each finding as confirmed, suspected or NOT VERIFIED; include file/path and evidence where available.\n"
+            "- Record test/build/security outcomes as PASS, FAIL or NOT RUN with the reason.\n"
+            "- Do not edit files, create branches/commits/PRs, change production data/policies/secrets, deploy or release.\n"
         )
     elif name == "bhasa-x-beast":
         command_protocol = (
-            "BHASHA-X MULTILINGUAL ENGINEERING MODE (bounded):\\n"
-            "- Inspect the existing Bhasha-X web module, Android bridge, API routes and current test suite before proposing changes. Preserve existing workflows and data.\\n"
-            "- Cover Hindi, English, Hinglish, Roman Hindi, Unicode, mixed-language input and multilingual output.\\n"
-            "- Evaluate language detection, translation accuracy, grammar, context preservation, semantic understanding, transliteration, long-text/chunk handling and Unicode edge cases.\\n"
-            "- Build a language-by-language test matrix and record reproducible examples, expected results and actual results.\\n"
-            "- Add or improve focused automated tests only when repository-write and test tools are genuinely available; otherwise provide an exact patch proposal and mark execution NOT RUN.\\n"
-            "- Measure accuracy only against an explicit benchmark set; never invent accuracy percentages or claim translation quality without evidence.\\n"
-            "- Apply the shared maximum-five-cycle repair protocol, then run focused, API and regression checks.\\n"
+            "BHASHA-X MULTILINGUAL ENGINEERING MODE (bounded):\n"
+            "- Inspect the existing Bhasha-X web module, Android bridge, API routes and current test suite before proposing changes. Preserve existing workflows and data.\n"
+            "- Cover Hindi, English, Hinglish, Roman Hindi, Unicode, mixed-language input and multilingual output.\n"
+            "- Evaluate language detection, translation accuracy, grammar, context preservation, semantic understanding, transliteration, long-text/chunk handling and Unicode edge cases.\n"
+            "- Build a language-by-language test matrix and record reproducible examples, expected results and actual results.\n"
+            "- Add or improve focused automated tests only when repository-write and test tools are genuinely available; otherwise provide an exact patch proposal and mark execution NOT RUN.\n"
+            "- Measure accuracy only against an explicit benchmark set; never invent accuracy percentages or claim translation quality without evidence.\n"
+            "- Apply the shared maximum-five-cycle repair protocol, then run focused, API and regression checks.\n"
         )
     elif name == "full-test":
         command_protocol = (

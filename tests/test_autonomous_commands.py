@@ -216,6 +216,7 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
         self.assertIn("READ-ONLY ENGINEERING AUDIT", prompt)
         self.assertIn("PASS, FAIL or NOT RUN", prompt)
         self.assertIn("Do not edit files", prompt)
+        self.assertNotIn("\\n", prompt)
 
     def test_debug_is_registered_and_uses_bounded_regression_repair(self):
         result = dispatch_autonomous_command("/debug reproduce the login crash")
@@ -230,6 +231,7 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
         self.assertEqual(result["command"], "bhasa-x-beast")
         self.assertEqual(result["kind"], "brain")
         prompt = result["prompt"]
+        self.assertNotIn("\\n", prompt)
         for expected in ("BHASHA-X MULTILINGUAL ENGINEERING MODE", "Hindi", "English",
                          "Hinglish", "Roman Hindi", "Unicode", "transliteration",
                          "accuracy", "maximum 5 repair cycles"):
