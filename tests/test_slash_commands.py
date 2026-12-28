@@ -30,6 +30,15 @@ class TestSlashCommands(unittest.TestCase):
         self.assertIn("/berserk", parsed["response"])
         self.assertIn("/research", parsed["response"])
 
+
+    def test_repair_help_uses_real_line_breaks(self):
+        self.assertNotIn("\\n", HELP_TEXT)
+        lines = HELP_TEXT.splitlines()
+        repair_index = next(i for i, line in enumerate(lines) if line.startswith("Repair loop:"))
+        workflow_index = next(i for i, line in enumerate(lines) if line.startswith("Workflow helpers:"))
+        self.assertLess(repair_index, workflow_index)
+
+
     def test_unknown_command_returns_help_direction(self):
         parsed = parse_slash_command("/not-a-real-command hello")
         self.assertEqual(parsed["command"], "not-a-real-command")
