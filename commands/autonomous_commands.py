@@ -160,7 +160,7 @@ def _runtime_answer(name: str, snapshot: Mapping[str, Any]) -> str:
             "  - GET/PUT/DELETE /memory (session profile)",
             "  - GET/POST /memory/items (saved memory items)",
             "  - POST /memory/search (semantic/keyword search)",
-            "  - GET/DELETE /chat/sessions and account-scoped history controls where enabled",
+            "  - DELETE /chat/session (current authenticated session only)",
             "- This command is read-only; it does not erase memory without a separate explicit action.",
         ])
 
