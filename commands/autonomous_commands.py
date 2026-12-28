@@ -114,6 +114,7 @@ def _runtime_answer(name: str, snapshot: Mapping[str, Any]) -> str:
     if name in {"status", "status-report"}:
         return "\n".join([
             "BITTU runtime status (live backend snapshot)",
+            "- Context usage: this endpoint does not expose model context-token consumption.",
             f"- API handler: running",
             f"- AI providers ready: {ready}",
             f"- Default provider: {default_provider}",
