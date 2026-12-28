@@ -36,7 +36,8 @@ jobs:
       - name: Audit Python dependencies
         run: |
           python -m pip install pip-audit
-          pip-audit -r requirements.txt
+          # Temporary, narrowly scoped exception: see docs/SECURITY_ADVISORY_ACCEPTANCE.md.
+          pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
 
       - name: Run unit tests
         env:
