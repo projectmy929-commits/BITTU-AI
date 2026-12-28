@@ -31,7 +31,7 @@ from backend.advanced_memory import (
 from backend.security import SecurityManager
 from backend.routing_control import handle_routing_command, load_saved_routing
 from commands.slash_commands import parse_slash_command
-from commands.autonomous_commands import dispatch_autonomous_command, parse_command
+from commands.autonomous_commands import COMMAND_SPECS, dispatch_autonomous_command, parse_command
 from brain.ai_brain import AIBrain, BITTU_SYSTEM_PROMPT
 from brain.youtube import normalize_youtube_url
 
@@ -492,7 +492,7 @@ def _dispatch_bittu_command(
     message: str, user_id: str, session_id: str, access_token: str
 ):
     parsed = parse_command(message)
-    if parsed is None:
+    if parsed is None or parsed["name"] not in COMMAND_SPECS:
         return None
     snapshot = _autonomous_command_snapshot(
         parsed["name"], user_id, session_id, access_token
