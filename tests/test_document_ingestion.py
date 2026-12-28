@@ -2,12 +2,77 @@
 import io
 import unittest
 import zipfile
+import xml.etree.ElementTree as ET
 
 from backend.document_ingestion import (
     MAX_EXTRACTED_CHARS,
     DocumentIngestionError,
     extract_document,
 )
+
+
+
+def make_test_pptx() -> bytes:
+    presentation_ns = "http://schemas.openxmlformats.org/presentationml/2006/main"
+    drawing_ns = "http://schemas.openxmlformats.org/drawingml/2006/main"
+    relationship_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    package_relationship_ns = "http://schemas.openxmlformats.org/package/2006/relationships"
+    p = lambda name: f"{{{presentation_ns}}}{name}"
+    a = lambda name: f"{{{drawing_ns}}}{name}"
+    r = lambda name: f"{{{relationship_ns}}}{name}"
+    pr = lambda name: f"{{{package_relationship_ns}}}{name}"
+
+    presentation = ET.Element(p("presentation"))
+    slide_list = ET.SubElement(presentation, p("sldIdLst"))
+    ET.SubElement(slide_list, p("sldId"), {"id": "256", r("id"): "rId1"})
+
+    relationships = ET.Element(pr("Relationships"))
+    ET.SubElement(
+        relationships,
+        pr("Relationship"),
+        {
+            "Id": "rId1",
+            "Type": "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide",
+            "Target": "slides/slide1.xml",
+        },
+    )
+
+    slide = ET.Element(p("sld"))
+    common = ET.SubElement(slide, p("cSld"))
+    shape_tree = ET.SubElement(common, p("spTree"))
+    ET.SubElement(shape_tree, p("nvGrpSpPr"))
+    ET.SubElement(shape_tree, p("grpSpPr"))
+
+    text_shape = ET.SubElement(shape_tree, p("sp"))
+    tx_body = ET.SubElement(text_shape, p("txBody"))
+    ET.SubElement(tx_body, a("bodyPr"))
+    ET.SubElement(tx_body, a("lstStyle"))
+    paragraph = ET.SubElement(tx_body, a("p"))
+    run = ET.SubElement(paragraph, a("r"))
+    ET.SubElement(run, a("t")).text = "Workshop safety notes"
+
+    table_shape = ET.SubElement(shape_tree, p("graphicFrame"))
+    graphic = ET.SubElement(table_shape, a("graphic"))
+    graphic_data = ET.SubElement(
+        graphic,
+        a("graphicData"),
+        {"uri": "http://schemas.openxmlformats.org/drawingml/2006/table"},
+    )
+    table = ET.SubElement(graphic_data, a("tbl"))
+    ET.SubElement(table, a("tblGrid"))
+    row = ET.SubElement(table, a("tr"))
+    for value in ("Hazard", "Control"):
+        cell = ET.SubElement(row, a("tc"))
+        cell_paragraph = ET.SubElement(cell, a("p"))
+        cell_run = ET.SubElement(cell_paragraph, a("r"))
+        ET.SubElement(cell_run, a("t")).text = value
+
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("ppt/presentation.xml", ET.tostring(presentation))
+        archive.writestr("ppt/_rels/presentation.xml.rels", ET.tostring(relationships))
+        archive.writestr("ppt/slides/slide1.xml", ET.tostring(slide))
+    return output.getvalue()
 
 
 class TestDocumentIngestion(unittest.TestCase):
@@ -55,18 +120,12 @@ class TestDocumentIngestion(unittest.TestCase):
         self.assertIn("P=F/A", text)
         self.assertEqual(metadata["sheet_count"], 1)
 
-    def test_pptx_slide_text_is_extracted(self):
-        from pptx import Presentation
-        from pptx.util import Inches
-        presentation = Presentation()
-        slide = presentation.slides.add_slide(presentation.slide_layouts[5])
-        box = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(5), Inches(1))
-        box.text = "Workshop safety notes"
-        output = io.BytesIO()
-        presentation.save(output)
-        text, metadata = extract_document("workshop.pptx", output.getvalue())
+    def test_pptx_slide_text_and_table_are_extracted_without_pptx_runtime(self):
+        text, metadata = extract_document("workshop.pptx", make_test_pptx())
         self.assertIn("Workshop safety notes", text)
+        self.assertIn("Hazard | Control", text)
         self.assertEqual(metadata["slide_count"], 1)
+        self.assertFalse(metadata["binary_stored"])
 
     def test_scanned_or_image_only_pdf_is_rejected_with_ocr_guidance(self):
         from pypdf import PdfWriter
