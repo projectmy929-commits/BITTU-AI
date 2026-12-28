@@ -282,12 +282,8 @@ def dispatch_autonomous_command(
     task = parsed["task"]
     spec = COMMAND_SPECS.get(name)
     if spec is None:
-        return {
-            "command": name,
-            "kind": "unknown",
-            "answer": "Unknown BITTU command. Available commands:\n" + HELP_TEXT,
-            "provider": "command-registry",
-        }
+        # Preserve the pre-existing slash shortcuts handled by slash_commands.py.
+        return None
 
     if name in {"repo-integrator", "github-release"}:
         if not is_admin:
