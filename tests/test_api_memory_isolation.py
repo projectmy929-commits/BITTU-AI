@@ -107,6 +107,40 @@ class TestAPIMemoryIsolation(unittest.TestCase):
         self.assertIn("local:", merged)
         self.assertIn("cloud:", merged)
 
+    def test_chat_context_retrieves_long_term_memory_without_persisting_it(self):
+        from backend import api_server
+        from unittest.mock import patch
+
+        user_id = "123e4567-e89b-12d3-a456-426614174000"
+        session_id = "bittu-v2-owner-12345678-1234-1234-1234-123456789abc"
+        access_token = "verified-test-token"
+        history = [{"role": "user", "content": "previous question"}]
+
+        with (
+            patch.object(api_server.cloud_memory, "get_history", return_value=history),
+            patch.object(api_server.cloud_memory, "get_memory", return_value="profile fact"),
+            patch.object(api_server.cloud_memory, "save_memory") as save_memory,
+            patch.object(
+                api_server,
+                "_retrieve_long_term_memory_context",
+                return_value="retrieved memory fact\\nknowledge vault fact",
+            ),
+        ):
+            loaded_history, prompt_memory = api_server._load_chat_memory_context(
+                user_id, session_id, access_token, "client profile note", "current question"
+            )
+
+        self.assertEqual(loaded_history, history)
+        self.assertEqual(
+            prompt_memory,
+            "retrieved memory fact\\nknowledge vault fact\\nprofile fact\\nclient profile note",
+        )
+        save_memory.assert_called_once_with(
+            user_id, session_id, access_token, "profile fact\\nclient profile note"
+        )
+        self.assertNotIn("retrieved memory fact", save_memory.call_args.args[3])
+        self.assertNotIn("knowledge vault fact", save_memory.call_args.args[3])
+
     def test_api_style_ask_does_not_write_shared_memory(self):
         memory = MagicMock()
         offline = MagicMock()
