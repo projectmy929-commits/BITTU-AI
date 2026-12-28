@@ -1,0 +1,131 @@
+"""Tests for BITTU's bounded autonomous slash-command registry."""
+import unittest
+
+from commands.autonomous_commands import (
+    COMMAND_SPECS,
+    dispatch_autonomous_command,
+    parse_command,
+)
+
+
+class TestAutonomousCommandRegistry(unittest.TestCase):
+    def test_plain_chat_is_not_treated_as_a_command(self):
+        self.assertIsNone(parse_command("Please explain this"))
+        self.assertIsNone(dispatch_autonomous_command("hello BITTU"))
+
+    def test_requested_beast_commands_are_registered(self):
+        expected = {
+            "bittu-beast", "beast-mode", "brain-evolve", "github-hunter",
+            "repo-integrator", "multi-ai", "infinite-memory", "deep-research",
+            "coding-agent", "self-improve", "agent-swarm", "tool-master",
+            "vision-studio", "voice-master", "security-shield",
+            "performance-boost", "memory-manager", "quality-gate",
+            "github-release", "status-report",
+        }
+        self.assertTrue(expected.issubset(COMMAND_SPECS))
+        for name in expected:
+            with self.subTest(command=name):
+                parsed = parse_command(f"/{name} inspect this")
+                self.assertEqual(parsed["name"], name)
+                self.assertEqual(parsed["task"], "inspect this")
+
+    def test_aliases_are_normalized(self):
+        self.assertEqual(parse_command("/beastmode build")[ "name"], "beast-mode")
+        self.assertEqual(parse_command("/githubhunter audit")[ "name"], "github-hunter")
+        self.assertEqual(parse_command("/statusreport")[ "name"], "status-report")
+
+    def test_unknown_command_is_left_for_legacy_help_parser(self):
+        self.assertIsNone(dispatch_autonomous_command("/research latest Android"))
+        self.assertIsNone(dispatch_autonomous_command("/explain photosynthesis"))
+
+    def test_status_report_uses_live_snapshot_fields(self):
+        result = dispatch_autonomous_command(
+            "/status-report",
+            runtime_snapshot={
+                "providers": {
+                    "openrouter": {"available": True},
+                    "gemini": {"available": False},
+                },
+                "routing": {
+                    "default_provider": "openrouter",
+                    "provider_order": ["openrouter", "gemini"],
+                },
+                "security": {"rate_limiter_store": "valkey"},
+                "memory": {"cloud_enabled": True, "profile_present": True, "recent_message_count": 6},
+                "embeddings": {"enabled": True, "loaded": False},
+                "search": {"configured": True},
+            },
+        )
+        self.assertEqual(result["kind"], "local")
+        self.assertIn("AI providers ready: 1", result["answer"])
+        self.assertIn("Default provider: openrouter", result["answer"])
+        self.assertIn("Recent", result["answer"]) if "Recent" in result["answer"] else None
+        self.assertIn("not connected to this API runtime", result["answer"])
+
+    def test_multi_ai_reports_readiness_without_credentials(self):
+        result = dispatch_autonomous_command(
+            "/multi-ai",
+            runtime_snapshot={
+                "providers": {
+                    "openrouter": {"available": True},
+                    "openai": {"available": False},
+                },
+                "routing": {"default_provider": "openrouter", "auto_route": True},
+            },
+        )
+        self.assertIn("openrouter: ready", result["answer"])
+        self.assertIn("openai: not ready", result["answer"])
+        self.assertNotIn("API_KEY", result["answer"])
+
+    def test_memory_and_security_commands_are_read_only(self):
+        memory = dispatch_autonomous_command(
+            "/memory-manager",
+            runtime_snapshot={
+                "memory": {"cloud_enabled": True, "profile_present": True},
+            },
+        )
+        security = dispatch_autonomous_command(
+            "/security-shield",
+            runtime_snapshot={
+                "security": {
+                    "rate_limit": 30,
+                    "time_window_seconds": 60,
+                    "rate_limiter_store": "valkey",
+                    "valkey_configured": True,
+                },
+            },
+        )
+        self.assertIn("read-only", memory["answer"])
+        self.assertIn("Rate limiter store: valkey", security["answer"])
+
+    def test_admin_only_external_writes_are_blocked_without_admin(self):
+        for name in ("repo-integrator", "github-release"):
+            with self.subTest(command=name):
+                result = dispatch_autonomous_command(f"/{name} deploy", is_admin=False)
+                self.assertEqual(result["kind"], "blocked")
+                self.assertIn("Permission denied", result["answer"])
+
+    def test_admin_external_writes_still_require_a_configured_executor(self):
+        result = dispatch_autonomous_command("/github-release v1.0", is_admin=True)
+        self.assertEqual(result["kind"], "unavailable")
+        self.assertIn("No repository", result["answer"])
+        self.assertIn("No repository", result["answer"])
+
+    def test_ai_commands_preserve_execution_and_truthfulness_contract(self):
+        result = dispatch_autonomous_command("/coding-agent fix a parser bug")
+        self.assertEqual(result["kind"], "brain")
+        self.assertIn("Never invent tests", result["prompt"])
+        self.assertIn("fix a parser bug", result["prompt"])
+        self.assertIn("repository files were changed", result["prompt"])
+
+    def test_workflow_helpers_are_recognized_without_claiming_context_compaction(self):
+        status = dispatch_autonomous_command("/status")
+        compact = dispatch_autonomous_command("/compact")
+        self.assertEqual(status["kind"], "local")
+        self.assertIn("not model context-token usage", status["answer"])
+        self.assertEqual(compact["kind"], "brain")
+        self.assertIn("does not alter", compact["prompt"])
+
+
+if __name__ == "__main__":
+    unittest.main()

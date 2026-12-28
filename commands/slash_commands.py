@@ -55,7 +55,15 @@ Examples:
  /debug [paste code and error]
  /berserk [describe the task]
 
-Commands are shortcuts for how BITTU should handle a request; they do not unlock a different model or bypass normal safety and privacy protections.
+Autonomous backend commands:
+/bittu-beast  /beast-mode  /brain-evolve  /github-hunter  /repo-integrator
+/multi-ai  /infinite-memory  /deep-research  /coding-agent  /self-improve
+/agent-swarm  /tool-master  /vision-studio  /voice-master  /security-shield
+/performance-boost  /memory-manager  /quality-gate  /github-release  /status-report
+
+Workflow helpers: /status  /compact  /plan  /goal  /review
+
+Commands are shortcuts for how BITTU should handle a request; they do not unlock a different model or bypass normal safety and privacy protections. Runtime commands inspect real backend state. GitHub write/release actions require a configured, approved GitHub executor; chat prompts alone do not change repositories.
 """
 
 

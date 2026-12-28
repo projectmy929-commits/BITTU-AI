@@ -31,6 +31,7 @@ from backend.advanced_memory import (
 from backend.security import SecurityManager
 from backend.routing_control import handle_routing_command, load_saved_routing
 from commands.slash_commands import parse_slash_command
+from commands.autonomous_commands import COMMAND_SPECS, dispatch_autonomous_command, parse_command
 from brain.ai_brain import AIBrain, BITTU_SYSTEM_PROMPT
 from brain.youtube import normalize_youtube_url
 
@@ -79,6 +80,7 @@ async def add_security_response_headers(request: Request, call_next):
         request.url.path.startswith("/memory")
         or request.url.path.startswith("/knowledge")
         or request.url.path.startswith("/chat")
+        or request.url.path.startswith("/commands")
         or request.url.path.startswith("/v1/admin")
     ):
         response.headers["Cache-Control"] = "no-store"
@@ -430,6 +432,78 @@ def _merge_memory(existing: str, incoming: str) -> str:
     return "\n".join(lines)[-20000:]
 
 
+
+
+def _autonomous_command_snapshot(
+    command_name: str, user_id: str, session_id: str, access_token: str
+) -> dict:
+    """Build a read-only, account-safe snapshot for registered runtime commands."""
+    try:
+        providers = ai_brain.router.get_provider_status()
+    except Exception as exc:
+        logger.warning("command_provider_status_failed type=%s", type(exc).__name__)
+        providers = {}
+    try:
+        routing = ai_brain.router.get_routing_status()
+    except Exception as exc:
+        logger.warning("command_routing_status_failed type=%s", type(exc).__name__)
+        routing = {}
+    try:
+        security_status = security.get_security_status()
+    except Exception:
+        security_status = {}
+    try:
+        embedding_status = embedding_service.status()
+    except Exception:
+        embedding_status = {"enabled": False, "loaded": False}
+
+    memory_status = {"cloud_enabled": cloud_memory.enabled, "profile_present": False}
+    if command_name in {"status", "status-report", "infinite-memory", "memory-manager"}:
+        try:
+            profile = cloud_memory.get_memory(user_id, session_id, access_token)
+            history = cloud_memory.get_history(user_id, session_id, access_token, limit=10)
+            memory_status.update({
+                "profile_present": bool(profile.strip()),
+                "recent_message_count": len(history),
+            })
+        except Exception as exc:
+            logger.warning("command_memory_status_failed type=%s", type(exc).__name__)
+            memory_status["read_error"] = type(exc).__name__
+
+    route_paths = {getattr(route, "path", "") for route in app.routes}
+    return {
+        "providers": providers if isinstance(providers, dict) else {},
+        "routing": routing if isinstance(routing, dict) else {},
+        "security": security_status,
+        "memory": memory_status,
+        "embeddings": embedding_status,
+        "search": {
+            "configured": bool(
+                os.getenv("SEARXNG_BASE_URL", "").strip()
+                or os.getenv("TAVILY_API_KEY", "").strip()
+            )
+        },
+        "vision_route": "/vision/analyze" in route_paths,
+        "document_route": "/documents/analyze" in route_paths,
+    }
+
+
+def _dispatch_bittu_command(
+    message: str, user_id: str, session_id: str, access_token: str
+):
+    parsed = parse_command(message)
+    if parsed is None or parsed["name"] not in COMMAND_SPECS:
+        return None
+    snapshot = _autonomous_command_snapshot(
+        parsed["name"], user_id, session_id, access_token
+    )
+    return dispatch_autonomous_command(
+        message,
+        runtime_snapshot=snapshot,
+        is_admin=_is_admin_user(user_id),
+    )
+
+
 @app.get("/")
 async def home():
     return {"name": "BITTU AI", "status": "running", "version": "1.2.0"}
@@ -487,6 +561,39 @@ def providers(authorization: Optional[str] = Header(default=None)):
     user_id, _ = authenticate_supabase_user(authorization)
     enforce_user_rate_limit(user_id)
     return {"providers": ai_brain.router.get_provider_status()}
+
+
+@app.get("/commands/status/{request_id}")
+def command_execution_status(
+    request_id: str,
+    session_id: str,
+    authorization: Optional[str] = Header(default=None),
+):
+    """Read the authenticated user's idempotent command/chat execution state."""
+    user_id, access_token = authenticate_supabase_user(authorization)
+    enforce_user_rate_limit(user_id)
+    if not security.validate_session_id(session_id):
+        raise HTTPException(status_code=400, detail="Invalid session ID.")
+    try:
+        safe_request_id = str(uuid.UUID(request_id))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=400, detail="Invalid request ID.")
+    try:
+        record = cloud_memory.get_request(
+            user_id, session_id, safe_request_id, access_token
+        )
+    except Exception as exc:
+        logger.warning("command_status_lookup_failed type=%s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="BITTU could not read the execution status.") from exc
+    if not record:
+        raise HTTPException(status_code=404, detail="No execution record was found for this account and session.")
+    return {
+        "request_id": safe_request_id,
+        "status": record.get("status"),
+        "success": record.get("success"),
+        "provider": record.get("provider"),
+        "updated_at": record.get("updated_at"),
+    }
 
 
 @app.post("/chat", response_model=ChatResponse)
@@ -566,7 +673,24 @@ def chat(
                 request_id=request_id,
             )
 
-        slash_command = parse_slash_command(message)
+        autonomous_command = _dispatch_bittu_command(
+            message, user_id, session_id, access_token
+        )
+        if autonomous_command and autonomous_command.get("kind") != "brain":
+            command_answer = str(autonomous_command.get("answer") or "Command could not be executed.")
+            command_provider = str(autonomous_command.get("provider") or "command-runtime")
+            cloud_memory.complete_turn(
+                user_id, session_id, request_id, access_token,
+                message, command_answer, command_provider, True,
+            )
+            return ChatResponse(
+                success=True,
+                answer=command_answer,
+                provider=command_provider,
+                session_id=session_id,
+                request_id=request_id,
+            )
+        slash_command = None if autonomous_command else parse_slash_command(message)
         if slash_command and slash_command.get("response") is not None:
             slash_answer = slash_command["response"]
             cloud_memory.complete_turn(
@@ -580,7 +704,11 @@ def chat(
                 session_id=session_id,
                 request_id=request_id,
             )
-        ai_message = slash_command["prompt"] if slash_command else message
+        ai_message = (
+            autonomous_command["prompt"] if autonomous_command
+            else slash_command["prompt"] if slash_command
+            else message
+        )
 
         with ThreadPoolExecutor(max_workers=3) as memory_pool:
             history_task = memory_pool.submit(
@@ -819,10 +947,23 @@ def chat_stream(
     if routing_answer is not None:
         return completed_stream(routing_answer, "routing-control", True)
 
-    slash_command = parse_slash_command(message)
+    autonomous_command = _dispatch_bittu_command(
+        message, user_id, session_id, access_token
+    )
+    if autonomous_command and autonomous_command.get("kind") != "brain":
+        return completed_stream(
+            str(autonomous_command.get("answer") or "Command could not be executed."),
+            str(autonomous_command.get("provider") or "command-runtime"),
+            True,
+        )
+    slash_command = None if autonomous_command else parse_slash_command(message)
     if slash_command and slash_command.get("response") is not None:
         return completed_stream(slash_command["response"], "slash-command", True)
-    ai_message = slash_command["prompt"] if slash_command else message
+    ai_message = (
+        autonomous_command["prompt"] if autonomous_command
+        else slash_command["prompt"] if slash_command
+        else message
+    )
 
     try:
         with ThreadPoolExecutor(max_workers=2) as memory_pool:
