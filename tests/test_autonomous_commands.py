@@ -178,7 +178,7 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
 
     def test_berserk_alias_uses_the_same_bounded_repair_protocol(self):
         result = dispatch_autonomous_command("/berserk repair all failures")
-        self.assertEqual(result["name"], "beast-mode")
+        self.assertEqual(result["command"], "beast-mode")
         self.assertIn("ITERATIVE SOLUTION LOOP (mandatory)", result["prompt"])
         self.assertIn("maximum 5 repair cycles", result["prompt"])
 
