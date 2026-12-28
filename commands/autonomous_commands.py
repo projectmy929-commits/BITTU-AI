@@ -76,6 +76,7 @@ HELP_TEXT = """BITTU backend commands:
 /performance-boost /memory-manager /quality-gate /github-release /status-report
 
 Repair/testing: /solution /beast-mode /full-test /auto-fix /verify
+Legacy shortcuts: /berserk /research /debug /help
 Workflow helpers: /status /compact /plan /goal /review
 Unknown commands are rejected with this list. GitHub writes/releases are unavailable
 unless a server-side GitHub executor is explicitly configured and approved.
@@ -345,6 +346,13 @@ def dispatch_autonomous_command(
         return None
     name = parsed["name"]
     task = parsed["task"]
+    if name == "help":
+        return {
+            "command": name,
+            "kind": "local",
+            "answer": HELP_TEXT,
+            "provider": "command-runtime",
+        }
     spec = COMMAND_SPECS.get(name)
     if spec is None:
         # Preserve the pre-existing slash shortcuts handled by slash_commands.py.
