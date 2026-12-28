@@ -30,6 +30,7 @@ from backend.advanced_memory import (
 )
 from backend.security import SecurityManager
 from backend.routing_control import handle_routing_command, load_saved_routing
+from commands.slash_commands import parse_slash_command
 from brain.ai_brain import AIBrain, BITTU_SYSTEM_PROMPT
 from brain.youtube import normalize_youtube_url
 
@@ -565,6 +566,22 @@ def chat(
                 request_id=request_id,
             )
 
+        slash_command = parse_slash_command(message)
+        if slash_command and slash_command.get("response") is not None:
+            slash_answer = slash_command["response"]
+            cloud_memory.complete_turn(
+                user_id, session_id, request_id, access_token,
+                message, slash_answer, "slash-command", True,
+            )
+            return ChatResponse(
+                success=True,
+                answer=slash_answer,
+                provider="slash-command",
+                session_id=session_id,
+                request_id=request_id,
+            )
+        ai_message = slash_command["prompt"] if slash_command else message
+
         with ThreadPoolExecutor(max_workers=3) as memory_pool:
             history_task = memory_pool.submit(
                 cloud_memory.get_history, user_id, session_id, access_token, limit=8
@@ -592,7 +609,7 @@ def chat(
         request_brain = _new_request_brain()
         model_started = time.perf_counter()
         answer = request_brain.ask(
-            message,
+            ai_message,
             provider="openrouter" if selected_model else request.provider,
             selected_model=selected_model,
             memory_context=merged_memory,
@@ -802,6 +819,11 @@ def chat_stream(
     if routing_answer is not None:
         return completed_stream(routing_answer, "routing-control", True)
 
+    slash_command = parse_slash_command(message)
+    if slash_command and slash_command.get("response") is not None:
+        return completed_stream(slash_command["response"], "slash-command", True)
+    ai_message = slash_command["prompt"] if slash_command else message
+
     try:
         with ThreadPoolExecutor(max_workers=2) as memory_pool:
             history_task = memory_pool.submit(
@@ -820,11 +842,11 @@ def chat_stream(
         request_brain = _new_request_brain()
 
         # Preserve deterministic/offline answers without paying for a model round-trip.
-        fast_answer = request_brain._personal_fast_reply(message)
+        fast_answer = request_brain._personal_fast_reply(ai_message)
         if fast_answer:
             return completed_stream(fast_answer, "local", True)
         if request_brain.ai_mode in ("offline", "hybrid"):
-            offline_answer = request_brain._clean_answer(request_brain.offline.respond(message) or "")
+            offline_answer = request_brain._clean_answer(request_brain.offline.respond(ai_message) or "")
             if offline_answer:
                 return completed_stream(offline_answer, "offline", True)
             if request_brain.ai_mode == "offline":
@@ -837,8 +859,8 @@ def chat_stream(
         web_context = ""
         search_data = None
         search_warning = ""
-        if request_brain.needs_web_search(message):
-            search_data = request_brain.web_search.search(message, max_results=5)
+        if request_brain.needs_web_search(ai_message):
+            search_data = request_brain.web_search.search(ai_message, max_results=5)
             if not search_data.get("success"):
                 if request_brain.requires_verified_search(message):
                     return completed_stream(
@@ -857,7 +879,7 @@ def chat_stream(
                 web_context = request_brain.web_search.format_results(search_data)[:9000]
 
         prompt = request_brain._build_prompt(
-            message,
+            ai_message,
             web_context=web_context,
             memory_context=merged_memory,
             conversation_history=conversation_history,
