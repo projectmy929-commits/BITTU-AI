@@ -23,6 +23,10 @@ BITTU AI is a Hindi/Hinglish personal Android assistant with its own authenticat
 - **Search:** Self-hosted SearXNG JSON endpoint first; Tavily is an optional managed fallback when a server-side key is configured. Actual upstream engines vary by deployment and may be unavailable or rate-limited; each result records the engines that returned it.
 - **Voice:** Android speech recognition and text-to-speech services, subject to device language packs and permissions. Tap-to-speak supports Hindi/English language switching on Android 14+ when the selected speech provider supports it. **Live Talk** starts a visible microphone foreground service that listens, sends each spoken turn to the authenticated BITTU API, speaks the reply, then listens again until the user says “Bittu band” or taps Stop. This is turn-by-turn voice conversation, not simultaneous full-duplex streaming. Persistent wake-word mode remains on-device and foreground-notified.
 
+## Autonomous slash commands
+
+BITTU's authenticated chat and Live Talk backend include a bounded slash-command registry for runtime status, provider routing, memory, security, performance, vision, voice, specialist profiles and Brain-delegated tasks. Execution classes and current limitations are documented in [BITTU Autonomous Slash Commands](docs/BITTU_AUTONOMOUS_COMMANDS.md). GitHub repository writes and releases are deliberately unavailable from the API runtime until an approved server-side GitHub executor is configured.
+
 ## Online model routing
 
 The BITTU V1 default provider order is:
