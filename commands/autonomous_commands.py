@@ -14,6 +14,9 @@ COMMAND_SPECS: dict[str, dict[str, str]] = {
     "bittu-beast": {"kind": "brain", "description": "Orchestrate a complex BITTU task with checks."},
     "beast-mode": {"kind": "brain", "description": "High-rigor iterative problem solving with verification."},
     "solution-loop": {"kind": "brain", "description": "Iteratively diagnose, repair, test and re-check a problem until acceptance criteria pass or a blocker is proven."},
+    "full-test": {"kind": "brain", "description": "Run the broadest available read-only test and verification suite; label unavailable checks NOT RUN."},
+    "auto-fix": {"kind": "brain", "description": "Apply bounded, evidence-based repair cycles with regression tests; never merge or release."},
+    "verify": {"kind": "brain", "description": "Read-only verification of changes, tests, security and runtime evidence; make no edits."},
     "brain-evolve": {"kind": "brain", "description": "Review and improve Brain behavior with evidence."},
     "github-hunter": {"kind": "brain", "description": "Research compatible open-source repositories."},
     "repo-integrator": {"kind": "external", "description": "Integrate a repository through an approved GitHub executor."},
@@ -44,6 +47,8 @@ ALIASES = {
     "solution": "solution-loop",
     "repair-loop": "solution-loop",
     "fix-loop": "solution-loop",
+    "fulltest": "full-test",
+    "autofix": "auto-fix",
     "bittubeast": "bittu-beast",
     "githubhunter": "github-hunter",
     "repointegrator": "repo-integrator",
@@ -70,7 +75,7 @@ HELP_TEXT = """BITTU backend commands:
 /agent-swarm /tool-master /vision-studio /voice-master /security-shield
 /performance-boost /memory-manager /quality-gate /github-release /status-report
 
-Workflow helpers: /status /compact /plan /goal /review /solution
+Repair/testing: /solution /beast-mode /full-test /auto-fix /verify\nWorkflow helpers: /status /compact /plan /goal /review
 Unknown commands are rejected with this list. GitHub writes/releases are unavailable
 unless a server-side GitHub executor is explicitly configured and approved.
 """
@@ -247,6 +252,9 @@ def _brain_prompt(name: str, task: str) -> str:
         "bittu-beast": "Orchestrate the full requested audit and implementation in bounded, verifiable steps, using the iterative repair protocol.",
         "beast-mode": "Run an iterative diagnose-fix-test-review loop with maximum rigor, but do not exceed granted tools or permissions.",
         "solution-loop": "Run the dedicated bounded solution loop: reproduce, locate root cause, apply the smallest safe fix, test, re-inspect failures and repeat until acceptance criteria pass or a real blocker is reached.",
+        "full-test": "Run the broadest relevant existing test suite and runtime checks in read-only mode. Report exact PASS, FAIL and NOT RUN results; do not edit files or production state.",
+        "auto-fix": "Repair the requested problem using the bounded diagnose, reproduce, root-cause, minimal-fix, regression-test and re-verify loop.",
+        "verify": "Perform read-only verification of the requested code, tests, CI, security controls and runtime evidence. Do not modify files, settings or production data.",
         "brain-evolve": "Review the Brain architecture and suggest evidence-backed, regression-safe improvements.",
         "github-hunter": "Research GitHub repositories only through sources actually available to this assistant. Compare licenses, maintenance, security and compatibility; never claim a repository was cloned or integrated.",
         "deep-research": "Perform structured research. Distinguish verified evidence, inference and unknowns; cite sources supplied by search results.",
@@ -267,7 +275,29 @@ def _brain_prompt(name: str, task: str) -> str:
         request = "Use the most recent relevant task in the conversation. If none exists, ask for the missing task."
 
     repair_protocol = ""
-    if name in {"bittu-beast", "beast-mode", "solution-loop"}:
+    command_protocol = ""
+    if name == "full-test":
+        command_protocol = (
+            "FULL TEST MODE (read-only):\n"
+            "- Run the complete relevant Python unit/integration suite and syntax/dependency checks when shell access exists.\n"
+            "- Run Android unit tests and Gradle build, Web UI tests/build, API/auth tests, and available integration smoke checks.\n"
+            "- Inspect GitHub Actions results, Render deployment/logs, provider health and Supabase migrations/RLS using read-only access.\n"
+            "- Run dependency/security scanning without suppressing findings.\n"
+            "- Record each check as PASS, FAIL or NOT RUN, with its command, result and evidence.\n"
+            "- Do not change source, dependencies, database rows, policies, Auth settings, deployment configuration or releases.\n"
+            "- If a required tool, credential or permission is absent, mark that check NOT RUN and state why; never simulate execution.\n"
+        )
+    elif name == "verify":
+        command_protocol = (
+            "VERIFY MODE (read-only):\n"
+            "- Inspect the requested change and its exact diff/commit.\n"
+            "- Re-run available original and regression checks; inspect the latest relevant CI and runtime evidence.\n"
+            "- Review authorization, RLS, dependency and deployment status where read-only tools exist.\n"
+            "- Do not edit files, create commits, modify settings, write database data or deploy.\n"
+            "- Report PASS, FAIL and NOT RUN separately; no evidence means NOT VERIFIED.\n"
+        )
+
+    if name in {"bittu-beast", "beast-mode", "solution-loop", "auto-fix"}:
         repair_protocol = (
             "ITERATIVE SOLUTION LOOP (mandatory):\n"
             "1. Define the exact failure and observable acceptance criteria before editing.\n"
@@ -290,6 +320,7 @@ def _brain_prompt(name: str, task: str) -> str:
         f"[BITTU BACKEND COMMAND: /{name}]\n"
         f"Role: {role}\n"
         f"{repair_protocol}"
+        f"{command_protocol}"
         "Execution contract:\n"
         "- Break complex tasks into bounded steps.\n"
         "- Use only tools and context actually available in this request.\n"
