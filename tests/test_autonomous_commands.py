@@ -159,6 +159,13 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
         self.assertIn("maximum 5 repair cycles", result["prompt"])
         self.assertIn("Do not merge", result["prompt"])
 
+    def test_help_command_lists_repair_and_verification_shortcuts(self):
+        result = dispatch_autonomous_command("/help")
+        self.assertEqual(result["kind"], "local")
+        for command in ("/solution", "/beast-mode", "/full-test", "/auto-fix", "/verify", "/berserk"):
+            with self.subTest(command=command):
+                self.assertIn(command, result["answer"])
+
     def test_full_test_command_is_read_only_and_never_fabricates_checks(self):
         result = dispatch_autonomous_command("/full-test run all checks")
         self.assertEqual(result["kind"], "brain")
