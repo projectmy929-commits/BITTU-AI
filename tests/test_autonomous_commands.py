@@ -7,6 +7,7 @@ from commands.autonomous_commands import (
     dispatch_autonomous_command,
     parse_command,
 )
+from commands.slash_commands import COMMAND_INSTRUCTIONS
 
 
 class TestAutonomousCommandRegistry(unittest.TestCase):
@@ -52,9 +53,15 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
         self.assertEqual(parse_command("/githubhunter audit")[ "name"], "github-hunter")
         self.assertEqual(parse_command("/statusreport")[ "name"], "status-report")
 
-    def test_unknown_command_is_left_for_legacy_help_parser(self):
-        self.assertIsNone(dispatch_autonomous_command("/research latest Android"))
-        self.assertIsNone(dispatch_autonomous_command("/explain photosynthesis"))
+    def test_response_shortcuts_use_unified_dispatch_and_unknowns_fall_back(self):
+        research = dispatch_autonomous_command("/research latest Android")
+        explain = dispatch_autonomous_command("/explain photosynthesis")
+        self.assertEqual(research["kind"], "brain")
+        self.assertIn("Search the web for", research["prompt"])
+        self.assertNotIn("\\n", research["prompt"])
+        self.assertEqual(explain["kind"], "brain")
+        self.assertIn("Explain the topic accurately", explain["prompt"])
+        self.assertIsNone(dispatch_autonomous_command("/not-a-real-command test"))
 
     def test_status_report_uses_live_snapshot_fields(self):
         result = dispatch_autonomous_command(
@@ -237,6 +244,17 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
                          "accuracy", "maximum 5 repair cycles"):
             with self.subTest(expected=expected):
                 self.assertIn(expected.lower(), prompt.lower())
+
+
+    def test_all_response_shortcuts_are_registered_and_dispatched_by_unified_registry(self):
+        for name in COMMAND_INSTRUCTIONS:
+            with self.subTest(command=name):
+                self.assertIn(name, COMMAND_SPECS)
+                result = dispatch_autonomous_command(f"/{name} test task")
+                self.assertIsNotNone(result)
+                self.assertEqual(result["kind"], "brain")
+                self.assertIn("test task", result["prompt"])
+                self.assertNotIn("\\n", result["prompt"])
 
 
 if __name__ == "__main__":

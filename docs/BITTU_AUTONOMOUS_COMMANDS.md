@@ -31,7 +31,7 @@ Delegation uses the providers and tools available to the Brain at request time. 
 
 **External-write commands:** `/repo-integrator` and `/github-release` are registered but currently report unavailable. The Render API has no GitHub write executor. Even an administrator cannot use these commands to modify a repository, create a release, or deploy from the API runtime. They return a clear unavailable result instead of pretending to perform the action.
 
-Legacy response shortcuts such as `/research`, `/explain` and `/summarize` continue to use `commands/slash_commands.py`. Engineering `/debug`, `/berserk` and `/help` resolve through the unified backend registry.
+All response-mode shortcuts from `commands/slash_commands.py` are registered into `COMMAND_SPECS` and dispatched by the unified backend router without duplicating their prompt definitions. `/debug`, `/berserk` and `/help` use their dedicated engineering/runtime handlers; the legacy parser remains only as a compatibility fallback for unknown commands.
 
 ## Execution status
 
