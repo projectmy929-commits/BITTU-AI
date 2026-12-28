@@ -418,6 +418,45 @@ def _retrieve_long_term_memory_context(
     return format_retrieved_memory_context(memory_items, knowledge_chunks)
 
 
+def _load_chat_memory_context(
+    user_id: str,
+    session_id: str,
+    access_token: str,
+    request_memory_context: Optional[str],
+    message: str,
+) -> tuple[list[dict[str, str]], str]:
+    """Load shared chat context for text and streaming paths.
+
+    Only profile/request notes are persisted. Retrieved memory and Knowledge Vault
+    chunks are transient prompt context and must not be copied into the profile.
+    """
+    with ThreadPoolExecutor(max_workers=3) as memory_pool:
+        history_task = memory_pool.submit(
+            cloud_memory.get_history, user_id, session_id, access_token, limit=8
+        )
+        profile_task = memory_pool.submit(
+            cloud_memory.get_memory, user_id, session_id, access_token
+        )
+        retrieval_task = memory_pool.submit(
+            _retrieve_long_term_memory_context,
+            user_id, session_id, access_token, message,
+        )
+        conversation_history = history_task.result()
+        cloud_profile_memory = profile_task.result()
+        retrieved_memory_context = retrieval_task.result()
+
+    profile_memory = _merge_memory(
+        cloud_profile_memory, request_memory_context or ""
+    )
+    if profile_memory and profile_memory != cloud_profile_memory:
+        cloud_memory.save_memory(
+            user_id, session_id, access_token, profile_memory
+        )
+
+    prompt_memory = _merge_memory(retrieved_memory_context, profile_memory)
+    return conversation_history, prompt_memory
+
+
 def _merge_memory(existing: str, incoming: str) -> str:
     """Merge profile notes case-insensitively without dropping existing cloud facts."""
     lines: list[str] = []
@@ -710,29 +749,9 @@ def chat(
             else message
         )
 
-        with ThreadPoolExecutor(max_workers=3) as memory_pool:
-            history_task = memory_pool.submit(
-                cloud_memory.get_history, user_id, session_id, access_token, limit=8
-            )
-            profile_task = memory_pool.submit(
-                cloud_memory.get_memory, user_id, session_id, access_token
-            )
-            long_term_memory_task = memory_pool.submit(
-                _retrieve_long_term_memory_context,
-                user_id, session_id, access_token, message,
-            )
-            conversation_history = history_task.result()
-            cloud_profile_memory = profile_task.result()
-            retrieved_memory_context = long_term_memory_task.result()
-        merged_memory = _merge_memory(
-            cloud_profile_memory, request.memory_context or ""
+        conversation_history, merged_memory = _load_chat_memory_context(
+            user_id, session_id, access_token, request.memory_context, message
         )
-        # Put the turn-relevant retrieved facts first within the existing 4k prompt budget.
-        merged_memory = _merge_memory(retrieved_memory_context, merged_memory)
-        if merged_memory and merged_memory != cloud_profile_memory:
-            cloud_memory.save_memory(
-                user_id, session_id, access_token, merged_memory
-            )
 
         request_brain = _new_request_brain()
         model_started = time.perf_counter()
@@ -966,19 +985,9 @@ def chat_stream(
     )
 
     try:
-        with ThreadPoolExecutor(max_workers=2) as memory_pool:
-            history_task = memory_pool.submit(
-                cloud_memory.get_history, user_id, session_id, access_token, limit=8
-            )
-            profile_task = memory_pool.submit(
-                cloud_memory.get_memory, user_id, session_id, access_token
-            )
-            conversation_history = history_task.result()
-            cloud_profile_memory = profile_task.result()
-
-        merged_memory = _merge_memory(cloud_profile_memory, request.memory_context or "")
-        if merged_memory and merged_memory != cloud_profile_memory:
-            cloud_memory.save_memory(user_id, session_id, access_token, merged_memory)
+        conversation_history, merged_memory = _load_chat_memory_context(
+            user_id, session_id, access_token, request.memory_context, message
+        )
 
         request_brain = _new_request_brain()
 
