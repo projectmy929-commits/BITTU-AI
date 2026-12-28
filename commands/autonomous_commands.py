@@ -43,6 +43,7 @@ COMMAND_SPECS: dict[str, dict[str, str]] = {
 }
 
 ALIASES = {
+    "berserk": "beast-mode",
     "beastmode": "beast-mode",
     "solution": "solution-loop",
     "repair-loop": "solution-loop",
