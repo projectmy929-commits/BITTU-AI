@@ -16,7 +16,8 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
     def test_requested_beast_commands_are_registered(self):
         expected = {
             "bittu-beast", "beast-mode", "brain-evolve", "github-hunter",
-            "repo-integrator", "solution-loop", "multi-ai", "infinite-memory", "deep-research",
+            "repo-integrator", "solution-loop", "full-test", "auto-fix", "verify",
+            "multi-ai", "infinite-memory", "deep-research",
             "coding-agent", "self-improve", "agent-swarm", "tool-master",
             "vision-studio", "voice-master", "security-shield",
             "performance-boost", "memory-manager", "quality-gate",
@@ -33,6 +34,8 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
         self.assertEqual(parse_command("/beastmode build")[ "name"], "beast-mode")
         self.assertEqual(parse_command("/solution fix login")[ "name"], "solution-loop")
         self.assertEqual(parse_command("/repair-loop fix login")[ "name"], "solution-loop")
+        self.assertEqual(parse_command("/fulltest suite")[ "name"], "full-test")
+        self.assertEqual(parse_command("/auto-fix fix login")[ "name"], "auto-fix")
         self.assertEqual(parse_command("/githubhunter audit")[ "name"], "github-hunter")
         self.assertEqual(parse_command("/statusreport")[ "name"], "status-report")
 
@@ -147,6 +150,29 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
         self.assertIn("ITERATIVE SOLUTION LOOP (mandatory)", result["prompt"])
         self.assertIn("maximum 5 repair cycles", result["prompt"])
         self.assertIn("Do not merge", result["prompt"])
+
+    def test_full_test_command_is_read_only_and_never_fabricates_checks(self):
+        result = dispatch_autonomous_command("/full-test run all checks")
+        self.assertEqual(result["kind"], "brain")
+        prompt = result["prompt"]
+        self.assertIn("FULL TEST MODE (read-only)", prompt)
+        self.assertIn("PASS, FAIL or NOT RUN", prompt)
+        self.assertIn("never simulate execution", prompt.lower())
+        self.assertIn("Do not change source", prompt)
+
+    def test_auto_fix_uses_the_bounded_repair_protocol(self):
+        result = dispatch_autonomous_command("/auto-fix repair the failing feature")
+        self.assertEqual(result["kind"], "brain")
+        self.assertIn("ITERATIVE SOLUTION LOOP (mandatory)", result["prompt"])
+        self.assertIn("maximum 5 repair cycles", result["prompt"])
+        self.assertIn("Do not merge, release", result["prompt"])
+
+    def test_verify_command_is_read_only(self):
+        result = dispatch_autonomous_command("/verify latest changes")
+        self.assertEqual(result["kind"], "brain")
+        self.assertIn("VERIFY MODE (read-only)", result["prompt"])
+        self.assertIn("Do not edit files", result["prompt"])
+        self.assertIn("NOT VERIFIED", result["prompt"])
 
     def test_workflow_helpers_are_recognized_without_claiming_context_compaction(self):
         status = dispatch_autonomous_command("/status")
