@@ -123,7 +123,7 @@ class TestAPIMemoryIsolation(unittest.TestCase):
             patch.object(
                 api_server,
                 "_retrieve_long_term_memory_context",
-                return_value="retrieved memory fact\\nknowledge vault fact",
+                return_value="retrieved memory fact\nknowledge vault fact",
             ),
         ):
             loaded_history, prompt_memory = api_server._load_chat_memory_context(
@@ -133,10 +133,10 @@ class TestAPIMemoryIsolation(unittest.TestCase):
         self.assertEqual(loaded_history, history)
         self.assertEqual(
             prompt_memory,
-            "retrieved memory fact\\nknowledge vault fact\\nprofile fact\\nclient profile note",
+            "retrieved memory fact\nknowledge vault fact\nprofile fact\nclient profile note",
         )
         save_memory.assert_called_once_with(
-            user_id, session_id, access_token, "profile fact\\nclient profile note"
+            user_id, session_id, access_token, "profile fact\nclient profile note"
         )
         self.assertNotIn("retrieved memory fact", save_memory.call_args.args[3])
         self.assertNotIn("knowledge vault fact", save_memory.call_args.args[3])
