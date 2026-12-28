@@ -23,7 +23,7 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
 
     def test_requested_beast_commands_are_registered(self):
         expected = {
-            "bittu-beast", "beast-mode", "brain-evolve", "github-hunter",
+            "bittu-beast", "beast-mode", "audit", "debug", "bhasa-x-beast", "brain-evolve", "github-hunter",
             "repo-integrator", "solution-loop", "full-test", "auto-fix", "verify",
             "multi-ai", "infinite-memory", "deep-research",
             "coding-agent", "self-improve", "agent-swarm", "tool-master",
@@ -42,6 +42,10 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
         self.assertEqual(parse_command("/berserk repair")[ "name"], "beast-mode")
         self.assertEqual(parse_command("/beastmode build")[ "name"], "beast-mode")
         self.assertEqual(parse_command("/solution fix login")[ "name"], "solution-loop")
+        self.assertEqual(parse_command("/solution-loop fix login")["name"], "solution-loop")
+        self.assertEqual(parse_command("/fix-loop fix login")["name"], "solution-loop")
+        self.assertEqual(parse_command("/bhasa-x-beast test")["name"], "bhasa-x-beast")
+        self.assertEqual(parse_command("/bhasha-x-beast test")["name"], "bhasa-x-beast")
         self.assertEqual(parse_command("/repair-loop fix login")[ "name"], "solution-loop")
         self.assertEqual(parse_command("/fulltest suite")[ "name"], "full-test")
         self.assertEqual(parse_command("/auto-fix fix login")[ "name"], "auto-fix")
@@ -163,7 +167,7 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
     def test_help_command_lists_repair_and_verification_shortcuts(self):
         result = dispatch_autonomous_command("/help")
         self.assertEqual(result["kind"], "local")
-        for command in ("/solution", "/beast-mode", "/full-test", "/auto-fix", "/verify", "/berserk"):
+        for command in ("/solution", "/solution-loop", "/repair-loop", "/fix-loop", "/beast-mode", "/berserk", "/audit", "/debug", "/full-test", "/auto-fix", "/verify", "/bhasa-x-beast"):
             with self.subTest(command=command):
                 self.assertIn(command, result["answer"])
 
@@ -203,6 +207,34 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
         self.assertIn("not model context-token usage", status["answer"])
         self.assertEqual(compact["kind"], "brain")
         self.assertIn("does not alter", compact["prompt"])
+
+
+    def test_audit_is_read_only_and_reports_evidence_status(self):
+        result = dispatch_autonomous_command("/audit full project")
+        self.assertEqual(result["kind"], "brain")
+        prompt = result["prompt"]
+        self.assertIn("READ-ONLY ENGINEERING AUDIT", prompt)
+        self.assertIn("PASS, FAIL or NOT RUN", prompt)
+        self.assertIn("Do not edit files", prompt)
+
+    def test_debug_is_registered_and_uses_bounded_regression_repair(self):
+        result = dispatch_autonomous_command("/debug reproduce the login crash")
+        self.assertEqual(result["command"], "debug")
+        self.assertEqual(result["kind"], "brain")
+        self.assertIn("ITERATIVE SOLUTION LOOP (mandatory)", result["prompt"])
+        self.assertIn("reproduce the login crash", result["prompt"])
+        self.assertIn("maximum 5 repair cycles", result["prompt"])
+
+    def test_bhasa_x_beast_has_a_dedicated_multilingual_test_contract(self):
+        result = dispatch_autonomous_command("/bhasa-x-beast audit translation pipeline")
+        self.assertEqual(result["command"], "bhasa-x-beast")
+        self.assertEqual(result["kind"], "brain")
+        prompt = result["prompt"]
+        for expected in ("BHASHA-X MULTILINGUAL ENGINEERING MODE", "Hindi", "English",
+                         "Hinglish", "Roman Hindi", "Unicode", "transliteration",
+                         "accuracy", "maximum 5 repair cycles"):
+            with self.subTest(expected=expected):
+                self.assertIn(expected.lower(), prompt.lower())
 
 
 if __name__ == "__main__":

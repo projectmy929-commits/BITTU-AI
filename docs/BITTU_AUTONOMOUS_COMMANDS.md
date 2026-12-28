@@ -18,8 +18,11 @@ The backend command registry is implemented in `commands/autonomous_commands.py`
 
 **Brain-delegated commands** build a bounded task prompt and send it through the already configured BITTU Brain:
 
-`/bittu-beast`, `/beast-mode`, `/brain-evolve`, `/github-hunter`, `/deep-research`, `/coding-agent`, `/self-improve`, `/compact`, `/plan`, `/goal`, `/review`, `/full-test`, `/auto-fix`, and `/verify`.
+`/bittu-beast`, `/beast-mode`, `/audit`, `/debug`, `/bhasa-x-beast`, `/brain-evolve`, `/github-hunter`, `/deep-research`, `/coding-agent`, `/self-improve`, `/compact`, `/plan`, `/goal`, `/review`, `/full-test`, `/auto-fix`, and `/verify`.
 
+- `/audit` is read-only: it reviews repository architecture, Android, backend, AI/Bhasha-X, security, tests, CI and integrations; findings require file-level evidence and PASS/FAIL/NOT RUN status.
+- `/debug` routes to the shared bounded repair loop, including reproduction, root-cause proof, minimal repair and regression re-checks.
+- `/bhasa-x-beast` applies a dedicated multilingual test matrix for Hindi, English, Hinglish, Roman Hindi, Unicode, mixed-language input, translation, context preservation, semantic handling and transliteration. Accuracy is measured only against an explicit benchmark set.
 - `/full-test` is read-only: it runs only checks supported by the connected runtime and labels every check PASS, FAIL or NOT RUN.
 - `/auto-fix` uses the bounded five-cycle repair protocol and never claims code changes or tests without actual tool evidence.
 - `/verify` is read-only and reports NOT VERIFIED when evidence is unavailable.
@@ -28,7 +31,7 @@ Delegation uses the providers and tools available to the Brain at request time. 
 
 **External-write commands:** `/repo-integrator` and `/github-release` are registered but currently report unavailable. The Render API has no GitHub write executor. Even an administrator cannot use these commands to modify a repository, create a release, or deploy from the API runtime. They return a clear unavailable result instead of pretending to perform the action.
 
-Legacy response shortcuts such as `/research`, `/explain`, `/debug`, `/berserk` and `/help` continue to use `commands/slash_commands.py`.
+Legacy response shortcuts such as `/research`, `/explain` and `/summarize` continue to use `commands/slash_commands.py`. Engineering `/debug`, `/berserk` and `/help` resolve through the unified backend registry.
 
 ## Execution status
 
@@ -45,7 +48,7 @@ This is request-state reporting, not a durable background job system. The curren
 
 ## Iterative repair commands
 
-- `/solution [problem]` (aliases: `/solution-loop`, `/repair-loop`, `/fix-loop`) delegates a bounded diagnose → reproduce → root-cause → smallest-safe-fix → focused-test → full-check → re-inspect cycle to the configured Brain.
+- `/solution [problem]` and `/solution-loop [problem]` (aliases: `/repair-loop`, `/fix-loop`) delegate a bounded diagnose → reproduce → root-cause → smallest-safe-fix → focused-test → full-check → re-inspect cycle to the configured Brain.
 - `/beast-mode [problem]` and `/bittu-beast [problem]` use the same iterative repair protocol for broader tasks.
 - Each invocation has a maximum of 5 repair cycles. It also stops after 2 identical no-progress failures, or immediately when required credentials, permissions, tools, external infrastructure or a destructive-action approval are missing.
 - A cycle may be called **SOLVED** only when the original failure is reproduced, the patch is evidenced, the original failing check passes again, relevant regression/security/build checks pass, and the result is verifiable.

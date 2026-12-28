@@ -13,6 +13,9 @@ from typing import Any, Mapping, Optional
 COMMAND_SPECS: dict[str, dict[str, str]] = {
     "bittu-beast": {"kind": "brain", "description": "Orchestrate a complex BITTU task with checks."},
     "beast-mode": {"kind": "brain", "description": "High-rigor iterative problem solving with verification."},
+    "audit": {"kind": "brain", "description": "Read-only architecture, security, quality and integration audit."},
+    "debug": {"kind": "brain", "description": "Diagnose a concrete defect, prove its root cause and apply a bounded regression-tested repair."},
+    "bhasa-x-beast": {"kind": "brain", "description": "Dedicated multilingual Bhasha-X audit, improvement and verification workflow."},
     "solution-loop": {"kind": "brain", "description": "Iteratively diagnose, repair, test and re-check a problem until acceptance criteria pass or a blocker is proven."},
     "full-test": {"kind": "brain", "description": "Run the broadest available read-only test and verification suite; label unavailable checks NOT RUN."},
     "auto-fix": {"kind": "brain", "description": "Apply bounded, evidence-based repair cycles with regression tests; never merge or release."},
@@ -44,6 +47,7 @@ COMMAND_SPECS: dict[str, dict[str, str]] = {
 
 ALIASES = {
     "berserk": "beast-mode",
+    "bhasha-x-beast": "bhasa-x-beast",
     "beastmode": "beast-mode",
     "solution": "solution-loop",
     "repair-loop": "solution-loop",
@@ -70,17 +74,38 @@ ALIASES = {
     "statusreport": "status-report",
 }
 
-HELP_TEXT = """BITTU backend commands:
-/bittu-beast /beast-mode /brain-evolve /github-hunter /repo-integrator
-/multi-ai /infinite-memory /deep-research /coding-agent /self-improve
-/agent-swarm /tool-master /vision-studio /voice-master /security-shield
-/performance-boost /memory-manager /quality-gate /github-release /status-report
+HELP_TEXT = """BITTU unified command registry:
 
-Repair/testing: /solution /beast-mode /full-test /auto-fix /verify
-Legacy shortcuts: /berserk /research /debug /help
-Workflow helpers: /status /compact /plan /goal /review
-Unknown commands are rejected with this list. GitHub writes/releases are unavailable
-unless a server-side GitHub executor is explicitly configured and approved.
+Engineering:
+ /beast-mode /berserk — the same bounded five-cycle engineering repair workflow
+ /audit — read-only architecture, backend, Android, AI, security and CI audit
+ /debug — root-cause diagnosis with focused repair and regression verification
+ /solution /solution-loop /repair-loop /fix-loop — bounded problem-solving loop
+ /full-test — read-only test matrix; unavailable checks are NOT RUN
+ /auto-fix — bounded, evidence-based repair; never merges or releases
+ /verify — read-only verification of changes, CI, security and deployment evidence
+ /bhasa-x-beast — dedicated Bhasha-X multilingual engineering and QA workflow
+
+Other backend commands:
+ /bittu-beast /brain-evolve /github-hunter /repo-integrator
+ /multi-ai /infinite-memory /deep-research /coding-agent /self-improve
+ /agent-swarm /tool-master /vision-studio /voice-master /security-shield
+ /performance-boost /memory-manager /quality-gate /github-release /status-report
+ /status /compact /plan /goal /review
+
+Legacy response shortcuts:
+ /research /explain /summarize /simplify /translate /code
+ /help /berserk (unified aliases); /debug uses the unified engineering handler
+
+Aliases: /beastmode → /beast-mode; /berserk → /beast-mode;
+ /solution → /solution-loop; /repair-loop and /fix-loop → /solution-loop;
+ /fulltest → /full-test; /autofix → /auto-fix;
+ /bhasha-x-beast → /bhasa-x-beast.
+
+Safety: checks and writes are limited to tools actually connected to this runtime.
+This backend currently has no GitHub write executor, shell/build runner or durable
+cancellable worker. Report unavailable actions as NOT RUN/BLOCKED. Never claim
+a patch, test, deployment or device check without verifiable evidence.
 """
 
 
@@ -254,6 +279,9 @@ def _brain_prompt(name: str, task: str) -> str:
     roles = {
         "bittu-beast": "Orchestrate the full requested audit and implementation in bounded, verifiable steps, using the iterative repair protocol.",
         "beast-mode": "Run an iterative diagnose-fix-test-review loop with maximum rigor, but do not exceed granted tools or permissions.",
+        "audit": "Perform a read-only end-to-end engineering audit of architecture, Android, backend APIs, AI features, Bhasha-X, security, tests, CI and integrations. Give evidence and PASS/FAIL/NOT RUN status; do not repair or mutate anything.",
+        "debug": "Reproduce the reported defect, isolate competing hypotheses, prove the root cause, make the smallest safe repair and verify with regression tests when tools permit.",
+        "bhasa-x-beast": "Lead a dedicated Bhasha-X multilingual engineering review, repair and QA workflow across Hindi, English, Hinglish, Roman Hindi, Unicode, mixed-language input, translation and transliteration.",
         "solution-loop": "Run the dedicated bounded solution loop: reproduce, locate root cause, apply the smallest safe fix, test, re-inspect failures and repeat until acceptance criteria pass or a real blocker is reached.",
         "full-test": "Run the broadest relevant existing test suite and runtime checks in read-only mode. Report exact PASS, FAIL and NOT RUN results; do not edit files or production state.",
         "auto-fix": "Repair the requested problem using the bounded diagnose, reproduce, root-cause, minimal-fix, regression-test and re-verify loop.",
@@ -279,7 +307,28 @@ def _brain_prompt(name: str, task: str) -> str:
 
     repair_protocol = ""
     command_protocol = ""
-    if name == "full-test":
+    if name == "audit":
+        command_protocol = (
+            "READ-ONLY ENGINEERING AUDIT (no modifications):\\n"
+            "- Inspect repository architecture, Python backend, Android/Kotlin app, web UI, Bhasha-X, database migrations/RLS, AI routing, voice, search and integrations.\\n"
+            "- Review the exact branch and diff, dependencies, imports, manifests, permissions, authentication/authorization, secret-handling and CI configuration.\\n"
+            "- Use existing tests and GitHub Actions evidence only when available; never infer PASS from configuration alone.\\n"
+            "- Classify each finding as confirmed, suspected or NOT VERIFIED; include file/path and evidence where available.\\n"
+            "- Record test/build/security outcomes as PASS, FAIL or NOT RUN with the reason.\\n"
+            "- Do not edit files, create branches/commits/PRs, change production data/policies/secrets, deploy or release.\\n"
+        )
+    elif name == "bhasa-x-beast":
+        command_protocol = (
+            "BHASHA-X MULTILINGUAL ENGINEERING MODE (bounded):\\n"
+            "- Inspect the existing Bhasha-X web module, Android bridge, API routes and current test suite before proposing changes. Preserve existing workflows and data.\\n"
+            "- Cover Hindi, English, Hinglish, Roman Hindi, Unicode, mixed-language input and multilingual output.\\n"
+            "- Evaluate language detection, translation accuracy, grammar, context preservation, semantic understanding, transliteration, long-text/chunk handling and Unicode edge cases.\\n"
+            "- Build a language-by-language test matrix and record reproducible examples, expected results and actual results.\\n"
+            "- Add or improve focused automated tests only when repository-write and test tools are genuinely available; otherwise provide an exact patch proposal and mark execution NOT RUN.\\n"
+            "- Measure accuracy only against an explicit benchmark set; never invent accuracy percentages or claim translation quality without evidence.\\n"
+            "- Apply the shared maximum-five-cycle repair protocol, then run focused, API and regression checks.\\n"
+        )
+    elif name == "full-test":
         command_protocol = (
             "FULL TEST MODE (read-only):\n"
             "- Run the complete relevant Python unit/integration suite and syntax/dependency checks when shell access exists.\n"
@@ -300,7 +349,7 @@ def _brain_prompt(name: str, task: str) -> str:
             "- Report PASS, FAIL and NOT RUN separately; no evidence means NOT VERIFIED.\n"
         )
 
-    if name in {"bittu-beast", "beast-mode", "solution-loop", "auto-fix"}:
+    if name in {"bittu-beast", "beast-mode", "solution-loop", "auto-fix", "debug", "bhasa-x-beast"}:
         repair_protocol = (
             "ITERATIVE SOLUTION LOOP (mandatory):\n"
             "1. Define the exact failure and observable acceptance criteria before editing.\n"
