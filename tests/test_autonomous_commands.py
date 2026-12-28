@@ -39,6 +39,7 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
                 self.assertEqual(parsed["task"], "inspect this")
 
     def test_aliases_are_normalized(self):
+        self.assertEqual(parse_command("/berserk repair")[ "name"], "beast-mode")
         self.assertEqual(parse_command("/beastmode build")[ "name"], "beast-mode")
         self.assertEqual(parse_command("/solution fix login")[ "name"], "solution-loop")
         self.assertEqual(parse_command("/repair-loop fix login")[ "name"], "solution-loop")
@@ -174,6 +175,12 @@ class TestAutonomousCommandRegistry(unittest.TestCase):
         self.assertIn("PASS, FAIL or NOT RUN", prompt)
         self.assertIn("never simulate execution", prompt.lower())
         self.assertIn("Do not change source", prompt)
+
+    def test_berserk_alias_uses_the_same_bounded_repair_protocol(self):
+        result = dispatch_autonomous_command("/berserk repair all failures")
+        self.assertEqual(result["name"], "beast-mode")
+        self.assertIn("ITERATIVE SOLUTION LOOP (mandatory)", result["prompt"])
+        self.assertIn("maximum 5 repair cycles", result["prompt"])
 
     def test_auto_fix_uses_the_bounded_repair_protocol(self):
         result = dispatch_autonomous_command("/auto-fix repair the failing feature")
