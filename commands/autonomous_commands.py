@@ -114,7 +114,7 @@ def _runtime_answer(name: str, snapshot: Mapping[str, Any]) -> str:
     if name in {"status", "status-report"}:
         return "\n".join([
             "BITTU runtime status (live backend snapshot)",
-            "- Context usage: this endpoint does not expose model context-token consumption.",
+            "- Context usage: not model context-token usage; this endpoint does not expose token consumption.",
             f"- API handler: running",
             f"- AI providers ready: {ready}",
             f"- Default provider: {default_provider}",
@@ -242,6 +242,7 @@ def _brain_prompt(name: str, task: str) -> str:
     roles = {
         "bittu-beast": "Act as BITTU's bounded task orchestrator.",
         "beast-mode": "Work with maximum rigor, but do not exceed granted tools or permissions.",
+        "bittu-beast": "Orchestrate the full requested audit and implementation in bounded, verifiable steps.",
         "brain-evolve": "Review the Brain architecture and suggest evidence-backed, regression-safe improvements.",
         "github-hunter": "Research GitHub repositories only through sources actually available to this assistant. Compare licenses, maintenance, security and compatibility; never claim a repository was cloned or integrated.",
         "deep-research": "Perform structured research. Distinguish verified evidence, inference and unknowns; cite sources supplied by search results.",
